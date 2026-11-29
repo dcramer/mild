@@ -335,11 +335,17 @@ describe('pass status', () => {
   it('is what the last pass over each mailbox found, kept where every instance can read it', async () => {
     const ephemeral = memoryEphemeral();
     await runOnce(db, { ...options(), ephemeral });
-    expect(await passStatus(ephemeral, [ACCOUNT])).toEqual({ lastPassAt: 5000, problems: [], expired: [] });
+    expect(await passStatus(ephemeral, [ACCOUNT])).toEqual({ lastPassAt: 5000, problems: [], expired: [], checked: { [ACCOUNT]: 5000 } });
     const token = fake.google.grant(ACCOUNT);
     fake.google.expire(token);
     await runOnce(db, { ...options(), ephemeral, now: () => 6000, connect: () => connectGmail(fake.google, ACCOUNT, { token }) });
-    expect(await passStatus(ephemeral, [ACCOUNT])).toEqual({ lastPassAt: 6000, problems: [`${ACCOUNT}: invalid_grant`], expired: [ACCOUNT] });
+    expect(await passStatus(ephemeral, [ACCOUNT])).toEqual({
+      lastPassAt: 6000,
+      problems: [`${ACCOUNT}: invalid_grant`],
+      expired: [ACCOUNT],
+      // A pass that could not read Gmail did not check it.
+      checked: { [ACCOUNT]: 5000 },
+    });
   });
 });
 
