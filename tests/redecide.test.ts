@@ -10,7 +10,7 @@ import { triageAccount } from '../src/work/triage.ts';
 import { startRun } from '../src/store/runs.ts';
 import { recordDecision } from '../src/store/decisions.ts';
 import { updateLabel } from '../src/store/labels.ts';
-import { addRule, listRules, removeRule } from '../src/store/rules.ts';
+import { addRule, editRule, listRules, removeRule } from '../src/store/rules.ts';
 import { rememberCorrespondent } from '../src/store/senders.ts';
 import type * as Senders from '../src/store/senders.ts';
 import type { Decision } from '../src/triage/types.ts';
@@ -135,6 +135,24 @@ describe('when a rule changes', () => {
     expect((await redecideWaiting(db, ACCOUNT, 70)).recorded).toBe(1);
     expect(await current(sale)).toMatchObject({ stage: 'model', disposition: 'archive', label_id: 'marketing', rule_id: null, reason: 'Marketing: a sale' });
     expect(await waiting()).toEqual([other, sale].toSorted());
+  });
+
+  it("a rule of the user's that changes decides again the mail it decided while Mild was off, where what follows has changed", async () => {
+    const ruleId = await addRule(db, { match: { from: ['sales@example.com'] }, disposition: 'keep' }, 'user');
+    const kept = await decided('sales@example.com', { stage: 'rules', ruleId, disposition: 'keep', labelId: 'everything_else' });
+    expect((await redecideWaiting(db, ACCOUNT, 50)).recorded).toBe(0);
+
+    await editRule(db, ruleId, { from: ['sales@example.com'] }, { disposition: 'archive' }, 60);
+    expect((await redecideWaiting(db, ACCOUNT, 70)).recorded).toBe(1);
+    expect(await current(kept)).toMatchObject({ stage: 'rules', disposition: 'archive', rule_id: ruleId, carry_out: false });
+    expect(await waiting()).toEqual([]);
+    expect((await redecideWaiting(db, ACCOUNT, 80)).recorded).toBe(0);
+
+    // Changed so it no longer covers the mail, the mail goes back to the user.
+    await editRule(db, ruleId, { from: ['deals@example.com'] }, { disposition: 'archive' }, 90);
+    expect((await redecideWaiting(db, ACCOUNT, 100)).recorded).toBe(1);
+    expect(await current(kept)).toMatchObject({ stage: 'fallback', disposition: 'review', rule_id: null });
+    expect(await waiting()).toEqual([kept]);
   });
 
   it('goes back to review when no tier had placed it before the rule', async () => {

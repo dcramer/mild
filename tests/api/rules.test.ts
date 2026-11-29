@@ -57,7 +57,11 @@ describe('making a rule', () => {
     const { me, news } = await waiting();
     const { id } = (await me.call('POST', '/api/rules', { match: { from: [NEWS] }, disposition: 'keep' })).body as { id: string };
 
-    expect((await me.call('POST', '/api/rules/edit', { id, match: { from: [NEWS] }, disposition: 'spam' })).status).toBe(200);
+    // Its waiting mail, kept by it, is decided again as what it says now.
+    expect(await me.call('POST', '/api/rules/edit', { id, match: { from: [NEWS] }, disposition: 'spam' })).toMatchObject({
+      status: 200,
+      body: { redecided: 1 },
+    });
     expect(await rulesOf(me)).toMatchObject([{ id, disposition: 'spam' }]);
     expect(await waitingOn(me, id)).toMatchObject({ total: 1 });
 
@@ -89,7 +93,7 @@ describe('making a rule', () => {
       name: 'Cold mail',
     });
     expect(edited.status).toBe(200);
-    // Its one hit kept, and one more: the mail from example.net waiting in the inbox, decided again.
+    // Its one hit kept, and two more: the mail from example.net waiting in the inbox, its own included, decided again.
     expect((await rulesOf(me)).find((r) => r.id === id)).toMatchObject({
       match: { fromDomain: ['example.net'] },
       except: [{ subjectContains: ['invoice'] }],
@@ -97,7 +101,7 @@ describe('making a rule', () => {
       labelId: null,
       disposition: 'archive',
       markRead: true,
-      hits: 2,
+      hits: 3,
       source: 'user',
       name: 'Cold mail',
     });

@@ -45,8 +45,9 @@ const same = (
   standing.markRead === (next.markRead ?? false);
 
 /**
- * Bring an account's waiting suggestions into line with its rules and labels as they are now, without
- * a model. Call it after a rule or a label changes. For each one:
+ * Bring an account's waiting suggestions, and the mail its user's rules decided while Mild was off and that is still
+ * where it was, into line with its rules and labels as they are now, without a model. Call it after a rule or a label
+ * changes. For each one:
  *
  * - a rule now decides it: that decision is recorded (a rule of the user's settles it, so it stops
  *   being a suggestion; a rule Mild learned only counts if the outcome differs);
@@ -143,9 +144,31 @@ async function redecide(db: Sql, accountId: string, now: number, learnedGone: st
               isCurrent(db),
             ),
           );
+  // Decided by a rule of the user's while Mild was off, not carried out and never answered: not a suggestion, but
+  // the rule changed since may now say otherwise of it.
+  const ruledBefore: Pick<Suggestion, 'decisionId' | 'messageId'>[] = await db
+    .select({ decisionId: decisions.id, messageId: decisions.messageId })
+    .from(decisions)
+    .innerJoin(ruleRows, eq(ruleRows.id, decisions.ruleId))
+    .where(
+      and(
+        eq(decisions.accountId, accountId),
+        eq(decisions.carryOut, false),
+        eq(decisions.byUser, false),
+        ne(ruleRows.source, 'learned'),
+        isCurrent(db),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(feedback)
+            .where(eq(feedback.decisionId, decisions.id)),
+        ),
+      ),
+    );
+  const unchangedUnless = new Set(ruledBefore.map((r) => r.messageId));
   const suggested = await pendingSuggestions(db, { accountId });
   const marked = new Set(suggested.filter((s) => s.carriedOut).map((s) => s.messageId));
-  const waiting = new Map([...suggested, ...orphaned, ...released].map((s) => [s.messageId, s.decisionId] as const));
+  const waiting = new Map([...ruledBefore, ...suggested, ...orphaned, ...released].map((s) => [s.messageId, s.decisionId] as const));
 
   let recorded = 0;
   const marks: number[] = [];
@@ -219,6 +242,8 @@ async function redecide(db: Sql, accountId: string, now: number, learnedGone: st
         next = { disposition: 'review', subscription: 'preserve', stage: 'fallback', reason: 'the rule that decided this no longer applies' };
       }
     }
+    // Mail a rule of the user's already settled is decided again only where what follows has changed.
+    if (next && unchangedUnless.has(messageId) && current.ruleId === (next.ruleId ?? null) && same(current, next)) continue;
     if (!next || !(await stillWaiting(db, accountId, messageId, decisionId))) continue;
     await recordDecision(db, accountId, messageId, next, { now, ...(runId === null ? {} : { runId }) });
     if (next.ruleId) await countRuleHit(db, next.ruleId);
