@@ -9,9 +9,5 @@
   "semi": true,
   "arrowParens": "always",
   "bracketSpacing": true,
-  "ignorePatterns": [
-    ".next/**",
-    "next-env.d.ts",
-    "app/.well-known/workflow/**"
-  ]
+  "ignorePatterns": [".next/**", "next-env.d.ts", "app/.well-known/workflow/**", "**/*.md"]
 }
