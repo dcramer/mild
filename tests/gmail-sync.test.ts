@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { syncAccount, syncWants } from '../src/work/sync.ts';
 import { pullChanges, toFacts } from '../src/gmail/sync.ts';
 import { addMailbox, mailboxSignatures, setSendAs } from '../src/store/accounts.ts';
+import { laterInInbox } from '../src/store/messages.ts';
 import { connectGmail, fakeGoogle, firstAccount, openUserDb, raw } from './fixtures.ts';
 import { ACCOUNT, DAY, HOUR } from './helpers.ts';
 import { parseAddressList } from '../src/triage/features.ts';
@@ -257,6 +258,19 @@ describe('syncAccount', () => {
     expect(report.skipped).toBe(3);
     expect((await firstAccount(db)).historyId).toBe(box.cursor());
     expect(await raw(db).all('SELECT id, domain_hash FROM messages')).toEqual([{ id: 'a', domain_hash: 'example.com' }]);
+  });
+
+  it('records mail the owner sent themselves, in the inbox and Sent, as theirs, never to triage, and decides the conversation by what came', async () => {
+    const { api, gmail: box, arrive } = gmail();
+    const db = await synced(box);
+    arrive('asked', { threadId: 't1', at: 1000 });
+    arrive('note', { from: `Me <${ACCOUNT}>`, to: ACCOUNT, labelIds: ['INBOX', 'SENT'], threadId: 't1', at: 2000 });
+    await syncAccount(db, api, await firstAccount(db));
+    expect(await raw(db).all('SELECT id, decided FROM messages ORDER BY id')).toEqual([
+      { id: 'asked', decided: false },
+      { id: 'note', decided: true },
+    ]);
+    expect(await laterInInbox(db, ACCOUNT, 'asked')).toBe(false);
   });
 
   // Gmail has been seen to name a new message in a history record without listing it as added.
