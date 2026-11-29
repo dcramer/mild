@@ -45,6 +45,19 @@ test.describe('Labels', () => {
     await expect.poll(() => shown('Messages')).toBe(0);
   });
 
+  test("Back closes a label's panel opened from the list, as on a phone, where it covers the screen", async ({ page }) => {
+    await page.goto('/');
+    await page.goto('/labels');
+    await page.setViewportSize(PHONE);
+    const opened = await openLabel(page, 'Newsletters');
+    await path(page).toBe('/labels/newsletter');
+    await page.goBack();
+    await expect(opened).toHaveCount(0);
+    await path(page).toBe('/labels');
+    await page.goBack();
+    await path(page).toBe('/');
+  });
+
   test('changing what Mild does with a label moves it, and stays changed', async ({ page }) => {
     await page.goto('/labels');
     await expect(section(page, 'Archived').getByText('Newsletters', { exact: true })).toBeVisible();
