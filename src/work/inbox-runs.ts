@@ -41,6 +41,7 @@ async function goThroughSlice(
   now: () => number,
   out: () => boolean,
   each: (messageId: string, slot: number) => Promise<boolean>,
+  before: (batch: readonly string[]) => Promise<void> = async () => {},
 ): Promise<Went> {
   const end = Math.min(run.messages.length, run.next + SLICE);
   let next = run.next;
@@ -50,6 +51,7 @@ async function goThroughSlice(
     // Stopped from the page meanwhile.
     if (next > run.next && !(await isGoing(db, run.id))) break;
     const batch = run.messages.slice(next, Math.min(end, next + AT_ONCE));
+    await before(batch);
     const held = (await Promise.all(batch.map((id, i) => each(id, i)))).indexOf(true);
     next += held === -1 ? batch.length : held;
     await advanceInboxRun(db, run, next, now());
@@ -78,7 +80,18 @@ export async function continueInboxRun(deps: Deps, account: Account, runId: numb
   const report = emptyReport();
   const deciders = await Promise.all(Array.from({ length: AT_ONCE }, () => deciderFor(deps, account, report)));
   // The provider is down: what it was not asked about is asked at the next tick.
-  const went = await goThroughSlice(db, listed, now, out, async (id, slot) => (await goThrough(deps, deciders[slot]!, listed, id)) === 'held');
+  // The batch is recorded before any of it is decided: two of one conversation decided side by side would each find
+  // the other unrecorded, and both be decided.
+  const went = await goThroughSlice(
+    db,
+    listed,
+    now,
+    out,
+    async (id, slot) => (await goThrough(deps, deciders[slot]!, listed, id)) === 'held',
+    async (batch) => {
+      for (const id of batch) await recordListed(deps, listed, id);
+    },
+  );
   await Promise.all(deciders.map((d) => d.done()));
   return { ...went, report };
 }
@@ -106,21 +119,24 @@ export async function continueRuleRun(
   return await goThroughSlice(db, run, now, out, async (id) => (await applyTo(db, { api, mailbox }, given, id, now), false));
 }
 
+/** Record a message of a run Mild has not seen, read from Gmail once. Not one gone, out of the inbox since it was listed, or a digest Mild put there. */
+async function recordListed(deps: Deps, run: InboxRun, messageId: string): Promise<void> {
+  const { db } = deps;
+  if (await queuedMessage(db, run.accountId, messageId)) return;
+  const raw = await deps.api.getMetadata(messageId);
+  const facts = raw ? toFacts(run.accountId, raw) : null;
+  if (!facts?.labelIds.includes('INBOX') || (await isOwnDigest(db, facts.headers))) return;
+  await recordFromInbox(db, run.accountId, [facts], !run.acts, (deps.now ?? Date.now)());
+}
+
 /** One message of a run, decided again unless it is left as it is, or a later one of its conversation speaks for it. */
 async function goThrough(deps: Deps, decider: Awaited<ReturnType<typeof deciderFor>>, run: InboxRun, messageId: string): Promise<Decided | 'left'> {
   const { db } = deps;
   const prior = await currentDecision(db, run.accountId, messageId);
   if (prior && (prior.answered || prior.decidedAt >= run.startedAt || (prior.carryOut && prior.outcome === null))) return 'left';
-  let listed = await queuedMessage(db, run.accountId, messageId);
-  if (!listed) {
-    const raw = await deps.api.getMetadata(messageId);
-    const facts = raw ? toFacts(run.accountId, raw) : null;
-    // Gone, or out of the inbox since the run listed it, or a digest Mild put there.
-    if (!facts?.labelIds.includes('INBOX') || (await isOwnDigest(db, facts.headers))) return 'left';
-    await recordFromInbox(db, run.accountId, [facts], !run.acts, (deps.now ?? Date.now)());
-    listed = await queuedMessage(db, run.accountId, messageId);
-    if (!listed) return 'left';
-  }
+  const listed = await queuedMessage(db, run.accountId, messageId);
+  // Mail the owner sent themselves is theirs, not mail to triage.
+  if (!listed || listed.facts.labelIds.includes('SENT')) return 'left';
   // A conversation is decided once, by its newest message in the inbox, whose archive takes this one with it.
   if (await laterInInbox(db, run.accountId, messageId)) return 'left';
   // The run's own word on whether to act: Mild was on at the press, and (through `deps.mailbox`) is still on.

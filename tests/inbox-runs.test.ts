@@ -147,6 +147,18 @@ describe('going through the inbox', () => {
     for (const id of ['first', 'second']) expect(gmail.gmail.labelsOf(id)).not.toContain('INBOX');
   });
 
+  it('decides a conversation once when Mild had recorded none of it and its messages are in one batch', async () => {
+    for (const [id, at] of [
+      ['older', 900],
+      ['newer', 990],
+    ] as const)
+      gmail.gmail.deliver({ id, threadId: 'talk', from: 'News <news@example.com>', to: ACCOUNT, at }, { quietly: true });
+    gmail.gmail.deliver({ id: 'note', threadId: 'talk', from: ACCOUNT, to: ACCOUNT, at: 995, labelIds: ['INBOX', 'SENT'] }, { quietly: true });
+    await goOn(await begin(false), { now: () => 200 });
+    // The owner's own note is theirs, so the newest that came speaks for the conversation.
+    expect(asked).toEqual(['newer']);
+  });
+
   it('takes back what Mild did before carrying out something different', async () => {
     gmail.gmail.deliver({ id: 'a', from: 'News <news@example.com>', to: ACCOUNT, labelIds: ['INBOX'] }, { quietly: true });
     await setActive(db, true);
