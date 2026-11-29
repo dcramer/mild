@@ -7,8 +7,11 @@ import {
   countDistinct,
   decisions,
   desc,
+  digests,
   eq,
   gte,
+  labelProposals,
+  mailAsks,
   mailboxes,
   max,
   messages,
@@ -16,6 +19,7 @@ import {
   modelRuns,
   ne,
   not,
+  ruleDrafts,
   sql,
 } from '../../store/query.ts';
 import type { Sql } from '../../store/sql.ts';
@@ -50,6 +54,23 @@ export async function modelSpend(db: Sql, scope: Scope, since: number): Promise<
     .from(modelRuns)
     .where(and(gte(modelRuns.startedAt, since), within(scope, modelRuns.accountId)));
   return row ?? { costUsd: 0, judged: 0 };
+}
+
+/**
+ * Every model call since `since`, as when it started and what it cost: about messages (`model_runs`), and those about
+ * none, which the person asked for (label suggestions, rule drafts, Inbox's Asks) or a digest made.
+ */
+export async function modelCalls(db: Sql, scope: Scope, since: number): Promise<{ startedAt: number; costUsd: number }[]> {
+  const calls = async (table: typeof modelRuns | typeof labelProposals | typeof ruleDrafts | typeof mailAsks) =>
+    await db
+      .select({ startedAt: table.startedAt, costUsd: table.costUsd })
+      .from(table)
+      .where(and(gte(table.startedAt, since), within(scope, table.accountId)));
+  const digested = await db
+    .select({ startedAt: digests.createdAt, costUsd: digests.costUsd })
+    .from(digests)
+    .where(and(gte(digests.createdAt, since), within(scope, digests.accountId), ne(digests.costUsd, 0)));
+  return [...(await calls(modelRuns)), ...(await calls(labelProposals)), ...(await calls(ruleDrafts)), ...(await calls(mailAsks)), ...digested];
 }
 
 /**
@@ -118,10 +139,7 @@ export async function summarize(db: Sql, scope: Scope, days: number, now: number
     })
     .from(decisions)
     .where(triagedSince)) as [{ n: number; free: number | null }];
-  const runs = await db
-    .select({ startedAt: modelRuns.startedAt, costUsd: modelRuns.costUsd })
-    .from(modelRuns)
-    .where(and(gte(modelRuns.startedAt, since), within(scope, modelRuns.accountId)));
+  const runs = await modelCalls(db, scope, since);
   const spent = await modelSpend(db, scope, since);
 
   const stageRows = await db
