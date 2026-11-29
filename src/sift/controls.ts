@@ -1,5 +1,6 @@
 import { undo } from '../actions/executor.ts';
 import { pressMail } from '../work/press.ts';
+import { NoSignIn } from '../work/pass.ts';
 import { removeRuleFilter, writeRuleFilter } from '../actions/rule-filters.ts';
 import { sendMail } from '../actions/send.ts';
 import { attachmentsOf, fileOf, forwardedFiles } from '../work/attachments.ts';
@@ -58,7 +59,7 @@ const COUNT_MS = 5 * 60_000;
 /** A Gmail client for one of the person's mailboxes, with the sign-in kept in their database. */
 async function gmailClient(config: Config, db: Sql, email: string) {
   const token = await (await credentials(db, 'gmail')).read(email);
-  if (token === null) throw new Refusal(`Mild has no access to ${email}. Sign in to the dashboard with that account.`);
+  if (token === null) throw new NoSignIn(`Mild has no access to ${email}. Sign in to the dashboard with that account.`);
   return clientFor(loadClientSecrets(config), token);
 }
 

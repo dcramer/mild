@@ -39,7 +39,7 @@ export async function passWanted(db: Sql, account: Account, options: RunOptions)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     // Any other error the pass meets too, and reports.
-    if (!isExpiredSignIn(message)) return true;
+    if (!isExpiredSignIn(error)) return true;
     await endSignIn(db, account, options, now, last?.expired);
     await recordPassStatus(options.ephemeral, account.id, { at: now, error: message, expired: true });
     return false;
