@@ -216,7 +216,7 @@ describe('prompt', () => {
       [
         `Owner's address: ${ACCOUNT}`,
         'From address: billing@pay.example.com',
-        'Others in To: team@example.org',
+        "Others in To: team@example.org (the owner's domain)",
         'Addressed to the owner: directly (To)',
         'Bulk signals: list "billing.example.com", marked bulk',
         'Sender authentication: DMARC fail, SPF fail, DKIM pass',
@@ -227,6 +227,29 @@ describe('prompt', () => {
         "Others at pay.example.com: 9 messages from 2 addresses; the domain's standing: unwanted (a rule archives their mail)",
       ],
     );
+  });
+
+  it("says when a service's mail replies to someone at the owner's domain, which is a colleague's, not a mismatch", () => {
+    const f = facts({
+      from: email('drive-shares-noreply@google.example.com'),
+      cc: [email('ops@example.org'), email('lee@example.net')],
+      headers: { 'reply-to': 'Ada <ada@example.org>' },
+    });
+    const prompt = buildPrompt({
+      evidence: { facts: f, known: deriveFacts(f), body: '', sender: { messagesSeen: 1, userHasWritten: false } },
+      labels: SAMPLE_LABELS,
+    });
+    expect(prompt).toContain("Replies go to the owner's own domain: example.org\n");
+    expect(prompt).not.toContain('Replies go to another domain');
+    expect(prompt).toContain("Others in Cc: ops@example.org (the owner's domain), lee@example.net\n");
+    // A domain anyone can get an address at is no one's organisation.
+    const shared = facts({ accountId: 'me@gmail.com', from: email('drive-shares-noreply@google.example.com'), headers: { 'reply-to': 'Bo <bo@gmail.com>' } });
+    expect(
+      buildPrompt({
+        evidence: { facts: shared, known: deriveFacts(shared), body: '', sender: { messagesSeen: 1, userHasWritten: false } },
+        labels: SAMPLE_LABELS,
+      }),
+    ).toContain('Replies go to another domain: gmail.com\n');
   });
 
   it('copes with a missing body', () => {

@@ -1,7 +1,7 @@
 import { deriveFacts, describeFacts, factLine } from './facts.ts';
 import { parseAddressList } from './features.ts';
 import { site } from './html.ts';
-import type { Standing } from './standing.ts';
+import { isSharedDomain, type Standing } from './standing.ts';
 import { type JudgeInput, UNSURE } from './stages/model.ts';
 import { LEAVE_IN_INBOX } from './types.ts';
 
@@ -39,6 +39,9 @@ Rules:
   That too makes it more likely, not certain, that it is wanted: it can still be an announcement or an
   automated notice. Mail from the owner's own address or domain that fails DMARC is pretending to be
   them or their organisation, which is a sign of deceit.
+- A service that sends mail on someone's behalf (a shared document, a calendar invite, a signature
+  request) sends it from its own address, with replies going to that person. When they are at the
+  owner's own domain, it is from someone the owner works with, not a mismatch.
 - A sender being new, or a message the owner may not have expected (a first order from a shop, a
   sign-up), is no sign of phishing. Phishing needs a sign of deceit: a sender, link or reply address
   that does not belong to who the message claims to be from, failed authentication, or a request for
@@ -66,12 +69,21 @@ export function buildPrompt(input: JudgeInput): string {
   const senderLabels = earlier(sender.ownerLabels);
   const nameLabels = earlier(sender.underName);
   const domainLabels = earlier(evidence.domain?.ownerLabels);
+  // A domain anyone can get an address at says nothing of who the owner works with.
+  const ownDomain = facts.accountId.slice(facts.accountId.lastIndexOf('@') + 1).toLowerCase();
+  const atOwn = (domain: string) => ownDomain !== '' && !isSharedDomain(ownDomain) && site(domain) === site(ownDomain);
   // Whether the owner is on them is already a fact; only who else is says something.
-  const others = (list: typeof facts.to) => list.filter((a) => a.address.toLowerCase() !== facts.accountId.toLowerCase()).map((a) => a.address);
+  const others = (list: typeof facts.to) =>
+    list
+      .filter((a) => a.address.toLowerCase() !== facts.accountId.toLowerCase())
+      .map((a) => (atOwn(a.domain) ? `${a.address} (the owner's domain)` : a.address));
   const to = others(facts.to);
   const cc = others(facts.cc);
-  // A reply address elsewhere at the sender's own organisation is ordinary (a help desk, a list); another domain is worth seeing.
+  // A reply address elsewhere at the sender's own organisation is ordinary (a help desk, a list); another domain is worth
+  // seeing. The owner's own, from a service sending for someone (a shared file, an invite), is a colleague's.
   const replyDomains = [...new Set(parseAddressList(facts.headers['reply-to']).map((a) => a.domain))].filter((d) => site(d) !== site(facts.from.domain));
+  const repliesHome = replyDomains.filter(atOwn);
+  const repliesAway = replyDomains.filter((d) => !atOwn(d));
   const days = sender.firstSeenAt ? Math.max(0, Math.round((facts.receivedAt - sender.firstSeenAt) / 86_400_000)) : null;
   // Only a rule says how the owner regards someone; "known" and "new" would only repeat the message count.
   const ruled = (standing: { standing: Standing; why: string }) => (RULED.has(standing.standing) ? `${standing.standing} (${standing.why})` : null);
@@ -111,7 +123,8 @@ export function buildPrompt(input: JudgeInput): string {
     ...(to.length > 0 ? [`Others in To: ${to.join(', ')}`] : []),
     ...(cc.length > 0 ? [`Others in Cc: ${cc.join(', ')}`] : []),
     ...describeFacts(evidence.known),
-    ...(replyDomains.length > 0 ? [`Replies go to another domain: ${replyDomains.join(', ')}`] : []),
+    ...(repliesHome.length > 0 ? [`Replies go to the owner's own domain: ${repliesHome.join(', ')}`] : []),
+    ...(repliesAway.length > 0 ? [`Replies go to another domain: ${repliesAway.join(', ')}`] : []),
     sender.messagesSeen <= 1
       ? 'Mail from this sender: this is the first'
       : `Mail from this sender: ${sender.messagesSeen} messages${days === null ? '' : `, the first ${days} days before this one`}`,
