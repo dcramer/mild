@@ -28,7 +28,7 @@ export const SendRequest = z.union([
   z.strictObject({
     ...sending,
     subject: z.string().max(900),
-    /** A forward: the message's files that go with it, by their parts. */
+    /** A forward: the message forwarded, whose conversation it joins, and its files that go with it, by their parts. */
     forwarding: z.strictObject({ messageId: text(), parts: z.array(text(64)).max(50) }).optional(),
   }),
   z.strictObject({

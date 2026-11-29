@@ -31,7 +31,14 @@ export default write({
       const { subject, forwarding } = about;
       // A forward carries files only from a message of the same mailbox.
       if (forwarding && (await mailboxOf(db, scope, forwarding.messageId)) !== accountId) return null;
-      return await sent(await controls.send(db, { accountId, id, mail: { ...mail, subject }, uploads, ...(forwarding ? { forwarding } : {}) }));
+      if (!forwarding) return await sent(await controls.send(db, { accountId, id, mail: { ...mail, subject }, uploads }));
+      // Kept in the conversation forwarded, as Gmail keeps it: Gmail starts one of its own anyway if the subject was changed.
+      const forwarded = await replyTo(db, scope, accountId, forwarding.messageId);
+      if (!forwarded) return null;
+      const { threadId, inReplyTo, references } = forwarded;
+      return await sent(
+        await controls.send(db, { accountId, id, threadId, mail: { ...mail, subject, ...(inReplyTo ? { inReplyTo } : {}), references }, uploads, forwarding }),
+      );
     }
     const answered = await replyTo(db, scope, accountId, about.replyTo.messageId);
     if (!answered) return null;

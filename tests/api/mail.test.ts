@@ -625,8 +625,17 @@ describe('sending mail', () => {
     const forward = { ...mail('<fwd.1@example.org>', { subject: 'Fwd: Plans' }), forwarding: { messageId: asked, parts: [detail.attachments[0]!.part] } };
     const sent = await me.call('POST', '/api/mail/send', forward);
     expect(sent.status).toBe(200);
-    expect(filesOf(box.message((sent.body as { id: string }).id)!.raw).map((f) => [f.name, f.data.toString()])).toEqual([['roof.pdf', 'roof']]);
+    const went = box.message((sent.body as { id: string }).id)!;
+    expect(filesOf(went.raw).map((f) => [f.name, f.data.toString()])).toEqual([['roof.pdf', 'roof']]);
+    // In the conversation forwarded, as Gmail keeps it.
+    expect(went.threadId).toBe(box.message(asked)!.threadId);
+    expect(went.header('in-reply-to')).toBe(`<${asked}@mail.example.com>`);
     expect(box.asked('users.messages.get', asked)).toHaveLength(reads);
+
+    const bare = await me.call('POST', '/api/mail/send', { ...forward, id: '<fwd.0@example.org>', forwarding: { messageId: asked, parts: [] } });
+    const alone = box.message((bare.body as { id: string }).id)!;
+    expect(alone.threadId).toBe(box.message(asked)!.threadId);
+    expect(filesOf(alone.raw)).toEqual([]);
 
     // Ids Gmail gave at the first read that it no longer takes: the message is read again once, for the ids it has now.
     box.renewAttachmentIds();
