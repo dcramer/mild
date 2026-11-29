@@ -5,7 +5,8 @@ import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { Activity, type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SetUp } from '@/views/set-up.tsx';
-import { MildStatus, UsageDetail } from '@/components/status.tsx';
+import { MildStatus, UsageDetail, useLate } from '@/components/status.tsx';
+import { useCheckWhenBack } from '@/lib/check.ts';
 import type { ManageState } from '@/lib/api/endpoints.ts';
 import { useOnline } from '@/lib/api/query.ts';
 import { useKeptPlace } from '@/lib/place.ts';
@@ -349,6 +350,8 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
   const mailbox = useChosenMailbox(mailboxes);
   const inMailbox = useManage({ mailbox });
   const accounts = manage.data?.accounts ?? [];
+  useCheckWhenBack(manage.data?.accounts);
+  const late = useLate(accounts);
   // Who they are, not which mailbox they happened to sign in with.
   const name = accounts.find((a) => a.primary)?.email ?? signedInAs;
   const usage = useUsage();
@@ -419,6 +422,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
                   mailbox={choice}
                   account={account}
                   slot={setSlot}
+                  look={late}
                 />
               )}
               {notice ? <div className="flex flex-wrap gap-x-4 gap-y-1 pb-5">{notice}</div> : null}

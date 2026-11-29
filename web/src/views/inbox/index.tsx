@@ -17,8 +17,30 @@ import { inboxFirst } from '@/lib/words.ts';
 import { period } from '@/lib/format.ts';
 import { proposalKey, threadKey } from '@/lib/rows.ts';
 import { useParam } from '@/lib/params.ts';
-import { Callout, Check, Empty, Failure, FilterGroup, Heads, ListView, More, Note, Table, Td, Th, TrGroup, useNow, Loading, Blank, OnPhone } from '@/system';
+import {
+  Ago,
+  Callout,
+  Check,
+  Empty,
+  PullToRefresh,
+  Failure,
+  FilterGroup,
+  Heads,
+  ListView,
+  More,
+  Note,
+  Table,
+  Td,
+  Th,
+  TrGroup,
+  useNow,
+  Loading,
+  Blank,
+  OnPhone,
+} from '@/system';
 import { useManage, useSuggestions, readTopAhead } from '@/lib/api/reads.ts';
+import { useLate } from '@/components/status.tsx';
+import { checkGmail, lastChecked } from '@/lib/check.ts';
 import { useConversations } from './conversations.ts';
 import { useHands } from './hands.ts';
 import { type Listed, newest, useRows } from './listed.ts';
@@ -92,6 +114,8 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const chosen = threads.filter((t) => selected.has(threadKey(t)));
   const act = (what: 'archive' | 'spam' | 'read' | 'unread') => press(chosen, what, () => setSelected(new Set()));
 
+  const checked = lastChecked(manage.data?.accounts ?? []);
+  const late = useLate(manage.data?.accounts ?? []);
   const waiting = list.waiting || !manage.data;
   useShown('Inbox rows', !waiting, { rows: threads.length, from: local ? 'copy' : 'server' });
 
@@ -107,96 +131,111 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
 
   const narrowed = q !== '' || label !== '' || unread === '1' || view !== 'all' || ask.narrowed;
   return (
-    <ListView
-      search={{ value: search, onChange: setSearch, placeholder: 'Search mail', ask: { onAsk: () => ask.ask(search.trim()), busy: ask.busy } }}
-      view={{ label: 'Show', value: shown, options: VIEWS, onChange: (next) => setView(next === 'all' ? '' : (next as Shown)) }}
-      filters={{
-        active: [
-          ...(label === '' ? [] : [{ label: `Label: ${names.get(label) ?? label}`, clear: () => setLabel('') }]),
-          ...(unread === '1' ? [{ label: 'Unread', clear: () => setUnread('') }] : []),
-          ...ask.active,
-        ],
-        panel: (
+    <PullToRefresh
+      onRefresh={async () => (await checkGmail(), 'Up to date')}
+      busy="Checking Gmail"
+      look={late}
+      idle={
+        checked === null ? (
+          'Pull to check Gmail'
+        ) : (
           <>
-            <FilterGroup label="Label" value={label} options={[['', 'Any'] as const, null, ...inboxFirst(names)]} onChange={setLabel} />
-            <Check checked={unread === '1'} onChange={(next) => setUnread(next ? '1' : '')}>
-              Unread
-            </Check>
+            {late ? 'Last checked' : 'Checked'} <Ago at={checked} />
           </>
-        ),
-      }}
-      selected={{
-        count: chosen.length,
-        clear: () => setSelected(new Set()),
-        all: { total: threads.length, select: () => setSelected(new Set(threads.map(threadKey))) },
-        actions: [
-          { label: 'Archive', key: 'Shift+e', onPress: () => act('archive') },
-          { label: 'Spam', key: '!', onPress: () => act('spam') },
-          { label: chosen.length === 1 ? 'Block sender' : 'Block senders', key: 'Shift+b', onPress: () => block(chosen, () => setSelected(new Set())) },
-          { label: 'Mark read', key: 'Shift+i', onPress: () => act('read') },
-          { label: 'Mark unread', key: 'Shift+u', onPress: () => act('unread'), tucked: true },
-        ],
-        thumbs: [
-          { label: 'Archive', icon: <ArchiveIcon />, onPress: () => act('archive') },
-          chosen.some((t) => t.unread)
-            ? { label: 'Read', icon: <MailOpenIcon />, onPress: () => act('read') }
-            : { label: 'Unread', icon: <MailIcon />, onPress: () => act('unread') },
-          { label: 'Spam', icon: <ShieldAlertIcon />, onPress: () => act('spam') },
-          { label: 'Block', icon: <BanIcon />, onPress: () => block(chosen, () => setSelected(new Set())) },
-        ],
-      }}
+        )
+      }
     >
-      {ruling ? <RuleDialog labels={labels} start={standingStart({ address: ruling }, 'blocked')} onClose={stopRuling} /> : null}
-      {list.error ? <ErrorNote message={list.error} /> : null}
-      <Failure>{ask.error}</Failure>
-      {ask.said ? (
-        <Note>
-          <p>{ask.said}</p>
-        </Note>
-      ) : null}
-      {drafting ? (
-        <DraftList mailbox={mailbox} />
-      ) : waiting ? (
-        loadingRows
-      ) : threads.length === 0 ? (
-        <Empty>{q !== '' || ask.narrowed ? 'No mail matches.' : narrowed ? 'Nothing in your inbox matches.' : 'Nothing is in your inbox.'}</Empty>
-      ) : (
-        <>
-          <Table keys dense>
-            <Heads>
-              <Th phone="hide">Select</Th>
-              <Th>From</Th>
-              <Th phone="hide">Subject</Th>
-              <Th phone="hide">Received</Th>
-            </Heads>
-            {proposals.length > 0 ? (
-              // Not something the search found.
-              <tbody className="phone:[html:has([data-searching])_&]:hidden">
-                {proposals.map((p) => (
-                  <ProposalRow key={p.id} proposal={p} labels={labels} />
-                ))}
-              </tbody>
-            ) : null}
-            {periods.map(({ title, rows }) => (
-              <tbody key={title ?? ''}>
-                {title ? <TrGroup title={title} span={4} /> : null}
-                {rows.map((thread) => (
-                  <ThreadRow
-                    key={threadKey(thread)}
-                    thread={thread}
-                    labels={labels}
-                    selected={selected.has(threadKey(thread))}
-                    begun={thread.messageIds.some((id) => begun?.has(id))}
-                    hands={hands}
-                  />
-                ))}
-              </tbody>
-            ))}
-          </Table>
-          {list.more ? <More onReach={list.next} /> : null}
-        </>
-      )}
-    </ListView>
+      <ListView
+        search={{ value: search, onChange: setSearch, placeholder: 'Search mail', ask: { onAsk: () => ask.ask(search.trim()), busy: ask.busy } }}
+        view={{ label: 'Show', value: shown, options: VIEWS, onChange: (next) => setView(next === 'all' ? '' : (next as Shown)) }}
+        filters={{
+          active: [
+            ...(label === '' ? [] : [{ label: `Label: ${names.get(label) ?? label}`, clear: () => setLabel('') }]),
+            ...(unread === '1' ? [{ label: 'Unread', clear: () => setUnread('') }] : []),
+            ...ask.active,
+          ],
+          panel: (
+            <>
+              <FilterGroup label="Label" value={label} options={[['', 'Any'] as const, null, ...inboxFirst(names)]} onChange={setLabel} />
+              <Check checked={unread === '1'} onChange={(next) => setUnread(next ? '1' : '')}>
+                Unread
+              </Check>
+            </>
+          ),
+        }}
+        selected={{
+          count: chosen.length,
+          clear: () => setSelected(new Set()),
+          all: { total: threads.length, select: () => setSelected(new Set(threads.map(threadKey))) },
+          actions: [
+            { label: 'Archive', key: 'Shift+e', onPress: () => act('archive') },
+            { label: 'Spam', key: '!', onPress: () => act('spam') },
+            { label: chosen.length === 1 ? 'Block sender' : 'Block senders', key: 'Shift+b', onPress: () => block(chosen, () => setSelected(new Set())) },
+            { label: 'Mark read', key: 'Shift+i', onPress: () => act('read') },
+            { label: 'Mark unread', key: 'Shift+u', onPress: () => act('unread'), tucked: true },
+          ],
+          thumbs: [
+            { label: 'Archive', icon: <ArchiveIcon />, onPress: () => act('archive') },
+            chosen.some((t) => t.unread)
+              ? { label: 'Read', icon: <MailOpenIcon />, onPress: () => act('read') }
+              : { label: 'Unread', icon: <MailIcon />, onPress: () => act('unread') },
+            { label: 'Spam', icon: <ShieldAlertIcon />, onPress: () => act('spam') },
+            { label: 'Block', icon: <BanIcon />, onPress: () => block(chosen, () => setSelected(new Set())) },
+          ],
+        }}
+      >
+        {ruling ? <RuleDialog labels={labels} start={standingStart({ address: ruling }, 'blocked')} onClose={stopRuling} /> : null}
+        {list.error ? <ErrorNote message={list.error} /> : null}
+        <Failure>{ask.error}</Failure>
+        {ask.said ? (
+          <Note>
+            <p>{ask.said}</p>
+          </Note>
+        ) : null}
+        {drafting ? (
+          <DraftList mailbox={mailbox} />
+        ) : waiting ? (
+          loadingRows
+        ) : threads.length === 0 ? (
+          <Empty>{q !== '' || ask.narrowed ? 'No mail matches.' : narrowed ? 'Nothing in your inbox matches.' : 'Nothing is in your inbox.'}</Empty>
+        ) : (
+          <>
+            <Table keys dense>
+              <Heads>
+                <Th phone="hide">Select</Th>
+                <Th>From</Th>
+                <Th phone="hide">Subject</Th>
+                <Th phone="hide">Received</Th>
+              </Heads>
+              {proposals.length > 0 ? (
+                // Not something the search found.
+                <tbody className="phone:[html:has([data-searching])_&]:hidden">
+                  {proposals.map((p) => (
+                    <ProposalRow key={p.id} proposal={p} labels={labels} />
+                  ))}
+                </tbody>
+              ) : null}
+              {periods.map(({ title, rows }) => (
+                <tbody key={title ?? ''}>
+                  {title ? <TrGroup title={title} span={4} /> : null}
+                  {rows.map((thread) => (
+                    <ThreadRow
+                      key={threadKey(thread)}
+                      thread={thread}
+                      labels={labels}
+                      selected={selected.has(threadKey(thread))}
+                      begun={thread.messageIds.some((id) => begun?.has(id))}
+                      hands={hands}
+                    />
+                  ))}
+                </tbody>
+              ))}
+            </Table>
+            {list.more ? <More onReach={list.next} /> : null}
+          </>
+        )}
+      </ListView>
+    </PullToRefresh>
   );
 }
 

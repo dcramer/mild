@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { unsubscribe } from '../actions/unsubscribe.ts';
 import type { Config } from '../config.ts';
-import { type RunOptions, type Work, describeWork, dueWork, runWork } from '../work/run.ts';
+import { type RunOptions, type Work, describeWork, dueWork, lookWork, runWork } from '../work/run.ts';
 import { type PassResult } from '../work/pass.ts';
 import { createDashboard } from '../dashboard/server.ts';
 import type { Ephemeral } from '../ephemeral/ephemeral.ts';
@@ -133,10 +133,9 @@ export async function createSift(host: Host): Promise<Sift> {
   const { begin } = host;
   // Each piece is begun beside the others, under keys of its own: a press that kicks (turning Inbox on) waits on the
   // slowest beginning, not on all of them one after another, each slower than the last as the runs begun before it go.
-  const tick = async (who?: readonly number[]) => {
-    if (!who) await store.analyze();
+  const beginAll = async (pieces: readonly Work[]) =>
     await Promise.all(
-      (await dueWork(store, options, who)).map(async (piece) => {
+      pieces.map(async (piece) => {
         // What is not begun is due again at the next tick.
         const beginning = await begin(piece, runKey(piece)).catch((error: unknown) => {
           reportError(error);
@@ -148,12 +147,22 @@ export async function createSift(host: Host): Promise<Sift> {
         log(`${describeWork(piece)} is held back by a run begun ${minutes} minutes ago that has not ended`);
       }),
     );
+  const tick = async (who?: readonly number[]) => {
+    if (!who) await store.analyze();
+    await beginAll(await dueWork(store, options, who));
+  };
+  /** A person's press to check Gmail now: the mailboxes, by number, it began a pass over, which the page then waits on. */
+  const look = async (person: number) => {
+    const pieces = await lookWork(store, options, person);
+    await beginAll(pieces);
+    return pieces.flatMap((piece) => ('mailbox' in piece ? [piece.mailbox] : []));
   };
   const controls = await buildControls(config, {
     ephemeral,
     deviceId: deviceId(host.sessionSecret),
     // What a person starts in the dashboard (check now, a test run, going through the inbox) begins now, not at the next tick.
     kick: (person: number) => tick([person]),
+    look,
     ...(standIns ? { standIns } : {}),
   });
   const dashboard = createDashboard(people(store), {

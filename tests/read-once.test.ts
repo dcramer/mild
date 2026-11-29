@@ -191,7 +191,7 @@ describe('going through the inbox with Inbox on', () => {
     const config = loadConfig({ MILD_HOME: tempDir() });
     installClient(config, JSON.stringify({ web: { client_id: SECRETS.clientId, client_secret: SECRETS.clientSecret } }));
     await (await credentials(db, 'gmail')).write(ACCOUNT, fake.google.grant(ACCOUNT));
-    const controls = await buildControls(config, { ephemeral: memoryEphemeral(), deviceId: 'device', kick: async () => {} });
+    const controls = await buildControls(config, { ephemeral: memoryEphemeral(), deviceId: 'device', kick: async () => {}, look: async () => [] });
     const before = gmail.gmail.requests.length;
 
     expect(await controls.inboxEstimate(db, [ACCOUNT], 'inbox')).toMatchObject({ messages: 2 });
@@ -240,7 +240,7 @@ describe('counts only Gmail knows', () => {
     const config = loadConfig({ MILD_HOME: tempDir() });
     installClient(config, JSON.stringify({ web: { client_id: SECRETS.clientId, client_secret: SECRETS.clientSecret } }));
     await (await credentials(db, 'gmail')).write(ACCOUNT, fake.google.grant(ACCOUNT));
-    const controls = await buildControls(config, { ephemeral: memoryEphemeral(), deviceId: 'device', kick: async () => {} });
+    const controls = await buildControls(config, { ephemeral: memoryEphemeral(), deviceId: 'device', kick: async () => {}, look: async () => [] });
     const before = gmail.gmail.requests.length;
     for (let look = 0; look < 2; look++) {
       expect(await controls.inboxEstimate(db, [ACCOUNT], 'inbox')).toMatchObject({ messages: 1 });

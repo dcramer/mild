@@ -42,6 +42,34 @@ describe('how Mild is set up', () => {
   });
 });
 
+describe('checking Gmail now', () => {
+  it('looks at once, begins a pass only for something new, at most once a minute, and says when it last looked', async () => {
+    const { sift, box, me } = await settled();
+    const checkedAt = async () => ((await manage(me)) as { accounts: { checkedAt: number }[] }).accounts[0]!.checkedAt;
+    // Whatever signing in left for a pass, done, and the minute since this press passed.
+    await me.call('POST', '/api/look', {});
+    await sift.work();
+    vi.setSystemTime(Date.now() + 60_000);
+
+    box.requests.length = 0;
+    const pressed = Date.now();
+    expect((await me.call('POST', '/api/look', {})).body).toMatchObject({ passing: [] });
+    expect(box.requests.map((r) => r.method)).toEqual(['users.history.list']);
+    expect(await checkedAt()).toBeGreaterThanOrEqual(pressed);
+
+    box.deliver({ from: `Shop <${SHOP}>`, subject: 'Your receipt' });
+    box.requests.length = 0;
+    expect((await me.call('POST', '/api/look', {})).body).toMatchObject({ passing: [] });
+    expect(box.requests).toEqual([]);
+
+    vi.setSystemTime(Date.now() + 60_000);
+    const again = Date.now();
+    expect((await me.call('POST', '/api/look', {})).body).toMatchObject({ passing: [ME] });
+    await sift.work();
+    expect(await checkedAt()).toBeGreaterThanOrEqual(again);
+  });
+});
+
 describe('Mild on and off', () => {
   it('checks Gmail each time it is turned on or off, and Suggestions says which it is, since that changes what its rows mean', async () => {
     const { sift, box, me } = await settled();

@@ -103,6 +103,25 @@ export async function dueWork(store: Store, options: RunOptions, people?: readon
   return due;
 }
 
+/** How often the person may have Mild look at a mailbox's Gmail now, from the page: no oftener than the minute's tick. */
+const LOOK_MS = 60_000;
+
+/**
+ * A person's press to check Gmail now: for each of their mailboxes not looked at by a press in the last minute, the look
+ * the tick makes, whatever the gap, and its pass if the look finds something. Nothing else is begun, and a pass is never
+ * begun for its own sake, so pressing again and again reads at most one history page a minute.
+ */
+export async function lookWork(store: Store, options: RunOptions, person: number): Promise<Work[]> {
+  const db = await store.user(person);
+  if (!(await hasOwnLabels(db))) return [];
+  const due: Work[] = [];
+  for (const account of await listAccounts(db)) {
+    if ((await options.ephemeral.claim(`look:${account.number}`, LOOK_MS)) === null) continue;
+    if (await passWanted(db, account, options, true)) due.push({ kind: 'pass', person, mailbox: account.number });
+  }
+  return due;
+}
+
 export const describeWork = (work: Work) =>
   work.kind === 'pass'
     ? `Mailbox ${work.mailbox}: pass`

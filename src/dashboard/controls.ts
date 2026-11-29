@@ -105,6 +105,8 @@ export interface Controls {
   file(db: Sql, message: { accountId: string; messageId: string; part: string }): Promise<{ name: string; type: string; data: Buffer }>;
   /** Pass this person's mailboxes now instead of at the next tick. */
   checkNow(db: Sql): Promise<void>;
+  /** Look at this person's Gmail now, each mailbox at most once a minute (`lookWork`): the mailboxes a pass was begun over. */
+  lookNow(db: Sql): Promise<string[]>;
   /** How the last passes over these mailboxes went. */
   activity(mailboxes: string[]): Promise<Activity>;
 }
@@ -130,6 +132,8 @@ interface Activity {
   /** False when only the dashboard is running, with nothing classifying mail. */
   running: boolean;
   lastPassAt: number | null;
+  /** When each mailbox, by id, was last checked (`PassStatus.checked`); null when Mild has no record of it. */
+  checked: Record<string, number | null>;
   /** What went wrong on each mailbox's last pass, starting with its address. Empty when it went well. */
   problems: string[];
   /** Addresses of accounts whose Google sign-in expired, as of the last pass. Each must sign in again. */

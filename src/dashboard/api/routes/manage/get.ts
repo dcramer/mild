@@ -17,7 +17,7 @@ async function manageState({ db, controls, person, now }: Context, scope: Scope)
   const accounts = (await listAccounts(db)).filter((a) => sees(scope, a.id));
   const own = await preferences(db);
   const ends = await signInEnds(db);
-  const activity = controls ? await controls.activity(accounts.map((a) => a.id)) : { running: false, lastPassAt: null, problems: [], expired: [] };
+  const activity = controls ? await controls.activity(accounts.map((a) => a.id)) : { running: false, lastPassAt: null, checked: {}, problems: [], expired: [] };
   return {
     owner: scope.owner,
     active: own.active,
@@ -41,6 +41,7 @@ async function manageState({ db, controls, person, now }: Context, scope: Scope)
         id: a.id,
         email: a.email,
         lastSyncedAt: await lastSyncedAt(db, a.id),
+        checkedAt: activity.checked[a.id] ?? null,
         primary: a.id === person?.primary,
         canSend: await canSend(db, a.id),
         aliases: await mailboxAliases(db, a.id),

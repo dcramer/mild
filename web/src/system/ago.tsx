@@ -1,14 +1,14 @@
 'use client';
 import { useCallback, useSyncExternalStore } from 'react';
-import { ago, arrived, heard } from '@/lib/format.ts';
+import { ago, agoShort, arrived, heard } from '@/lib/format.ts';
 
 /**
  * How long ago `at` was ("just now", "5 min ago", a date). Drawn only once the page runs in the browser: the
  * server's clock and time zone are not the reader's, and text the server drew differently would not match.
  */
-export function Ago({ at }: { at: number }) {
+export function Ago({ at, short = false }: { at: number; short?: boolean }) {
   const now = useNow();
-  return now === null ? null : <time dateTime={new Date(at).toISOString()}>{ago(at)}</time>;
+  return now === null ? null : <time dateTime={new Date(at).toISOString()}>{short ? agoShort(at) : ago(at)}</time>;
 }
 
 /** When mail came, as a mail app says it under its day: "2:39 PM", "Tue", "Nov 6". Drawn in the browser, as `Ago` is. */

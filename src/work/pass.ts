@@ -81,12 +81,17 @@ export async function passMailbox(db: Sql, account: Account, options: RunOptions
   const began = (options.now ?? Date.now)();
   const result = await runMailbox(db, account, options, until);
   if (result)
-    await recordPassStatus(options.ephemeral, account.id, {
-      at: began,
-      ...(result.error ? { error: result.error } : {}),
-      ...(result.expired ? { expired: true } : {}),
-      ...(result.unfinished ? { unfinished: true } : {}),
-    });
+    await recordPassStatus(
+      options.ephemeral,
+      account.id,
+      {
+        at: began,
+        ...(result.error ? { error: result.error } : {}),
+        ...(result.expired ? { expired: true } : {}),
+        ...(result.unfinished ? { unfinished: true } : {}),
+      },
+      (options.now ?? Date.now)(),
+    );
   return result;
 }
 

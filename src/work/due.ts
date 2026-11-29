@@ -23,7 +23,7 @@ import { DAY_MS } from '../time.ts';
  * Gmail's history since the cursor. Each condition is something a pass (`passMailbox`, ./pass.ts) does, so the two change
  * together. What it cannot tell is a yes. A no is kept as a pass that found nothing would keep it, so "Last checked" stays true.
  */
-export async function passWanted(db: Sql, account: Account, options: RunOptions): Promise<boolean> {
+export async function passWanted(db: Sql, account: Account, options: RunOptions, asked = false): Promise<boolean> {
   const now = (options.now ?? Date.now)();
   const last = await lastPass(options.ephemeral, account.id);
   try {
@@ -31,7 +31,8 @@ export async function passWanted(db: Sql, account: Account, options: RunOptions)
     if (!last?.expired && (await recordWants(db, account, options, now, last))) return true;
     // Looked at once the next tick would be past the gap, so a minute's gap is every tick however long the last pass took.
     const arrived = await latestArrival(db, account.id, now);
-    if (last && now - last.at <= lookGap(arrived === null ? null : now - arrived) - TICK_MS) return false;
+    // Asked for by the person, Gmail is looked at whatever the gap: `lookWork` holds that to once a minute.
+    if (!asked && last && now - last.at <= lookGap(arrived === null ? null : now - arrived) - TICK_MS) return false;
     const { api } = await options.connect(db, account);
     const wanted = await syncWants(db, api, account);
     await signInHeld(db, account.id, now);
@@ -41,10 +42,10 @@ export async function passWanted(db: Sql, account: Account, options: RunOptions)
     // Any other error the pass meets too, and reports.
     if (!isExpiredSignIn(error)) return true;
     await endSignIn(db, account, options, now, last?.expired);
-    await recordPassStatus(options.ephemeral, account.id, { at: now, error: message, expired: true });
+    await recordPassStatus(options.ephemeral, account.id, { at: now, error: message, expired: true }, now);
     return false;
   }
-  await recordPassStatus(options.ephemeral, account.id, { at: now });
+  await recordPassStatus(options.ephemeral, account.id, { at: now }, now);
   return false;
 }
 

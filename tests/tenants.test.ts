@@ -187,9 +187,11 @@ beforeEach(async () => {
     file: async (_db, { accountId }) => ({ name: `${MARK[accountId]}.pdf`, type: 'application/pdf', data: Buffer.from(`File ${MARK[accountId]}`) }),
     dropDraft: async (_db, { accountId }) => void calls.push(`drop draft ${accountId}`),
     checkNow: async () => void calls.push('check'),
+    lookNow: async () => (calls.push('look'), []),
     activity: async () => ({
       running: true,
       lastPassAt: 5,
+      checked: { [ALPHA]: 1, [ALPHA_WORK]: 2, [BRAVO]: 3 },
       problems: [`${ALPHA}: pass failed alpha-home-secret`, `${BRAVO}: pass failed bravo-secret`],
       expired: [ALPHA_WORK, BRAVO],
     }),
@@ -536,6 +538,7 @@ describe("nobody sees or changes another person's mail", () => {
     expect(await raw(await dbOf(BRAVO)).all('SELECT stopped, finished_at FROM inbox_runs')).toEqual([{ stopped: false, finished_at: null }]);
     // Asking Mild to look now is nobody's secret.
     expect((await call('POST', '/api/check', BRAVO, {})).status).toBe(200);
+    expect((await call('POST', '/api/look', BRAVO, {})).body).toMatchObject({ passing: [] });
   });
 
   it("will not delete someone else's account, even given their address", async () => {

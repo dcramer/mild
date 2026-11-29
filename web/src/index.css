@@ -319,6 +319,38 @@
     }
   }
 
+  /* `PullToRefresh`: the list follows the finger, and once let go eases to where it rests; the indicator shows as it is pulled. */
+  .pull[data-pulled='true'] > .pull-moving {
+    translate: 0 var(--pull, 0px);
+    transition: translate var(--motion-sheet) var(--ease-reader-in);
+  }
+  .pull[data-follow='true'] > .pull-moving {
+    transition: none;
+  }
+  /* Centred in the gap the list leaves above it. */
+  .pull-indicator {
+    opacity: var(--pulled, 0);
+    translate: 0 calc((var(--pull, 0px) - 3.25rem) / 2);
+    transition:
+      opacity var(--motion-sheet),
+      translate var(--motion-sheet) var(--ease-reader-in);
+  }
+  .pull[data-follow='true'] > .pull-indicator {
+    transition: none;
+  }
+  .pull-arrow {
+    transition: rotate var(--motion-hint);
+  }
+  /* An icon turning while something is waited on. */
+  .turning {
+    animation: turning var(--motion-busy) linear infinite;
+  }
+  @keyframes turning {
+    to {
+      rotate: 360deg;
+    }
+  }
+
   /* `LoadingBar`: a stretch of ink running along the top of the window, faded in once the wait is long enough to notice. */
   .loading-bar {
     position: fixed;
