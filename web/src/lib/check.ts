@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { type ManageState, api } from './api/endpoints.ts';
 import { keys } from './api/keys.ts';
 import { queryClientFor } from './api/query.ts';
@@ -10,8 +10,6 @@ import { ask } from './copy.ts';
  * most, and a tick and a pass on top. Something is holding it up, so the time is drawn yellow.
  */
 export const LATE_MS = 15 * 60_000;
-/** Away this long, the page has Mild look at Gmail when it is opened or shown again, as a mail app does. */
-const AWAY_MS = 2 * 60_000;
 /** How long the page waits on a pass a press began before it stops saying it is checking; the pass goes on. */
 const WAIT_MS = 30_000;
 /** How often Settings' data is asked for while waiting on that pass. */
@@ -65,26 +63,4 @@ export function checkGmail(): Promise<void> {
   })();
   changed();
   return going;
-}
-
-/**
- * Check Gmail once as the page opens, and as it is shown again, when Mild last looked more than two minutes ago: not
- * while it stays open, which the tick keeps up with.
- */
-export function useCheckWhenBack(accounts: ManageState['accounts'] | undefined) {
-  const latest = useRef(accounts);
-  useEffect(() => void (latest.current = accounts));
-  const known = accounts !== undefined;
-  useEffect(() => {
-    if (!known) return;
-    const back = () => {
-      const shown = latest.current;
-      if (!shown || shown.length === 0 || document.visibilityState !== 'visible') return;
-      const at = lastChecked(shown);
-      if (at === null || Date.now() - at > AWAY_MS) void checkGmail().catch(() => {});
-    };
-    back();
-    document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
-  }, [known]);
 }

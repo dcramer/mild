@@ -291,18 +291,26 @@ export const api = {
   device: (signal: AbortSignal) => get<{ key: string | null }>('/api/device', {}, signal),
   /** Make this browser a key for its copy, the first time. */
   makeDevice: () => post<{ key: string }>('/api/device', {}),
-  signOut: async () => {
-    setSigningOut(true);
-    await queryClientFor().cancelQueries();
-    try {
-      await post('/api/signout', {});
-    } catch (error) {
-      setSigningOut(false);
-      throw error;
-    }
-  },
+  signOut: () => leaving(() => post('/api/signout', {})),
   /** `address` is what the person typed to confirm. */
   removeMailbox: (address: string) => post<Removed>('/api/mailbox/remove', { address }),
   makePrimary: (address: string) => post('/api/mailbox/primary', { address }),
-  deleteAccount: (address: string) => post<Removed>('/api/account/delete', { address }),
+  deleteAccount: (address: string) => leaving(() => post<Removed>('/api/account/delete', { address })),
 };
+
+/** Ends the session with `send`: nothing is asked meanwhile, or after, that would be refused as nobody's. */
+async function leaving<T>(send: () => Promise<T>): Promise<T> {
+  await stopAsking();
+  try {
+    return await send();
+  } catch (error) {
+    setSigningOut(false);
+    throw error;
+  }
+}
+
+/** Stops every read, those on their way too, as the session ends. */
+export async function stopAsking(): Promise<void> {
+  setSigningOut(true);
+  await queryClientFor().cancelQueries();
+}

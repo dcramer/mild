@@ -65,10 +65,11 @@ test.describe("Mild's line", () => {
     await expect(cost).toHaveText('$0 30D');
     // Each mailbox's own time when pointed at. Pointed at once the cost has arrived, which moves it left.
     const checked = banner.getByRole('button', { name: 'Check Gmail now' }).filter({ visible: true });
-    await expect(checked).toHaveAccessibleName(/^Check Gmail now, last checked (just now|\d+ min ago)$/);
-    await expect(checked).toHaveText(/(now|\d+m)$/);
+    // No tick runs here, so Mild has not looked yet.
+    await expect(checked).toHaveAccessibleName('Check Gmail now, not checked yet');
+    await expect(checked).toHaveText(/–$/);
     await pointAt(checked);
-    await expect(tooltip(page)).toContainText(/^me@example\.org(just now|\d+ min ago)/);
+    await expect(tooltip(page)).toContainText(/^me@example\.orgNot checked yet/);
     await expect(cost).toHaveAttribute('href', '/activity');
     await expect(page.getByText(/without a model/)).toHaveCount(0);
 
