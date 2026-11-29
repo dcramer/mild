@@ -150,7 +150,10 @@ export function usePresses({
       uploads: draft.files.map((f) => f.id),
       draft: draftId(what),
     };
-    const carrying = carried.length > 0 && what.kind !== 'new' ? { forwarding: { messageId: what.messageId, parts: carried.map((f) => f.part) } } : {};
+    const carrying =
+      what.kind === 'forward' || (what.kind === 'reply' && carried.length > 0)
+        ? { forwarding: { messageId: what.messageId, parts: carried.map((f) => f.part) } }
+        : {};
     const request =
       what.kind === 'reply'
         ? { ...mail, replyTo: { messageId: what.messageId }, ...(draft.editSubject && draft.subject.trim() ? { subject: draft.subject } : {}), ...carrying }

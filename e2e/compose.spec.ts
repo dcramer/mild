@@ -836,7 +836,7 @@ test.describe('with Inbox on', () => {
     await param(page, 'answering').toBe('m13');
   });
 
-  test('Forward quotes the message under what is written, and sends it as new mail', async ({ page, sift }) => {
+  test('Forward quotes the message under what is written, and sends it in the conversation forwarded', async ({ page, sift }) => {
     await page.goto('/inbox');
     await inboxRow(page, 'Lunch on Thursday?').getByRole('cell').nth(2).click();
     await reader(page)
@@ -852,9 +852,16 @@ test.describe('with Inbox on', () => {
     await writing.getByRole('button', { name: /^Send/ }).click();
 
     await sendNow(page, 'Fwd: Lunch on Thursday?');
-    const { headers, text } = readSent(sift.sent()[0]!.raw);
+    const [went] = sift.sent();
+    const { headers, text } = readSent(went!.raw);
     expect(headers).toMatchObject({ To: 'grace@example.net', Subject: 'Fwd: Lunch on Thursday?' });
-    expect(headers['In-Reply-To']).toBeUndefined();
+    const asked = sift
+      .google()
+      .mailboxes.get(went!.mailbox)!
+      .all()
+      .find((m) => m.id !== went!.id && m.header('subject') === 'Lunch on Thursday?');
+    expect(went!.threadId).toBe(asked!.threadId);
+    expect(headers['In-Reply-To']).toBe(asked!.header('message-id'));
     expect(text).toMatch(/^Are you free too\?\r\n\r\n---------- Forwarded message ---------\r\nFrom: Ada Lovelace <ada@example\.org>\r\nDate: .+\r\n/);
     expect(text).toContain(`Subject: Lunch on Thursday?\r\nTo: Me <${ME}>\r\n\r\nAre you free for lunch on Thursday?`);
   });
