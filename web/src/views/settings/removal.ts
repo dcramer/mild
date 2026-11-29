@@ -1,4 +1,4 @@
-import { type Removed } from '@/lib/api/endpoints.ts';
+import { type Removed, stopAsking } from '@/lib/api/endpoints.ts';
 import { forgetHere } from '@/lib/sign-out.ts';
 
 /** Said after a removal when Google could not be reached: Mild's access there stays until they take it away. */
@@ -17,6 +17,7 @@ export async function removed(sent: Promise<Removed>, onDone?: (notRevoked: stri
   const note = notRevoked(reply);
   // Never settles, so nothing is fetched again with the session just ended while the page leaves.
   if (reply.signedOut) {
+    await stopAsking();
     await forgetHere();
     return new Promise<never>(() => window.location.assign(note ? `/?signin=${encodeURIComponent(note)}` : '/'));
   }
