@@ -529,8 +529,12 @@ describe('standing', () => {
     await rememberCorrespondent(d, ACCOUNT, 'ada@example.org', true);
     expect(await senderFacts(d, [ACCOUNT], 'ada@example.org')).toMatchObject({ standing: 'known', why: 'you have written to them' });
 
+    // A label says what their mail is, not how the owner regards them, as their page shows it.
     await addRule(d, { match: { from: ['ada@example.org'] }, labelId: 'personal' }, 'user');
-    expect(await senderFacts(d, [ACCOUNT], 'ada@example.org')).toMatchObject({ standing: 'trusted', why: 'a rule keeps their mail' });
+    expect(await senderFacts(d, [ACCOUNT], 'ada@example.org')).toMatchObject({ standing: 'known' });
+    await mail(d, 'b', 'bo@example.org', 'personal');
+    await addRule(d, { match: { from: ['bo@example.org'] }, disposition: 'keep' }, 'user');
+    expect(await senderFacts(d, [ACCOUNT], 'bo@example.org')).toMatchObject({ standing: 'trusted', why: 'a rule keeps their mail' });
   });
 
   it('makes a rule that only keeps their mail Leave in inbox, which trusts them; one with an extra stays an action', async () => {
@@ -554,15 +558,21 @@ describe('standing', () => {
     expect((await senderFacts(d, [ACCOUNT], 'promo@example.com')).standing).toBe('new');
     await addRule(d, { match: { from: ['promo@example.com'] }, disposition: 'archive' }, 'user');
     expect((await senderFacts(d, [ACCOUNT], 'promo@example.com')).standing).toBe('unwanted');
-    await addRule(d, { match: { from: ['scam@example.net'] }, labelId: 'phishing' }, 'user');
+    await addRule(d, { match: { from: ['scam@example.net'] }, disposition: 'spam' }, 'user');
     expect((await senderFacts(d, [ACCOUNT], 'scam@example.net')).standing).toBe('blocked');
+    // Only what their page lights: a label that hides mail, or an extra, says more than how the owner regards them.
+    await mail(d, 'b', 'bulk@example.net', 'newsletter');
+    await addRule(d, { match: { from: ['bulk@example.net'] }, labelId: 'newsletter' }, 'user');
+    expect((await senderFacts(d, [ACCOUNT], 'bulk@example.net')).standing).toBe('new');
+    await addRule(d, { match: { from: ['bulk@example.net'] }, disposition: 'archive', markRead: true }, 'user');
+    expect((await senderFacts(d, [ACCOUNT], 'bulk@example.net')).standing).toBe('new');
   });
 
   it('gives a domain a standing of its own, except one anyone can get an address at', async () => {
     const d = await db();
     await mail(d, 'a', 'one@example.com', 'newsletter');
     await mail(d, 'b', 'two@example.com', 'newsletter');
-    await addRule(d, { match: { fromDomain: ['example.com'] }, labelId: 'personal' }, 'user');
+    await addRule(d, { match: { fromDomain: ['example.com'] }, disposition: 'keep' }, 'user');
     expect(await domainFacts(d, [ACCOUNT], 'example.com')).toMatchObject({ messages: 2, senders: 2, standing: 'trusted' });
     expect(await domainFacts(d, [ACCOUNT], 'gmail.com')).toBeNull();
   });

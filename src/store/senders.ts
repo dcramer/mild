@@ -23,8 +23,8 @@ import type { Sql } from './sql.ts';
 import { hashOf, hashCorrespondent, newestOfGroup, openNewest } from './content.ts';
 import { parseListId } from '../triage/features.ts';
 import type { FoundSender } from '../prompts/rule-draft.ts';
-import { type Standing, isSharedDomain, standingOf } from '../triage/standing.ts';
-import { labelNames, listLabels } from './labels.ts';
+import { type Standing, givenBy, isSharedDomain, standingOf } from '../triage/standing.ts';
+import { labelNames } from './labels.ts';
 import { listRules } from './rules.ts';
 import { plain } from '../plain.ts';
 import type { CONTACTS } from './states.ts';
@@ -178,7 +178,6 @@ async function facts(db: Sql, accounts: readonly string[], who: { address: strin
   const userHasWritten = written?.yes ?? null;
 
   // Only a rule for exactly this sender or domain that decides by itself says how the owner regards them.
-  const dispositions = new Map((await listLabels(db)).map((l) => [l.id, l.disposition]));
   // A rule naming them among others is about all of those senders, not how the owner regards this one.
   const only = (values: readonly string[] | undefined) => (values?.length === 1 ? values[0] : undefined);
   const rule = (await listRules(db)).find((r) => {
@@ -190,7 +189,7 @@ async function facts(db: Sql, accounts: readonly string[], who: { address: strin
       ('address' in who ? only(r.match.from) === value : only(r.match.fromDomain) === value)
     );
   });
-  const does = rule ? (rule.disposition ?? (rule.labelId ? dispositions.get(rule.labelId) : undefined)) : undefined;
+  const given = rule ? givenBy({ ...rule, more: Boolean(rule.except?.length || rule.markRead || rule.subscription === 'unsubscribe') }) : null;
   const labelled = answered.reduce((sum, l) => sum + l.messages, 0);
   const consistency = labelled >= 3 ? (answered[0]?.messages ?? 0) / labelled : null;
   return {
@@ -205,7 +204,7 @@ async function facts(db: Sql, accounts: readonly string[], who: { address: strin
     answers,
     userHasWritten,
     contact: contactOf(seen.n, userHasWritten),
-    ...standingOf({ userHasWritten, ruled: does === undefined || does === 'review' ? null : does, messages: seen.n, consistency }),
+    ...standingOf({ userHasWritten, given, messages: seen.n, consistency }),
   };
 }
 

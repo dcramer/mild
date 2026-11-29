@@ -24,6 +24,9 @@ const rule = (kind: Rule['kind'], disposition: string | null, labelId: string | 
   labelName: labelId,
   disposition,
   when: null,
+  except: [],
+  markRead: false,
+  unsubscribe: false,
 });
 const kind = (labelId: string | null, messages: number, lastAt: number, does = 'archive'): Kind => ({ labelId, labelName: labelId, messages, lastAt, does });
 

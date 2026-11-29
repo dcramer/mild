@@ -9,7 +9,7 @@ import type { SenderPage, SenderProfile } from '../types.ts';
 import { listDecisions } from './decisions.ts';
 import { listRuleSummaries } from './rules.ts';
 import { keptOut, saved } from './saved.ts';
-import { forExactly, givenBy } from './contacts.ts';
+import { forExactly, givenOf } from './contacts.ts';
 import { plain, held } from '../../plain.ts';
 import { isCurrent, ofMessage } from '../../store/decisions.ts';
 
@@ -98,11 +98,14 @@ async function profileOf(db: Sql, scope: Scope, who: { address: string } | { dom
       source: r.source,
       kind: r.kind,
       when: r.when,
+      except: r.except,
+      markRead: r.markRead,
+      unsubscribe: r.unsubscribe,
     }));
   return {
     address: held('address' in who ? who.address : who.domain),
     contact: known.contact,
-    given: givenBy(rules.find((r) => forExactly(r, who)) ?? null),
+    given: givenOf(rules.find((r) => forExactly(r, who)) ?? null),
     messages: known.messages,
     firstSeenAt: known.firstSeenAt,
     lastSeenAt: known.lastSeenAt,

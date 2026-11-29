@@ -20,8 +20,7 @@ import {
 import type { Sql } from '../../store/sql.ts';
 import { hashOf, openEnvelope } from '../../store/content.ts';
 import { contactOf } from '../../store/senders.ts';
-import { LEAVE_IN_INBOX } from '../../triage/types.ts';
-import type { Given } from '../../triage/standing.ts';
+import { type Given, givenBy } from '../../triage/standing.ts';
 import { type Scope, within } from '../scope.ts';
 import type { ContactPage, NextMail, RuleSummary } from '../types.ts';
 import { listRuleSummaries } from './rules.ts';
@@ -29,7 +28,7 @@ import { plain } from '../../plain.ts';
 import { isCurrent, ofMessage } from '../../store/decisions.ts';
 import { DAY_MS } from '../../time.ts';
 
-type Rule = Pick<RuleSummary, 'id' | 'match' | 'kind' | 'labelId' | 'labelName' | 'disposition' | 'when'>;
+type Rule = Pick<RuleSummary, 'id' | 'match' | 'kind' | 'labelId' | 'labelName' | 'disposition' | 'when' | 'except' | 'markRead' | 'unsubscribe'>;
 
 /** A rule for all of someone's mail, not some of it (under one name, say). */
 const forAll = (rule: Rule) => Object.keys(rule.match).length === 1;
@@ -49,14 +48,9 @@ export const forExactly = (rule: Rule, who: { address: string } | { domain: stri
   return one !== null && ('address' in who ? 'from' in one && one.from === who.address : 'fromDomain' in one && one.fromDomain === who.domain);
 };
 
-const STANDS: Record<string, Given> = { keep: 'trusted', archive: 'unwanted', spam: 'blocked', block: 'blocked' };
-
-/**
- * The standing their own rule gives them: one for exactly them that says only what happens to their mail (an action, or
- * Leave in inbox). A label rule that happens to archive is not one.
- */
-export const givenBy = (rule: Rule | null): Given | null =>
-  rule && rule.when === null && (rule.kind === 'action' || rule.labelId === LEAVE_IN_INBOX) ? (STANDS[rule.disposition ?? 'keep'] ?? null) : null;
+/** The standing their own rule for exactly them gives them (`givenBy`, src/triage/standing.ts). */
+export const givenOf = (rule: Rule | null): Given | null =>
+  rule && rule.kind !== 'when-label' ? givenBy({ ...rule, more: rule.when !== null || rule.except.length > 0 || rule.markRead || rule.unsubscribe }) : null;
 
 /** What their current decisions say, one kind (a label, or none) at a time: how many, the newest, and what the newest of them does. */
 export interface Kind {
@@ -180,7 +174,7 @@ export async function listContacts(db: Sql, scope: Scope, filter: ContactFilter,
         lastAt: s.lastAt ?? 0,
         rule,
         rules: about.length,
-        given: givenBy(exactly),
+        given: givenOf(exactly),
         contact: contactOf(s.messages, written.get(s.hash) ?? null),
       };
     })
