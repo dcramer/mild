@@ -52,3 +52,12 @@ export async function hold(target: Locator, then: Locator) {
   await expect(then).toBeVisible();
   await touch('touchEnd');
 }
+
+/** A finger put down at `from` in the middle of the screen, drawn down to `to` and lifted once `then` holds. */
+export async function pull(page: Page, from: number, to: number, then: () => Promise<void>) {
+  const touch = await touches(page);
+  await touch('touchStart', { x: PHONE.width / 2, y: from });
+  for (let y = from + 10; y <= to; y += 10) await touch('touchMove', { x: PHONE.width / 2, y });
+  await then();
+  await touch('touchEnd');
+}

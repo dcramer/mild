@@ -41,6 +41,7 @@ import mailUploadPieceWrite from './routes/mail/upload/piece/post.ts';
 import mailUploadRemoveWrite from './routes/mail/upload/remove/post.ts';
 import mailboxPrimaryWrite from './routes/mailbox/primary/post.ts';
 import mailboxRemoveWrite from './routes/mailbox/remove/post.ts';
+import lookWrite from './routes/look/post.ts';
 import manageRead from './routes/manage/get.ts';
 import messageRead from './routes/message/get.ts';
 import messagesAhead from './routes/messages/get.ts';
@@ -122,6 +123,7 @@ export const WRITES: readonly Write[] = [
   labelsAcceptWrite,
   labelsProposeWrite,
   labelsRemoveWrite,
+  lookWrite,
   mailAskWrite,
   mailChangeWrite,
   mailOnWrite,

@@ -10,7 +10,7 @@ import { examples } from '../src/store/query.ts';
 import { addRule } from '../src/store/rules.ts';
 import { goingInboxRuns, startInboxRuns } from '../src/store/inbox-runs.ts';
 import { startEval } from '../src/learn/evals.ts';
-import { type RunOptions, type Work, dueWork } from '../src/work/run.ts';
+import { type RunOptions, type Work, dueWork, lookWork } from '../src/work/run.ts';
 import { FILTER_CHECK_MINUTES } from '../src/work/filters.ts';
 import { passStatus, recordPassStatus } from '../src/work/status.ts';
 import type { Decision } from '../src/triage/types.ts';
@@ -133,7 +133,7 @@ describe('the timed tick', () => {
   });
 
   it('begins one when the last pass ran out of time, or nothing says a pass ever ran', async () => {
-    await recordPassStatus(ephemeral, ACCOUNT, { at: clock, unfinished: true });
+    await recordPassStatus(ephemeral, ACCOUNT, { at: clock, unfinished: true }, clock);
     expect(await timedTickPasses()).toBe(true);
     ephemeral = memoryEphemeral();
     expect(await timedTickPasses()).toBe(true);
@@ -371,6 +371,53 @@ describe('the gap between looks at Gmail', () => {
     forget();
     expect((await dueWork(store, options(), [person])).filter((piece) => piece.kind === 'pass')).toHaveLength(1);
     expect(asked()).toEqual([]);
+  });
+});
+
+describe('a person’s press to check Gmail now', () => {
+  beforeEach(() => void (ephemeral = memoryEphemeral(() => clock)));
+  const press = async (more: Partial<RunOptions> = {}) => await lookWork(store, options(more), person);
+  const checked = async () => (await passStatus(ephemeral, [ACCOUNT])).checked[ACCOUNT];
+
+  it('looks at Gmail whatever the gap, begins no pass when there is nothing new, and says when it looked', async () => {
+    await recordPassStatus(ephemeral, ACCOUNT, { at: clock }, clock);
+    clock += 30_000;
+    expect(await press()).toEqual([]);
+    expect(asked()).toEqual(['users.history.list']);
+    expect(await checked()).toBe(clock);
+  });
+
+  it('looks at most once a minute for each mailbox, however often it is pressed', async () => {
+    await press();
+    forget();
+    clock += 59_000;
+    arrive('ada', 'Ada <ada@example.org>');
+    expect(await press()).toEqual([]);
+    expect(asked()).toEqual([]);
+    clock += 1_000;
+    expect(await press()).toMatchObject([{ kind: 'pass', person }]);
+  });
+
+  it('begins only the pass the look finds something for, nothing else the tick would', async () => {
+    arrive('ada', 'Ada <ada@example.org>');
+    await storeExample(db, ACCOUNT, { id: 'ex', from: 'ada@example.org', label: 'personal' });
+    await startEval({ db, model: 'test/model' }, { accountId: ACCOUNT, fewShot: false });
+    expect(await press({ model: unsureModel })).toMatchObject([{ kind: 'pass', person }]);
+  });
+
+  it('keeps when it last checked through a pass that failed, so one failing again and again shows as late', async () => {
+    await recordPassStatus(ephemeral, ACCOUNT, { at: clock }, clock);
+    await press();
+    const before = clock;
+    clock += 5 * MINUTE;
+    const down: Partial<RunOptions> = {
+      connect: () => {
+        throw new Error('socket hang up');
+      },
+    };
+    expect(await press(down)).toHaveLength(1);
+    await workDue(store, options(down), Infinity);
+    expect(await checked()).toBe(before);
   });
 });
 

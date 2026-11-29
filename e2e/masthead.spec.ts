@@ -58,16 +58,17 @@ test.describe('When a Google sign-in expired', () => {
 });
 
 test.describe("Mild's line", () => {
-  test('says how long since Mild synced and what the model cost over 30 days, and the cost previews each window', async ({ page }) => {
+  test('says how long since Mild checked Gmail and what the model cost over 30 days, and the cost previews each window', async ({ page }) => {
     await page.goto('/');
     const banner = page.getByRole('banner');
     const cost = banner.getByRole('link', { name: /30D$/ }).filter({ visible: true });
     await expect(cost).toHaveText('$0 30D');
-    // Read out as "Synced just now"; each mailbox's own time when pointed at. Pointed at once the cost has
-    // arrived, which moves it left.
-    const synced = banner.getByText(/^Synced(just now|\d+ min ago)$/).filter({ visible: true });
-    await pointAt(synced);
-    await expect(tooltip(page)).toHaveText(/^me@example\.org: /);
+    // Each mailbox's own time when pointed at. Pointed at once the cost has arrived, which moves it left.
+    const checked = banner.getByRole('button', { name: 'Check Gmail now' }).filter({ visible: true });
+    await expect(checked).toHaveAccessibleName(/^Check Gmail now, last checked (just now|\d+ min ago)$/);
+    await expect(checked).toHaveText(/(now|\d+m)$/);
+    await pointAt(checked);
+    await expect(tooltip(page)).toContainText(/^me@example\.org(just now|\d+ min ago)/);
     await expect(cost).toHaveAttribute('href', '/activity');
     await expect(page.getByText(/without a model/)).toHaveCount(0);
 

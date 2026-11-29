@@ -107,7 +107,7 @@ export async function openModelTier(config: Config, ephemeral: Ephemeral, db: Sq
 /** What the dashboard may ask this process to do. See `Controls`. */
 export async function buildControls(
   config: Config,
-  live: { ephemeral: Ephemeral; deviceId: string; kick: (person: number) => Promise<void>; standIns?: StandIns },
+  live: { ephemeral: Ephemeral; deviceId: string; kick: (person: number) => Promise<void>; look: (person: number) => Promise<number[]>; standIns?: StandIns },
 ): Promise<Controls> {
   const choices = modelChoices(config.settings.chatgptSignIn ?? 'device-code');
   /** Begin what is due for the person now, not at the next tick. */
@@ -314,6 +314,10 @@ export async function buildControls(
       })),
     file: async (db, { accountId, messageId, part }) => await fileOf(db, (await gmail(db, accountId)).api, accountId, messageId, part),
     checkNow: passNow,
+    lookNow: async (db) => {
+      const passing = await live.look(await personOf(db));
+      return (await listAccounts(db)).filter((a) => passing.includes(a.number)).map((a) => a.id);
+    },
     activity: async (mailboxes) => ({ running: true, ...(await passStatus(live.ephemeral, mailboxes)) }),
   };
 }

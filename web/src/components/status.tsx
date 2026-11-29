@@ -1,9 +1,9 @@
 'use client';
-import { RefreshCwIcon } from 'lucide-react';
 import { type ManageState, type Usage } from '@/lib/api/endpoints.ts';
 import { approx, atApiPrices } from '@/lib/prices.ts';
-import { dateTime, duration, money } from '@/lib/format.ts';
-import { Ago, Figure, Figures, HoverCard, Spark, Tooltip, useNow } from '@/system';
+import { duration, money } from '@/lib/format.ts';
+import { Ago, Checked, Figure, Figures, HoverCard, Spark, useNow } from '@/system';
+import { LATE_MS, checkGmail, lastChecked, useChecking } from '@/lib/check.ts';
 
 type Accounts = ManageState['accounts'];
 /** The way in to the model when it is a subscription, whose plan pays for the calls: the sums are API prices. */
@@ -45,28 +45,50 @@ export function UsageDetail({ usage, plan }: { usage: Usage; plan: Plan }) {
   );
 }
 
+/** Whether Mild is later than `LATE_MS` checking these mailboxes, kept current as time passes. */
+export function useLate(accounts: Accounts): boolean {
+  const now = useNow(30_000);
+  const at = lastChecked(accounts);
+  return now !== null && at !== null && now - at > LATE_MS;
+}
+
+/** Each mailbox's last look at Gmail, when the rail's time is pointed at; first, when Mild is late, that it is. */
+function EachChecked({ accounts, late }: { accounts: Accounts; late: boolean }) {
+  return (
+    <span className="flex flex-col gap-1">
+      {late ? <span className="font-semibold">Later than usual: Mild checks every few minutes</span> : null}
+      {accounts.map((a) => (
+        <span key={a.id} className="flex justify-between gap-4">
+          <span>{a.email}</span>
+          <span className="text-muted-foreground">{a.checkedAt === null ? 'Not checked yet' : <Ago at={a.checkedAt} />}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /**
- * Mild's line: how long since the mailbox that synced longest ago last did (each one's time when pointed at), then
- * what the model cost over 30 days, which previews the rest and links to Activity. `stacked` for the rail, too narrow
- * for a line.
+ * Mild's line: when it last looked at Gmail, for the mailbox it looked at longest ago (each one's time when pointed at),
+ * pressed to look now; then what the model cost over 30 days, which previews the rest and links to Activity. `stacked`
+ * for the rail, too narrow for a line.
  */
 export function MildStatus({ accounts, usage, plan, stacked = false }: { accounts: Accounts; usage: Usage | null; plan: Plan; stacked?: boolean }) {
-  // `ago` reads the clock itself.
-  useNow(30_000);
-  const synced = accounts.flatMap((a) => (a.lastSyncedAt === null ? [] : [{ email: a.email, at: a.lastSyncedAt }]));
+  const checking = useChecking();
+  const at = lastChecked(accounts);
+  const late = useLate(accounts);
   return (
     <span className={stacked ? 'flex flex-col items-center gap-3 text-center tabular-nums' : 'flex items-center gap-2 whitespace-nowrap tabular-nums'}>
       {accounts.length === 0 ? (
         'No account connected'
       ) : (
-        <Tooltip
-          says={synced.map((a) => `${a.email}: ${dateTime(a.at)}`).join('\n')}
-          className={stacked ? 'flex flex-col items-center gap-1' : 'flex items-center gap-1.5'}
-        >
-          <RefreshCwIcon aria-hidden className="size-3.5" />
-          <span className="sr-only">Synced</span>
-          {synced.length > 0 ? <Ago at={Math.min(...synced.map((a) => a.at))} /> : 'Not synced yet'}
-        </Tooltip>
+        <Checked
+          at={at}
+          checking={checking}
+          late={late}
+          stacked={stacked}
+          says={<EachChecked accounts={accounts} late={late} />}
+          onPress={() => void checkGmail().catch(() => {})}
+        />
       )}
       {usage ? (
         <>

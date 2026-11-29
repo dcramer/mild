@@ -114,7 +114,7 @@ const ICON_PRESS = 'press flex size-11 shrink-0 cursor-pointer items-center just
  * or the page's name; the sections themselves are the `TabBar`. `aside` (Mild's line) is in the menu, not the bar.
  * The menu is a panel that covers the screen, opened by its button or a swipe in from the left edge: the sections followed by `FinePrint` as a list,
  * with `detail` (what `aside`'s hover card says, which a touch screen never shows) framed above the account, and the
- * `mailbox` the dashboard shows under whose they are. Back closes it; where a press in it goes takes its place in history.
+ * `mailbox` the dashboard shows under whose they are. `look` puts a yellow dot on the menu's button. Back closes it; where a press in it goes takes its place in history.
  */
 export function Masthead({
   items,
@@ -124,8 +124,11 @@ export function Masthead({
   mailbox,
   account,
   slot,
+  look = false,
 }: {
   slot?: (element: HTMLDivElement | null) => void;
+  /** Something in the menu needs the reader (Mild is late checking Gmail): a yellow dot on its button. */
+  look?: boolean;
   items: readonly NavItem[];
   current: string;
   aside?: ReactNode;
@@ -175,7 +178,10 @@ export function Masthead({
         {/* Outlined only around a search: elsewhere it is the page's name. */}
         <div className="flex h-12 items-center rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) focus-within:border-foreground/45 has-[[data-bar-slot]:empty]:border-transparent">
           <Dialog.Trigger aria-label="Menu" className={`${ICON_PRESS} [html:has([data-searching])_&]:hidden`}>
-            <MenuIcon className="size-5" />
+            <span className="relative">
+              <MenuIcon className="size-5" />
+              {look ? <span aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-highlight" /> : null}
+            </span>
           </Dialog.Trigger>
           <Dialog.Portal>
             {/* From the left, as the edge swipe that opens it. */}

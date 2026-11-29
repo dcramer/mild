@@ -67,7 +67,7 @@ it('signing in again takes down an expired sign-in at once, passes the mailbox n
   await signIn.complete('', consent('me@example.org'), '', null, null);
   const db = await store.user(1);
   await signInEnded(db, 'me@example.org', given + TESTING_SIGN_IN_MS);
-  await recordPassStatus(ephemeral, 'me@example.org', { at: given + TESTING_SIGN_IN_MS, error: 'invalid_grant', expired: true });
+  await recordPassStatus(ephemeral, 'me@example.org', { at: given + TESTING_SIGN_IN_MS, error: 'invalid_grant', expired: true }, given + TESTING_SIGN_IN_MS);
 
   const again = given + TESTING_SIGN_IN_MS + 3_600_000;
   vi.spyOn(Date, 'now').mockReturnValue(again);

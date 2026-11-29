@@ -62,6 +62,8 @@ export const ManageState = z.object({
       id: z.string(),
       email: z.string(),
       lastSyncedAt: z.number().nullable(),
+      /** When Mild last looked at this mailbox's Gmail without an error, a look that found nothing included. */
+      checkedAt: z.number().nullable(),
       primary: z.boolean(),
       canSend: z.boolean(),
       aliases: z.array(z.string()),

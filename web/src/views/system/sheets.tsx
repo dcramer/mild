@@ -30,6 +30,9 @@ import {
   StackedBars,
   Sub,
   Swipe,
+  PullToRefresh,
+  Checked,
+  Ago,
   Table,
   Td,
   TextLink,
@@ -38,7 +41,7 @@ import {
   Tr,
   useToast,
 } from '@/system';
-import { DAILY_COST, SERIES, DAYS, SHEET_LABELS } from './samples.tsx';
+import { DAILY_COST, SERIES, DAYS, SHEET_LABELS, SYNCED } from './samples.tsx';
 
 /** Facts, figures and settings, and a list while it is empty or loading. */
 export function Sheets() {
@@ -200,6 +203,36 @@ export function Sheets() {
               ))}
             </tbody>
           </Table>
+        </Section>
+        <Section
+          title="Pull to refresh"
+          meta="a phone's list pulled down from the top: when it was last checked, then release past the line, busy, what it found. Each held still here"
+        >
+          <div className="grid gap-4 md:grid-cols-4">
+            {(['pulling', 'armed', 'busy', 'said'] as const).map((phase) => (
+              <PullToRefresh
+                key={phase}
+                frozen={{ phase }}
+                onRefresh={async () => 'Up to date'}
+                busy="Checking Gmail"
+                idle={
+                  <>
+                    Checked <Ago at={SYNCED} />
+                  </>
+                }
+              >
+                <p className="truncate">This week in widgets</p>
+              </PullToRefresh>
+            ))}
+          </div>
+        </Section>
+        <Section title="Checked" meta="when Mild last looked at Gmail, pressed to look now: in the rail, on a line, busy, and late">
+          <div className="flex flex-wrap items-center gap-6 text-muted-foreground">
+            <Checked at={SYNCED} checking={false} late={false} stacked says="ada@example.org" onPress={() => toast('Checking')} />
+            <Checked at={SYNCED - 41 * 60_000} checking={false} late stacked says="Later than usual" onPress={() => toast('Checking')} />
+            <Checked at={SYNCED} checking late={false} stacked says={null} onPress={() => {}} />
+            <Checked at={SYNCED} checking={false} late={false} says="ada@example.org" onPress={() => toast('Checking')} />
+          </div>
         </Section>
         <Section title="Label sheet" meta="on a phone, what one conversation is: Inbox's swipe right">
           <LabelSheetSpecimen />

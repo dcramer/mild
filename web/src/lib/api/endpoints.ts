@@ -282,6 +282,8 @@ export const api = {
   /** Stop going through the inbox, or with `rule`, stop applying it. */
   stopInbox: (rule?: string) => post('/api/inbox/stop', rule ? { rule } : {}),
   checkNow: () => post('/api/check', {}),
+  /** Look at Gmail now (`lookWork`): the mailboxes that began a pass over, and Mild's clock at the press. */
+  look: () => post<{ passing: string[]; at: number }>('/api/look', {}),
   session: (signal: AbortSignal) => get<Session>('/api/session', {}, signal),
   /** What changed in the page's copy since `since`; with none, the whole copy (docs/sync.md). */
   sync: (since: string | null, signal: AbortSignal) => get<SyncPage>('/api/sync', since === null ? {} : { since }, signal),

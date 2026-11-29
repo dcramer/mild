@@ -54,6 +54,7 @@ export const AREAS = {
     'GET /api/manage',
     'POST /api/active',
     'POST /api/check',
+    'POST /api/look',
     'POST /api/digest',
     'POST /api/mailbox/primary',
     'POST /api/mailbox/remove',

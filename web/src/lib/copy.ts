@@ -287,7 +287,7 @@ async function askOnce(mine = true) {
 }
 
 /** Ask the feed now, once at a time: asked again meanwhile, it asks once more after. */
-function ask(): void {
+export function ask(): void {
   if (!leading) {
     channel?.postMessage('ask');
     return;
