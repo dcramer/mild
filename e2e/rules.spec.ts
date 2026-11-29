@@ -1,5 +1,5 @@
 import { addRule, fact, openRule, removeQuestion, removeRule, ruleDialog, ruleId, rulePanel, ruleRows, writeRule } from './rule.ts';
-import { expect, test } from './fixture.ts';
+import { expect, test, PHONE } from './fixture.ts';
 import { param, path, pointAt, query, tooltip } from './wait.ts';
 import { row } from './parts.ts';
 import { back, reader, readerHeading } from './reader.ts';
@@ -266,6 +266,33 @@ test.describe('Rules', () => {
     await path(page).toBe('/rules');
     await query(page).toBe('');
     await expect(ruleRows(page)).toHaveCount(4);
+  });
+
+  test("Back closes a rule's panel opened from the list, as on a phone, where it covers the screen", async ({ page }) => {
+    const news = await openRule(page, 'anyone at news.example.com');
+    await expect(news).toBeVisible();
+    await page.setViewportSize(PHONE);
+    await page.goBack();
+    await expect(news).toHaveCount(0);
+    await path(page).toBe('/rules');
+
+    // Stepped through, it is still one entry.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('cell', { name: 'anyone at news.example.com' }).click();
+    await news.getByRole('button', { name: 'Next' }).click();
+    const orders = rulePanel(page, 'orders@shop.example.com');
+    await expect(orders).toBeVisible();
+    await page.goBack();
+    await expect(orders).toHaveCount(0);
+    await path(page).toBe('/rules');
+
+    // Closed by its own press, it leaves no entry for Back to open it again.
+    await page.getByRole('cell', { name: 'anyone at news.example.com' }).click();
+    await news.getByRole('button', { name: 'Close' }).click();
+    await expect(news).toHaveCount(0);
+    await path(page).toBe('/rules');
+    await page.goBack();
+    await path(page).not.toMatch(/^\/rules/);
   });
 
   test("a message the rule decided opens over the rule's panel, and closing it returns there", async ({ page }) => {

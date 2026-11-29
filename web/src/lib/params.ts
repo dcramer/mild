@@ -97,8 +97,9 @@ export function setParams(changes: Record<string, string>, push?: { state: Marks
 
 /**
  * The item a list has open, held in the path after the list's own (`/rules/<id>`), so it can be linked to; `''` for
- * none. Opening another, or closing it, rewrites the address in place, with `changes` to its query. The server draws the
- * list once for every item (next.config.js), so the path is read only once the page has started.
+ * none. Opening one over the list adds a history entry, so Back closes it, as it closes Settings; opening another
+ * rewrites the address in place, with `changes` to its query, and closing goes back to the list's entry. The server
+ * draws the list once for every item (next.config.js), so the path is read only once the page has started.
  */
 export function useOpened(list: 'rules' | 'labels'): [string, (id: string, changes?: Record<string, string>) => void] {
   const path = usePathname();
@@ -106,14 +107,17 @@ export function useOpened(list: 'rules' | 'labels'): [string, (id: string, chang
   return [at === list && id ? decodeURIComponent(id) : '', (next, changes = {}) => openIn(list, next, changes)];
 }
 
-/** `/<list>/<id>` (or the list alone), keeping the query but for `changes`, in place of the current entry. */
+/** `/<list>/<id>` (or the list alone), keeping the query but for `changes` (`useOpened`). */
 function openIn(list: string, id: string, changes: Record<string, string>) {
   const query = new URLSearchParams(current());
   for (const [name, value] of Object.entries(changes)) {
     if (value === '') query.delete(name);
     else query.set(name, value);
   }
-  goToQuery(query.toString(), undefined, id ? `/${list}/${encodeURIComponent(id)}` : `/${list}`);
+  const opened = !!window.location.pathname.split('/')[2];
+  // Its own entry, which Back closes. One reached by a link (`/rules/<id>`) has none under it, so it closes in place.
+  if (!id && opened && panelEntry()) return goBack();
+  goToQuery(query.toString(), id && !opened ? { state: { panel: true } } : undefined, id ? `/${list}/${encodeURIComponent(id)}` : `/${list}`);
 }
 
 /** A rule's own address, its panel over the Rules list; `apply` opens what applying it to the inbox would do. */
