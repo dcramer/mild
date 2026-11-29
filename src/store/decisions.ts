@@ -110,6 +110,8 @@ interface UnsettledDecision {
   disposition: Disposition;
   gmailLabel?: string;
   markRead?: boolean;
+  /** The decision also says to leave the sender's list. */
+  unsubscribe?: boolean;
 }
 
 /**
@@ -125,6 +127,7 @@ export async function listUnsettledDecisions(db: Sql, accountId: string, options
       disposition: decisions.disposition,
       gmailLabel: labels.gmailLabel,
       markRead: decisions.markRead,
+      subscription: decisions.subscription,
     })
     .from(decisions)
     .leftJoin(labels, ofLabel)
@@ -143,6 +146,7 @@ export async function listUnsettledDecisions(db: Sql, accountId: string, options
     disposition: r.disposition,
     ...(r.gmailLabel ? { gmailLabel: r.gmailLabel } : {}),
     ...(r.markRead ? { markRead: true } : {}),
+    ...(r.subscription === 'unsubscribe' ? { unsubscribe: true } : {}),
   }));
 }
 
