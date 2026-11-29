@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { undo } from '../src/actions/executor.ts';
 import type { Mailbox } from '../src/actions/mailbox.ts';
 import { checkRuleFilters, removeRuleFilter, retryRuleFilters, writeRuleFilter } from '../src/actions/rule-filters.ts';
-import { FILTER_CHECK_MINUTES, checkFiltersWhenDue } from '../src/work/filters.ts';
+import { FILTER_CHECK_MINUTES, checkFiltersWhenDue, filtersDue } from '../src/work/filters.ts';
 import { connectGmail, fakeGoogle, openUserDb, raw, unmarked } from './fixtures.ts';
 import type { FakeGmail } from './google.ts';
 import { getRuleFilter, ruleFilterStatus } from '../src/store/filters.ts';
@@ -290,6 +290,27 @@ describe("a rule's Gmail filter", () => {
     await expect(writeRuleFilter(deps(), other, ACCOUNT)).rejects.toThrow();
     await retryRuleFilters(deps(), ACCOUNT);
     expect((await getRuleFilter(db, other, ACCOUNT))?.filterId).not.toBeNull();
+  });
+
+  it('is written to a mailbox connected after it was made, once, while Mild is on', async () => {
+    const WORK = 'work@example.net';
+    db = await openUserDb(ACCOUNT, WORK);
+    const id = await addRule(db, { match: { from: ['news@example.com'] }, labelId: 'newsletter' }, 'user');
+    await writeRuleFilter(deps(), id, ACCOUNT);
+    const work = connectGmail(fake.google, WORK);
+    const there = { db, mailbox: work.mailbox, now: () => clock };
+    expect(await filtersDue(db, WORK, false, clock)).toBe(false);
+    expect(await filtersDue(db, WORK, true, clock)).toBe(true);
+
+    await retryRuleFilters(there, WORK);
+    expect(work.gmail.filters).toMatchObject([{ criteria: { from: 'news@example.com' } }]);
+    expect((await getRuleFilter(db, id, WORK))?.filterId).toBe(work.gmail.filters[0]!.id);
+
+    // Deleted there in Gmail, it is not written again: that mailbox's record says what became of it.
+    work.gmail.filters = [];
+    await checkRuleFilters(there, WORK, true);
+    await retryRuleFilters(there, WORK);
+    expect(work.gmail.filters).toEqual([]);
   });
 
   describe('made in Gmail when reading it back failed', () => {

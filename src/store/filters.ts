@@ -1,4 +1,4 @@
-import { actions, and, asc, eq, inArray, isNotNull, mailboxes, ruleFilters, rules as ruleRows } from './query.ts';
+import { actions, and, asc, eq, inArray, isNotNull, mailboxes, ne, ruleFilters, rules as ruleRows } from './query.ts';
 import type { FILTER_STATES } from './states.ts';
 import type { Sql } from './sql.ts';
 import { openJson, ruleName, sealJson } from './content.ts';
@@ -63,6 +63,17 @@ export async function listRuleFilters(db: Sql, accountId: string): Promise<RuleF
     .where(isNotNull(ruleFilters.filterId))
     .orderBy(asc(ruleRows.position), asc(ruleRows.id));
   return rows.map((r) => opened(db, accountId, r));
+}
+
+/** The rules with a filter in another of the person's mailboxes and nothing in this one's record: none written, gone or taken out. */
+export async function filteredElsewhere(db: Sql, accountId: string): Promise<string[]> {
+  const elsewhere = await db
+    .selectDistinct({ ruleId: ruleFilters.ruleId })
+    .from(ruleFilters)
+    .where(and(ne(ruleFilters.accountId, accountId), isNotNull(ruleFilters.filterId)));
+  if (elsewhere.length === 0) return [];
+  const here = new Set((await db.select({ ruleId: ruleFilters.ruleId }).from(ruleFilters).where(eq(ruleFilters.accountId, accountId))).map((r) => r.ruleId));
+  return elsewhere.map((r) => r.ruleId).filter((id) => !here.has(id));
 }
 
 export async function setRuleFilter(

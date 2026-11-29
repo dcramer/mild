@@ -1,6 +1,6 @@
 import type { Sql } from '../store/sql.ts';
 import { finishAction, insertPendingAction, openPayload } from '../store/actions.ts';
-import { filterHistory, filterVerdicts, getRuleFilter, listRuleFilters, setRuleFilter } from '../store/filters.ts';
+import { filterHistory, filterVerdicts, filteredElsewhere, getRuleFilter, listRuleFilters, setRuleFilter } from '../store/filters.ts';
 import { reportError } from '../telemetry.ts';
 import { actions, and, asc, eq, inArray } from '../store/query.ts';
 import type { FilterPlan } from '../triage/filter.ts';
@@ -80,12 +80,16 @@ const FILTER_TRIES = 3;
 
 /**
  * The rules whose last filter change the user asked for Gmail did not take, short of `FILTER_TRIES` in a row, that
- * still ask for it: `add` to write the rule's filter, otherwise to take it out.
+ * still ask for it: `add` to write the rule's filter, otherwise to take it out. Also a rule the user made a filter
+ * before this mailbox was connected, which is in the person's other mailboxes' Gmail and was never tried in this one.
  */
 export async function filterRetries(db: Sql, accountId: string): Promise<{ ruleId: string; add: boolean; tries: number }[]> {
   const verdicts = await filterVerdicts(db);
   const due: { ruleId: string; add: boolean; tries: number }[] = [];
-  for (const [ruleId, changes] of await filterHistory(db, accountId)) {
+  const history = await filterHistory(db, accountId);
+  for (const ruleId of await filteredElsewhere(db, accountId))
+    if (!history.has(ruleId) && verdicts.get(ruleId)?.possible) due.push({ ruleId, add: true, tries: 0 });
+  for (const [ruleId, changes] of history) {
     const last = changes.at(-1)!;
     if (last.status !== 'failed') continue;
     const tries = changes.length - changes.findLastIndex((c) => c.type !== last.type || c.status !== 'failed') - 1;
