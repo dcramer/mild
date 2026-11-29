@@ -12,6 +12,7 @@ import { userChanges } from '../src/learn/gmail.ts';
 import { insertPendingAction, lastStandingChange } from '../src/store/actions.ts';
 import { memoryEphemeral } from '../src/ephemeral/ephemeral.ts';
 import { passStatus } from '../src/work/status.ts';
+import { NoSignIn } from '../src/work/pass.ts';
 import { TESTING_SIGN_IN_MS, addMailbox, connectAccount, deleteUser, removeMailbox, signInEnds, signedIn } from '../src/store/accounts.ts';
 import { connectGmail, fakeGoogle, firstAccount, freshStore, modelRun, onePerson, raw, withReason } from './fixtures.ts';
 import type { FakeGmail, Mail } from './google.ts';
@@ -218,6 +219,13 @@ describe('runOnce', () => {
     box.fail('users.history.list', RATE_LIMITED);
     const [other] = await runOnce(await active(false), options());
     expect(other?.expired).toBeUndefined();
+  });
+
+  it('says so too when Mild holds no sign-in for the mailbox at all', async () => {
+    const none = () => Promise.reject(new NoSignIn(`Mild has no access to ${ACCOUNT}. Sign in to the dashboard with that account.`));
+    const [failed] = await runOnce(await active(false), { ...options(), connect: none });
+    expect(failed).toMatchObject({ expired: true });
+    expect(logs).toEqual([expect.stringContaining('Google sign-in has expired')]);
   });
 
   it('keeps a decision it could not carry out and retries it on the next pass', async () => {

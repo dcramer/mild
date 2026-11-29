@@ -1,3 +1,4 @@
+import { Refusal } from '../refusal.ts';
 import type { Sql } from '../store/sql.ts';
 import { reconcile } from '../actions/executor.ts';
 import type { Mailbox } from '../actions/mailbox.ts';
@@ -44,8 +45,15 @@ const INDEX_PER_PASS = 1_000;
 /** Recorded mail added to the address book by each pass, while it is being filled: headers only, so several times as many as are indexed. */
 const ADDRESSES_PER_PASS = 5_000;
 
-/** Google's answer when a refresh token is no longer good; an app left in Testing does this every 7 days. */
-export const isExpiredSignIn = (message: string) => message.includes('invalid_grant');
+/** A mailbox Mild holds no Google sign-in for at all: like one that expired, only signing in again helps. */
+export class NoSignIn extends Refusal {}
+
+/**
+ * Whether only signing in again helps: Google's answer when a refresh token is no longer good (an app left in Testing
+ * does this every 7 days), or no sign-in kept at all.
+ */
+export const isExpiredSignIn = (error: unknown) =>
+  error instanceof NoSignIn || (error instanceof Error ? error.message : String(error)).includes('invalid_grant');
 
 /** Mark the mailbox's sign-in ended, and say so unless it was already known to have. */
 export async function endSignIn(db: Sql, account: Account, options: Pick<RunOptions, 'log'>, now: number, known = false): Promise<void> {
@@ -132,7 +140,7 @@ async function runMailbox(db: Sql, account: Account, options: RunOptions, until:
     // Removed while the pass ran: there is nothing left to report about.
     if (!(await listAccounts(db)).some((a) => a.id === account.id)) return null;
     result.error = error instanceof Error ? error.message : String(error);
-    if (isExpiredSignIn(result.error)) {
+    if (isExpiredSignIn(error)) {
       result.expired = true;
       await endSignIn(db, account, options, now());
     } else {
