@@ -145,8 +145,8 @@ describe("a person's model that cannot be reached", () => {
     const logged: string[] = [];
     const sift = await siftOn(store, logged);
     const pass = { kind: 'pass', person: db.person!, mailbox: (await listAccounts(db))[0]!.number } as const;
-    // Each pass also fails for want of a Gmail sign-in, and says so each time.
-    const said = () => logged.filter((line) => !line.includes('pass failed'));
+    // Each pass also ends for want of a Gmail sign-in, and says so each time.
+    const said = () => logged.filter((line) => !line.includes('Google sign-in has expired'));
     await setModel(db, 'openai/gpt-5-mini');
     await sift.work(pass);
     await sift.work(pass);
