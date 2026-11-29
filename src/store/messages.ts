@@ -149,9 +149,12 @@ async function conversationOf(db: Sql, accountId: string, messageId: string) {
   return { all: thread, earlier: thread.slice(0, at), later: thread.slice(at + 1) };
 }
 
-/** Whether a later message of `messageId`'s conversation is in the inbox: that one speaks for the conversation, and this goes with it. */
+/**
+ * Whether a later message of `messageId`'s conversation is in the inbox: that one speaks for the conversation, and this
+ * goes with it. Not one the owner sent themselves, which is never decided (`insertMessages`).
+ */
 export async function laterInInbox(db: Sql, accountId: string, messageId: string): Promise<boolean> {
-  return (await conversationOf(db, accountId, messageId))?.later.some((m) => m.labelIds.includes('INBOX')) ?? false;
+  return (await conversationOf(db, accountId, messageId))?.later.some((m) => m.labelIds.includes('INBOX') && !m.labelIds.includes('SENT')) ?? false;
 }
 
 /** The senders of the earlier messages of `messageId`'s conversation still in the inbox, which an archive of it would take too. */
@@ -340,7 +343,8 @@ export async function insertMessages(
         labelIds: m.labelIds,
         syncedAt: now,
         suggestOnly: record.suggestOnly ?? false,
-        decided: record.decided ?? false,
+        // Mail the owner sent, to themselves too (in the inbox and Sent), is theirs, not mail to triage.
+        decided: record.decided ?? m.labelIds.includes('SENT'),
         facts: sealFacts(facts),
       })),
     )
