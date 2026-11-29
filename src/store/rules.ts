@@ -7,7 +7,7 @@ import type { RuleDraft } from '../prompts/rule-draft.ts';
 import { type Rule, type RuleMatch, tidyMatch } from '../triage/rule.ts';
 import { listLabels } from './labels.ts';
 import { LEAVE_IN_INBOX, type Usage } from '../triage/types.ts';
-import type { Given } from '../triage/standing.ts';
+import { type Given, givenBy } from '../triage/standing.ts';
 import { Refusal } from '../refusal.ts';
 import { plain } from '../plain.ts';
 
@@ -247,14 +247,6 @@ export async function standingRule(db: Sql, match: { from: [string] } | { fromDo
 
 const STANDING_DOES = { trusted: 'keep', unwanted: 'archive', blocked: 'spam' } as const;
 
-/** The standing a rule for exactly one sender or domain gives them, or null when it says more than what happens to their mail. */
-function standingOfRule(rule: Rule): Given | null {
-  if (rule.except || rule.when || rule.markRead || rule.subscription === 'unsubscribe') return null;
-  if (rule.labelId === LEAVE_IN_INBOX && !rule.disposition) return 'trusted';
-  if (rule.labelId) return null;
-  return rule.disposition === 'archive' ? 'unwanted' : rule.disposition === 'spam' ? 'blocked' : null;
-}
-
 /**
  * Give a sender or domain a standing in one press: their own rule that says only what happens to their mail.
  * It replaces a rule for exactly them only when that is a standing too, and says which (`was`) so Undo can
@@ -269,7 +261,7 @@ export async function giveStanding(
 ): Promise<{ id: string; was: Given | null } | { theirs: string }> {
   const existing = await ruleMatching(db, match);
   const rule = existing && (await listRules(db)).find((r) => r.id === existing.id);
-  const was = rule ? standingOfRule(rule) : null;
+  const was = rule ? givenBy({ ...rule, more: Boolean(rule.except?.length || rule.when || rule.markRead || rule.subscription === 'unsubscribe') }) : null;
   if (rule && !was) return { theirs: rule.id };
   return { id: await setRule(db, match, { disposition: STANDING_DOES[standing] }, 'user', now), was };
 }
