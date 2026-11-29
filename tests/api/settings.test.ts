@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { REACH, goingInboxRuns } from '../../src/store/inbox-runs.ts';
 import { continueInboxRun } from '../../src/work/inbox-runs.ts';
+import { finishLabelProposal, startLabelProposal } from '../../src/store/labels.ts';
 import { type Browser, connectGmail, firstAccount, modelRun, raw } from '../fixtures.ts';
 import { DAY, UNSURE, testModel } from '../helpers.ts';
 import { AT, ME, OTHER, theApp } from './app.ts';
@@ -95,6 +96,12 @@ describe('Mild on and off', () => {
 
     const usage = (await me.call('GET', '/api/usage')).body;
     expect(usage).toMatchObject({ day: 0, week: 0.25, month: 0.25, saved: { day: { messages: 1 } } });
+    // A call about no message, such as asking for labels, is spent all the same.
+    const db = await sift.db(ME);
+    const asked = await startLabelProposal(db, { accountId: ME, goal: 'Fewer newsletters', model: 'p/m', now: AT });
+    await finishLabelProposal(db, ME, asked, { error: 'failed', usage: { model: 'p/m', inputTokens: 10, outputTokens: 5, costUsd: 0.5 }, now: AT });
+    expect((await me.call('GET', '/api/usage')).body).toMatchObject({ day: 0.5, week: 0.75, month: 0.75 });
+    expect(((await me.call('GET', '/api/summary?days=7')).body['daily'] as { costUsd: number }[]).at(-1)).toMatchObject({ costUsd: 0.5 });
 
     vi.setSystemTime(AT + 20 * DAY);
     const recent = async (days: number) => (await me.call('GET', `/api/summary?days=${days}`)).body;
