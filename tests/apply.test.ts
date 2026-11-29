@@ -7,6 +7,7 @@ import { execute } from '../src/actions/executor.ts';
 import { planAction } from '../src/actions/plan.ts';
 import { recordDecision, settleDecision } from '../src/store/decisions.ts';
 import { addRule } from '../src/store/rules.ts';
+import { rememberCorrespondent } from '../src/store/senders.ts';
 import type { Decision, MessageFacts } from '../src/triage/types.ts';
 import { REACH, goingInboxRuns, inboxProgress, startInboxRuns, stopInboxRuns } from '../src/store/inbox-runs.ts';
 import { removeRule } from '../src/store/rules.ts';
@@ -155,6 +156,22 @@ describe('applying a rule to the inbox', () => {
     expect(gmail.gmail.labelsOf('seen')).not.toContain('INBOX');
     expect(gmail.gmail.labelsOf('unseen')).not.toContain('INBOX');
     expect(await pendingSuggestions(db)).toEqual([]);
+  });
+
+  it('leaves the list of mail a rule that unsubscribes was applied to once it is carried out, as for new mail, but not a correspondent', async () => {
+    const rule = await addRule(db, { match: { fromDomain: ['news.example.com'] }, labelId: 'marketing', subscription: 'unsubscribe' }, 'user');
+    hold([message('a', 'deals@news.example.com'), message('b', 'ada@news.example.com')]);
+    await applyRule(rule, 3);
+    await rememberCorrespondent(db, ACCOUNT, 'ada@news.example.com', true);
+    const left: string[] = [];
+    const unsubscribe = async (_: string, messageId: string) => (left.push(messageId), { status: 'done' as const, actionId: left.length });
+    const report = await triageAccount({ db, mailbox: null, answers: gmail.mailbox, unsubscribe }, await firstAccount(db));
+    expect(left).toEqual(['a']);
+    expect(report.unsubscribed).toBe(1);
+    expect(gmail.gmail.labelsOf('a')).not.toContain('INBOX');
+    // Carried out, it is not asked again.
+    await triageAccount({ db, mailbox: null, answers: gmail.mailbox, unsubscribe }, await firstAccount(db));
+    expect(left).toEqual(['a']);
   });
 
   it('replaces what Mild did to mail it left in the inbox while on, and leaves mail waiting to be carried out', async () => {

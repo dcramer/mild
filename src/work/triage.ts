@@ -8,7 +8,7 @@ import { traceIds } from '../store/content.ts';
 import { examplesFor } from '../store/examples.ts';
 import { listLabels } from '../store/labels.ts';
 import { listUnsettledDecisions, recordDecision, settleDecision } from '../store/decisions.ts';
-import { type QueuedMessage, listUndecided } from '../store/messages.ts';
+import { type QueuedMessage, getFacts, listUndecided } from '../store/messages.ts';
 import { excuseRuns, finishRun, startRun } from '../store/runs.ts';
 import { blockSender, countRuleHit, listRules } from '../store/rules.ts';
 import { cachedCorrespondent } from '../store/senders.ts';
@@ -159,7 +159,10 @@ export async function triageAccount(deps: TriageDeps, account: Account, limit = 
   if (box)
     for (const pending of await listUnsettledDecisions(deps.db, account.id, deps.mailbox ? {} : { byUserOnly: true })) {
       if (over(deps, report)) break;
-      await carryOut(pending.id, pending.messageId, pending, box);
+      const status = await carryOut(pending.id, pending.messageId, pending, box);
+      // Mail a rule applied to the inbox, or an answer, decided: carried out now, it leaves the list now, as new mail would.
+      const facts = pending.unsubscribe && (status === 'done' || status === 'none') ? await getFacts(deps.db, account.id, pending.messageId) : null;
+      if (facts) await leaveList(deps, report, facts);
     }
   const decider = await deciderFor(deps, account, report);
   for (const listed of await listUndecided(deps.db, account.id, limit)) {
@@ -168,6 +171,16 @@ export async function triageAccount(deps: TriageDeps, account: Account, limit = 
   }
   await decider.done();
   return report;
+}
+
+/** Unsubscribing follows the mailbox change, never goes ahead of it, and never happens to someone the user writes to. */
+async function leaveList(deps: Pick<TriageDeps, 'db' | 'unsubscribe'>, report: TriageReport, facts: Pick<MessageFacts, 'accountId' | 'messageId' | 'from'>) {
+  if (
+    deps.unsubscribe &&
+    (await cachedCorrespondent(deps.db, facts.accountId, facts.from.address)) !== true &&
+    (await deps.unsubscribe(facts.accountId, facts.messageId)).status === 'done'
+  )
+    report.unsubscribed++;
 }
 
 /** Whether `until` has passed; the report then says work was left. */
@@ -361,15 +374,7 @@ export async function deciderFor(
       (await blockSender(db, facts.from.address, decision.labelId, now()))
     )
       report.blocked++;
-    // Unsubscribing follows the mailbox change, never goes ahead of it, and never happens to someone the user writes to.
-    if (
-      (status === 'done' || status === 'none') &&
-      decision.subscription === 'unsubscribe' &&
-      deps.unsubscribe &&
-      (await cachedCorrespondent(db, account.id, facts.from.address)) !== true &&
-      (await deps.unsubscribe(account.id, facts.messageId)).status === 'done'
-    )
-      report.unsubscribed++;
+    if ((status === 'done' || status === 'none') && decision.subscription === 'unsubscribe') await leaveList(deps, report, facts);
     return 'decided';
   };
   return {
