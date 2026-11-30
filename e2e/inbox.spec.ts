@@ -780,11 +780,14 @@ test.describe('Inbox', () => {
     await expect(others).toContainText('7');
     // The newest five; All their mail has the rest.
     await expect(others.getByRole('row')).toHaveCount(6);
-    // The conversation keeps a width mail is written to, the side beside it, and the two keep to the left of a wide window.
+    // The conversation takes the window's width, the side at its right edge.
     const conversation = await boxOf(open.getByRole('article').first());
     const beside = await boxOf(side);
     expect(beside.x).toBeGreaterThan(conversation.x + conversation.width);
-    expect(beside.x + beside.width).toBeLessThanOrEqual(72 + 24 + 76 * 16);
+    expect(beside.x + beside.width).toBeGreaterThan(1920 - 32);
+    // Reply starts where the message's text does, past its sender's avatar.
+    const text = await boxOf(open.locator('iframe').first());
+    expect(Math.abs((await boxOf(open.getByRole('button', { name: 'Reply R', exact: true }))).x - text.x)).toBeLessThan(1);
 
     await others.getByText('Bump lodash from 4.17.20 to 4.17.21').click();
     await expect(readerHeading(page, 'Bump lodash from 4.17.20 to 4.17.21')).toBeVisible();

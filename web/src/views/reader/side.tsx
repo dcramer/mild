@@ -90,13 +90,17 @@ function SenderSection({
 }) {
   const manage = useManage();
   return (
-    <Section title={<SenderTitle address={address} name={name} />} action={<TextLink href={senderHref(address)}>All their mail</TextLink>}>
+    // All their mail closes the section rather than sitting beside the name, which a long name would wrap away from.
+    <Section title={<SenderTitle address={address} name={name} />}>
       {name ? <SenderAddress address={address} /> : null}
       <div className="flex flex-col gap-5 pt-1">
         {profile ? (
           <>
-            <Standing who={{ address }} title={name} profile={profile} labels={manage.data?.labels ?? []} reload={reload} onStart={onRule} rules={false} />
+            <Standing who={{ address }} title={name} profile={profile} labels={manage.data?.labels ?? []} reload={reload} onStart={onRule} beside />
             <SenderFacts profile={facts ?? profile} />
+            <TextLink href={senderHref(address)} className="self-start">
+              All their mail
+            </TextLink>
           </>
         ) : (
           <Loading rows={4} />
@@ -182,7 +186,7 @@ function OtherMail({
             <Tr key={`${m.accountId}/${m.messageId}`} onOpen={() => onPick(m)}>
               <Td className="w-full max-w-0">
                 <span className="block truncate">{reveal(m.subject) || '(no subject)'}</span>
-                <span className="block truncate">
+                <span className="block truncate text-sm">
                   <Verdict labelId={m.labelId} labelName={m.labelName} disposition={m.disposition} />
                 </span>
               </Td>

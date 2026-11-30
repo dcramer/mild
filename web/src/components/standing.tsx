@@ -39,7 +39,7 @@ export function Standing({
   labels,
   reload,
   onStart,
-  rules = true,
+  beside = false,
 }: {
   who: Who;
   title: string | null;
@@ -47,8 +47,11 @@ export function Standing({
   labels: readonly AnswerLabel[];
   reload: () => void;
   onStart: (s: RuleStart) => void;
-  /** False where the facts beside it name their rules already. */
-  rules?: boolean;
+  /**
+   * Drawn in the narrow column beside a message, whose facts name their rules already: no list of rules, and Make a
+   * rule on a line of its own, its word lined up with what is above it rather than wrapped there by chance.
+   */
+  beside?: boolean;
 }) {
   const key = keyOf(who);
   const give = useAction();
@@ -81,8 +84,8 @@ export function Standing({
   const [top] = profile.labels;
   return (
     <div className="flex flex-col gap-5">
-      {rules && profile.rules.length > 0 ? <Rules rules={profile.rules} /> : null}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {!beside && profile.rules.length > 0 ? <Rules rules={profile.rules} /> : null}
+      <div className={beside ? 'flex flex-col items-start gap-2' : 'flex flex-wrap items-center gap-x-3 gap-y-2'}>
         <ChoiceGroup
           label={`Where ${title ?? key} stands`}
           value={profile.given}
@@ -91,7 +94,7 @@ export function Standing({
           disabled={give.busy}
           onChange={(standing) => (standing ? giveStanding(standing) : give.run(() => api.clearStanding(who), reload))}
         />
-        <Button variant="quiet" onClick={() => onStart(messageStart(key, top?.id ?? null))}>
+        <Button variant="quiet" className={beside ? '-ml-2.5' : undefined} onClick={() => onStart(messageStart(key, top?.id ?? null))}>
           Make a rule…
         </Button>
       </div>
