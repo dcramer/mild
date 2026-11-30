@@ -15,7 +15,7 @@ import { outcomeName } from '@/lib/words.ts';
 import { AnswerPicker, Button, LabelPick, LabelSheet, Popover, Presses, Reader, type Thumb } from '@/system';
 import { Messages } from './messages.tsx';
 import { Answering } from './reply.tsx';
-import { MessageSide } from './side.tsx';
+import { InboxSide, MessageSide } from './side.tsx';
 import { useWhatItIs } from './what-it-is.ts';
 
 /**
@@ -142,7 +142,13 @@ export function OpenedMessage({
       )}
       thumbs={written && written.kind !== 'new' ? [] : thumbs}
       title={reveal(detail.subject) || '(no subject)'}
-      side={inInbox ? undefined : <MessageSide detail={detail} waiting={waiting} onRule={openRule} onPick={onPick} onUndone={onUndone} />}
+      side={
+        inInbox ? (
+          <InboxSide detail={detail} onPick={onPick} />
+        ) : (
+          <MessageSide detail={detail} waiting={waiting} onRule={openRule} onPick={onPick} onUndone={onUndone} />
+        )
+      }
     >
       <Messages conversation={conversation} newest={detail} answered={written && written.kind !== 'new' ? answered : null} onAnswer={reply} onRead={onRead} />
       {written && written.kind !== 'new' ? (

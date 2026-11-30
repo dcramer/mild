@@ -41,7 +41,16 @@ export function Reader({
   }, []);
   const heading = useId();
   return (
-    <section ref={own} tabIndex={-1} aria-labelledby={heading} className="flex flex-col gap-4 outline-none">
+    <section
+      ref={own}
+      tabIndex={-1}
+      aria-labelledby={heading}
+      className={cn(
+        'flex flex-col gap-4 outline-none',
+        side && LAYOUT !== 'edge' && 'xl:max-w-[76rem]',
+        side && LAYOUT === 'centred' && 'xl:mx-auto xl:w-full',
+      )}
+    >
       {bar}
       <div className="flex flex-col gap-3 phone:gap-2">
         <h1 id={heading} className="heading subject wrap-anywhere">
@@ -49,7 +58,7 @@ export function Reader({
         </h1>
         {answer}
       </div>
-      <div className={cn('mt-4', side && 'flex flex-col gap-12 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:gap-16')}>
+      <div className={cn('mt-4', side && 'flex flex-col gap-12 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-16')}>
         <div className="flex min-w-0 flex-col gap-6">{children}</div>
         {side ? <aside className="flex min-w-0 flex-col gap-8">{side}</aside> : null}
       </div>
@@ -58,6 +67,7 @@ export function Reader({
   );
 }
 
+const LAYOUT = 'centred' as 'edge' | 'block' | 'centred';
 const NO_THUMBS: readonly Thumb[] = [];
 const NO_PRESSES: readonly Press[] = [];
 
