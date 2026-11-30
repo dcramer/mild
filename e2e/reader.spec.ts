@@ -29,7 +29,7 @@ test.describe('The reader, from For review', () => {
     await page.goto('/');
     const open = await openMessage(page, 'Winter sale starts now');
     await expect(open.getByRole('complementary')).toContainText('What Mild saw');
-    await expect(open.getByRole('complementary')).toContainText('Sender');
+    await expect(open.getByRole('complementary').getByRole('heading', { name: 'Store', level: 2 })).toBeVisible();
     await expect(open.getByRole('complementary').getByText(/^History · \d+$/)).toBeVisible();
     // What Mild thinks is in the toolbar, as Inbox's reader has it, over the subject; its reason waits for Why.
     expect((await boxOf(open.getByRole('combobox', { name: 'What this message is' }))).y).toBeLessThan(
@@ -89,7 +89,7 @@ test.describe('The reader, from Inbox', () => {
     await inboxRow(page, 'Your order has shipped').getByRole('cell').nth(2).click();
     await expect(readerHeading(page, 'Your order has shipped')).toBeVisible();
     // Mail to the one mailbox left, and to no one else, says nothing of whom it went to.
-    await expect(reader(page).getByRole('term')).toHaveCount(0);
+    await expect(reader(page).getByRole('article').getByRole('term')).toHaveCount(0);
   });
 
   test('the bar is icons, each saying what it does and its key when pointed at', async ({ page }) => {
@@ -126,7 +126,9 @@ test.describe('The reader, from Inbox', () => {
     await inboxRow(page, 'Your March bill').getByRole('cell').nth(2).click();
     const open = reader(page);
     await expect(readerHeading(page, 'Your March bill')).toBeVisible();
-    await expect(open.getByRole('button', { name: 'Make a rule…' })).toHaveCount(0);
+    // The bar has none of its own: the one press is beside the conversation, under where the sender stands.
+    await expect(open.getByRole('button', { name: 'Make a rule…' })).toHaveCount(1);
+    await expect(open.getByRole('complementary').getByRole('button', { name: 'Make a rule…' })).toBeVisible();
     await open.getByRole('combobox', { name: 'What this message is' }).click();
     await expect(page.getByRole('option').last()).toHaveText('Make a rule…');
     await page.getByRole('option', { name: 'Make a rule…' }).click();
@@ -140,8 +142,8 @@ test.describe('The reader, from Inbox', () => {
     await expect(readerHeading(page, 'This week in widgets')).toBeVisible();
     await expect(open.getByText('1 of 19')).toBeVisible();
     await expect(open.getByRole('button', { name: 'Previous' })).toBeDisabled();
-    // Inbox reads mail: nothing beside it.
-    await expect(open.getByRole('complementary')).toHaveCount(0);
+    // Beside it, its sender.
+    await expect(open.getByRole('complementary').getByRole('heading', { name: 'Weekly Digest', level: 2 })).toBeVisible();
 
     await page.keyboard.press('j');
     await expect(readerHeading(page, 'Widgets, part two')).toBeVisible();
@@ -237,7 +239,7 @@ test.describe('The reader, from Inbox', () => {
   test('the sender’s name over the message goes to their page', async ({ page }) => {
     await page.goto('/inbox');
     await inboxRow(page, 'Lunch on Thursday?').getByRole('cell').nth(2).click();
-    await reader(page).getByRole('link', { name: 'Ada Lovelace', exact: true }).click();
+    await reader(page).getByRole('article').getByRole('link', { name: 'Ada Lovelace', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Ada Lovelace', level: 1 })).toBeVisible();
     await expect(reader(page)).toHaveCount(0);
   });

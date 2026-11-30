@@ -118,7 +118,7 @@ describe('cleaning a message for the frame', () => {
       '<td style="background-image:url(https://cdn.example.com/a.png)">Sale</td>',
     ])
       expect(isLetter(clean(design)), design).toBe(false);
-    expect(mailDocument(gmail, false)).toMatch(new RegExp(`^<style>:root\\{color-scheme:dark;background:transparent;color:${INK.foreground};`));
+    expect(mailDocument(gmail, false)).toMatch(new RegExp(`^<style>:root\\{color-scheme:dark;background:${INK.background};color:${INK.foreground};`));
   });
 
   it('draws a letter in the colours the dashboard has', () => {

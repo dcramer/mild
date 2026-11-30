@@ -316,7 +316,7 @@ test.describe('Who sent it is a link wherever it is named', () => {
 
   test("the address in a message's header goes to the sender", async ({ page }) => {
     await page.goto(`/?${messageQuery('m6')}`);
-    await reader(page).getByRole('link', { name: 'ada@example.org' }).click();
+    await reader(page).getByRole('article').getByRole('link', { name: 'ada@example.org' }).click();
     await expect(page.getByRole('heading', { name: 'Ada Lovelace', level: 1 })).toBeVisible();
     await expect(reader(page)).toHaveCount(0);
   });

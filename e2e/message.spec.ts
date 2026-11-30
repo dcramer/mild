@@ -154,7 +154,8 @@ test.describe('A message read as part of the page', () => {
     const frame = mailFrame(page, RELEASE_SUBJECT);
     await expect(frame.getByText('I pushed a fix for the tag step.')).toBeVisible();
     await expect(frame.locator('body')).toHaveCSS('color', 'rgb(240, 238, 232)');
-    await expect(frame.locator('html')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    // On the page's own ground, so a contrast check reads the ink against it.
+    await expect(frame.locator('html')).toHaveCSS('background-color', 'rgb(24, 24, 23)');
     await expect(frame.getByRole('link', { name: 'before Friday' })).toBeVisible();
     const quoted = frame.getByText('The release script stops at the tag step.');
     await expect(quoted).toBeHidden();
@@ -499,7 +500,7 @@ test.describe('A message opened from a list', () => {
 
   test('the sender link in the panel’s header goes to the sender, closing the panel', async ({ page }) => {
     await page.goto('/');
-    await (await openMessage(page, 'Notes from the review')).getByRole('link', { name: 'Grace Hopper' }).click();
+    await (await openMessage(page, 'Notes from the review')).getByRole('article').getByRole('link', { name: 'Grace Hopper' }).click();
     await expect(page.getByRole('heading', { name: 'Grace Hopper', level: 1 })).toBeVisible();
     await expect(reader(page)).toHaveCount(0);
     await path(page).toBe(senderPage('grace@example.net'));

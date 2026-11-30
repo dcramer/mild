@@ -7,7 +7,7 @@ import { rulePath, useOpenRule } from '@/lib/params.ts';
 import { type RuleStart, addedWords, messageStart, standingStart } from '@/lib/rule-start.ts';
 import { STANDINGS } from '@/lib/words.ts';
 import { Button, ChoiceGroup, Failure, TextLink, useToast } from '@/system';
-import { type Who, keyOf } from './who.ts';
+import { type Who, keyOf } from '@/lib/who.ts';
 
 const GIVE = STANDINGS.map(([key, press]) => [key, press] as const);
 
@@ -39,6 +39,7 @@ export function Standing({
   labels,
   reload,
   onStart,
+  rules = true,
 }: {
   who: Who;
   title: string | null;
@@ -46,6 +47,8 @@ export function Standing({
   labels: readonly AnswerLabel[];
   reload: () => void;
   onStart: (s: RuleStart) => void;
+  /** False where the facts beside it name their rules already. */
+  rules?: boolean;
 }) {
   const key = keyOf(who);
   const give = useAction();
@@ -78,7 +81,7 @@ export function Standing({
   const [top] = profile.labels;
   return (
     <div className="flex flex-col gap-5">
-      {profile.rules.length > 0 ? <Rules rules={profile.rules} /> : null}
+      {rules && profile.rules.length > 0 ? <Rules rules={profile.rules} /> : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <ChoiceGroup
           label={`Where ${title ?? key} stands`}

@@ -767,6 +767,29 @@ test.describe('Inbox', () => {
     expect(await page.evaluate('window.drewLoading')).toBe(false);
   });
 
+  test('beside a conversation, its sender: where they stand, what Mild knows of them, and their other mail, opened in place', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto('/inbox');
+    await inboxRow(page, 'Re: Fix the release script (#412)').getByRole('cell').nth(2).click();
+    const open = reader(page);
+    const side = open.locator('aside');
+    await expect(side.getByRole('heading', { name: 'Ada Lovelace', level: 2 })).toBeVisible();
+    await expect(side.getByRole('link', { name: 'notifications@code.example.com' })).toBeVisible();
+    await expect(side.getByRole('button', { name: 'Trust', exact: true })).toBeVisible();
+    const others = section(side, 'Their other mail');
+    await expect(others).toContainText('7');
+    // The newest five; All their mail has the rest.
+    await expect(others.getByRole('row')).toHaveCount(6);
+    // The conversation keeps a width mail is written to, the side beside it, and the two keep to the left of a wide window.
+    const conversation = await boxOf(open.getByRole('article').first());
+    const beside = await boxOf(side);
+    expect(beside.x).toBeGreaterThan(conversation.x + conversation.width);
+    expect(beside.x + beside.width).toBeLessThanOrEqual(72 + 24 + 76 * 16);
+
+    await others.getByText('Bump lodash from 4.17.20 to 4.17.21').click();
+    await expect(readerHeading(page, 'Bump lodash from 4.17.20 to 4.17.21')).toBeVisible();
+  });
+
   test('J and K move, O opens a conversation with its unread open, and opening it marks it read', async ({ page }) => {
     await page.goto('/inbox');
     await expect(inboxRows(page)).toHaveCount(19);
@@ -801,7 +824,7 @@ test.describe('Inbox', () => {
     );
     await page.keyboard.press('Escape');
     await expect(why).toHaveCount(0);
-    await expect(open.getByRole('link', { name: 'Utility', exact: true })).toHaveCount(3);
+    await expect(open.getByRole('article').getByRole('link', { name: 'Utility', exact: true })).toHaveCount(3);
     await page.keyboard.press('Escape');
     await expect(open).toHaveCount(0);
 
