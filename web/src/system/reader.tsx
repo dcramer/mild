@@ -7,6 +7,7 @@ import { keyName, useShortcut } from './keys.tsx';
 import { Avatar, Menu } from './menu.tsx';
 import { type Thumb, ThumbBar } from './thumbs.tsx';
 import { Tooltip } from './tooltip.tsx';
+import { useWide } from './phone.ts';
 import { Kbd } from './type.tsx';
 
 /**
@@ -32,7 +33,7 @@ export function Reader({
   title: ReactNode;
   answer?: ReactNode;
   side?: ReactNode;
-  /** The side is only beside the conversation, never under it: what it says is a press away on a narrower screen. */
+  /** The side is only beside the conversation, and not drawn narrower, so asks Mild for nothing there: what it says is a press away. */
   wideOnly?: boolean;
   thumbs?: readonly Thumb[];
   children: ReactNode;
@@ -44,6 +45,7 @@ export function Reader({
     if (!own.current?.contains(document.activeElement)) own.current?.focus({ preventScroll: true });
   }, []);
   const heading = useId();
+  const wide = useWide();
   return (
     <section ref={own} tabIndex={-1} aria-labelledby={heading} className="flex flex-col gap-4 outline-none xl:max-w-(--reader)">
       {bar}
@@ -56,7 +58,7 @@ export function Reader({
       {/* The side's column is kept while it has nothing in it (the message still loading, a proposal), so the conversation keeps its width. */}
       <div className="mt-4 flex flex-col gap-12 xl:grid xl:grid-cols-[minmax(0,1fr)_var(--reader-side)] xl:items-start xl:gap-16">
         <div className="flex min-w-0 flex-col gap-6">{children}</div>
-        {side ? <aside className={cn('min-w-0 flex-col gap-8', wideOnly ? 'hidden xl:flex' : 'flex')}>{side}</aside> : null}
+        {side && (wide || !wideOnly) ? <aside className="flex min-w-0 flex-col gap-8">{side}</aside> : null}
       </div>
       {thumbs.length > 0 ? <ThumbBar thumbs={thumbs} /> : null}
     </section>

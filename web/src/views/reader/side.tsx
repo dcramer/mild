@@ -1,5 +1,4 @@
 'use client';
-import type { ReactNode } from 'react';
 import { History, historyCount } from '@/components/message-history.tsx';
 import { SeenFacts } from '@/components/message-parts.tsx';
 import { Verdict } from '@/components/bits.tsx';
@@ -33,7 +32,7 @@ export function MessageSide({
   return (
     <>
       <SeenFacts detail={detail} onRule={onRule} />
-      <SenderSection address={reveal(detail.fromAddress)} name={reveal(detail.fromName)} known={detail.sender} onRule={onRule} />
+      <SenderSection address={reveal(detail.fromAddress)} name={reveal(detail.fromName)} profile={detail.sender} reload={onUndone} onRule={onRule} />
       {others.length > 0 ? (
         <Section title="Also waiting" meta={count(others.length)}>
           <div className="max-h-56 overflow-y-auto">
@@ -71,50 +70,46 @@ const OTHER_MAIL = 5;
 
 /**
  * Who a message is from, under their name: where they stand, with the presses that change it, and what Mild knows of
- * them. `known` is what came with the message, drawn until their page has loaded, so nothing waits on it.
+ * them. `facts` are drawn as they first came, so nothing under them moves when `profile` is read again.
  */
 function SenderSection({
   address,
   name,
-  known,
+  profile,
+  facts = profile,
+  reload,
   onRule,
-  children,
 }: {
   address: string;
   name: string | null;
-  known: SenderProfile | null;
+  profile: SenderProfile | null;
+  facts?: SenderProfile | null;
+  /** Where they stand was changed: read it again. */
+  reload: () => void;
   onRule: (start: RuleStart) => void;
-  children?: (page: SenderPage) => ReactNode;
 }) {
-  const who = { address };
-  const page = useWhoPage(who);
   const manage = useManage();
-  // Where they stand changes on their page; the facts drawn first stay, so nothing under them moves as it comes.
-  const profile = page.data?.profile ?? known;
   return (
-    <>
-      <Section title={<SenderTitle address={address} name={name} />} action={<TextLink href={senderHref(address)}>All their mail</TextLink>}>
-        {name ? <SenderAddress address={address} /> : null}
-        <div className="flex flex-col gap-5 pt-1">
-          {profile ? (
-            <>
-              <Standing who={who} title={name} profile={profile} labels={manage.data?.labels ?? []} reload={page.reload} onStart={onRule} rules={false} />
-              <SenderFacts profile={known ?? profile} />
-            </>
-          ) : (
-            <Loading rows={4} />
-          )}
-        </div>
-      </Section>
-      {page.data && children ? children(page.data) : null}
-    </>
+    <Section title={<SenderTitle address={address} name={name} />} action={<TextLink href={senderHref(address)}>All their mail</TextLink>}>
+      {name ? <SenderAddress address={address} /> : null}
+      <div className="flex flex-col gap-5 pt-1">
+        {profile ? (
+          <>
+            <Standing who={{ address }} title={name} profile={profile} labels={manage.data?.labels ?? []} reload={reload} onStart={onRule} rules={false} />
+            <SenderFacts profile={facts ?? profile} />
+          </>
+        ) : (
+          <Loading rows={4} />
+        )}
+      </div>
+    </Section>
   );
 }
 
 /**
  * Beside a conversation in Inbox: who it is from (the newest message's sender that is not the person's own), folded,
- * what Mild saw in the newest message, and their other mail. Their other mail comes with their page, after the rest,
- * so it is last: nothing beside the conversation moves as it comes.
+ * what Mild saw in the newest message, and their other mail. What comes with their page is last, so nothing beside
+ * the conversation moves as it comes.
  */
 export function InboxSide({
   detail,
@@ -131,22 +126,32 @@ export function InboxSide({
   const own = new Set(manage.data?.accounts.flatMap((a) => [a.email, ...a.aliases]) ?? [conversation.accountId]);
   const newest = conversation.messages.at(-1);
   const from = conversation.messages.findLast((m) => !own.has(reveal(m.fromAddress))) ?? newest;
-  if (!from) return null;
+  const address = reveal(from?.fromAddress ?? detail.fromAddress);
+  const page = useWhoPage({ address });
   const isNewest = from === newest;
+  const known = isNewest ? detail.sender : null;
   const inThread = new Set(conversation.messages.map((m) => m.messageId));
   return (
-    <SenderSection address={reveal(from.fromAddress)} name={reveal(from.fromName)} known={isNewest ? detail.sender : null} onRule={onRule}>
-      {(page) => (
+    <>
+      <SenderSection
+        address={address}
+        name={reveal(from ? from.fromName : detail.fromName)}
+        profile={page.data?.profile ?? known}
+        facts={known}
+        reload={page.reload}
+        onRule={onRule}
+      />
+      {page.data ? (
         <>
           {isNewest ? (
             <Disclosure summary="What Mild saw">
               <SeenFacts detail={detail} onRule={onRule} />
             </Disclosure>
           ) : null}
-          <OtherMail page={page} leaveOut={inThread} onPick={onPick} />
+          <OtherMail page={page.data} leaveOut={inThread} onPick={onPick} />
         </>
-      )}
-    </SenderSection>
+      ) : null}
+    </>
   );
 }
 
