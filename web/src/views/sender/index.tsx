@@ -17,8 +17,8 @@ import { useManage, useWhoPage, useSenderUnder } from '@/lib/api/reads.ts';
 import { Labels, Names, People } from './breakdown.tsx';
 import { SenderHeader, ToContacts } from './header.tsx';
 import { Mail, Volume } from './mail.tsx';
-import { Standing } from './standing.tsx';
-import { type Who, keyOf } from './who.ts';
+import { Standing } from '@/components/standing.tsx';
+import { type Who, keyOf } from '@/lib/who.ts';
 
 /** One row per message, its latest decision, newest mail first: a message answered or decided again has several. */
 function byMessage(rows: readonly ListedDecision[]): ListedDecision[] {

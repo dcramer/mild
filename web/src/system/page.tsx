@@ -52,7 +52,7 @@ export function Section({
   children,
   className,
 }: {
-  title: string;
+  title: ReactNode;
   meta?: ReactNode;
   action?: ReactNode;
   children: ReactNode;

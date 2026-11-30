@@ -142,9 +142,10 @@ export function OpenedMessage({
       )}
       thumbs={written && written.kind !== 'new' ? [] : thumbs}
       title={reveal(detail.subject) || '(no subject)'}
+      wideOnly={conversation !== null}
       side={
-        inInbox ? (
-          <InboxSide detail={detail} onPick={onPick} />
+        conversation ? (
+          <InboxSide detail={detail} conversation={conversation} onRule={openRule} onPick={onPick} />
         ) : (
           <MessageSide detail={detail} waiting={waiting} onRule={openRule} onPick={onPick} onUndone={onUndone} />
         )

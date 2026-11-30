@@ -51,6 +51,11 @@ const SCREENS = [
   ['/labels', 'Labels'],
   ['/rules', 'Rules'],
 ] as const;
+/** A message open, with what is said about it beside it. */
+const READERS = [
+  ['/inbox?message=m21&thread=t21', 'Re: Fix the release script (#412)'],
+  ['/?message=m6', 'Lunch on Thursday?'],
+] as const;
 const COMPUTER = { width: 1280, height: 800 };
 
 for (const [where, viewport] of [
@@ -58,10 +63,10 @@ for (const [where, viewport] of [
   ['on a phone', PHONE],
 ] as const) {
   test(`every screen passes axe's accessibility checks, ${where}`, async ({ page }) => {
-    // Six screens, each analysed whole: 24 to 32s on CI, against the default 30.
+    // Eight screens, each analysed whole: over 30s on CI, against the default 30.
     test.slow();
     await page.setViewportSize(viewport);
-    for (const [path, heading] of SCREENS) {
+    for (const [path, heading] of [...SCREENS, ...READERS]) {
       await page.goto(path);
       await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');

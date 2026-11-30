@@ -13,7 +13,8 @@ import { Kbd } from './type.tsx';
  * One message or conversation, opened from a list in the list's place, inside the frame: the bar (`ReaderBar`), the
  * subject as the page's heading, `answer` under it (a proposal's why), then the conversation and whatever answers it. `side` is a
  * column beside the conversation on a wide screen, and under it narrower, for what is said about the message rather
- * than in it. On a phone `thumbs` are its presses along the bottom of the screen (`ThumbBar`), in place of the bar's and
+ * than in it. On a wide screen the whole of it is held to `--reader` beside the rail: the conversation at a width mail
+ * is written for (a design is 600px), so a design that centres itself in it starts near where a letter's text does. On a phone `thumbs` are its presses along the bottom of the screen (`ThumbBar`), in place of the bar's and
  * those under the conversation. It takes the focus as it opens, so Enter presses nothing and the keys are its own.
  */
 export function Reader({
@@ -22,6 +23,7 @@ export function Reader({
   title,
   answer,
   side,
+  wideOnly = false,
   thumbs = NO_THUMBS,
   children,
 }: {
@@ -30,6 +32,8 @@ export function Reader({
   title: ReactNode;
   answer?: ReactNode;
   side?: ReactNode;
+  /** The side is only beside the conversation, never under it: what it says is a press away on a narrower screen. */
+  wideOnly?: boolean;
   thumbs?: readonly Thumb[];
   children: ReactNode;
 }) {
@@ -41,16 +45,7 @@ export function Reader({
   }, []);
   const heading = useId();
   return (
-    <section
-      ref={own}
-      tabIndex={-1}
-      aria-labelledby={heading}
-      className={cn(
-        'flex flex-col gap-4 outline-none',
-        side && LAYOUT !== 'edge' && 'xl:max-w-[76rem]',
-        side && LAYOUT === 'centred' && 'xl:mx-auto xl:w-full',
-      )}
-    >
+    <section ref={own} tabIndex={-1} aria-labelledby={heading} className="flex flex-col gap-4 outline-none xl:max-w-(--reader)">
       {bar}
       <div className="flex flex-col gap-3 phone:gap-2">
         <h1 id={heading} className="heading subject wrap-anywhere">
@@ -58,16 +53,16 @@ export function Reader({
         </h1>
         {answer}
       </div>
-      <div className={cn('mt-4', side && 'flex flex-col gap-12 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-16')}>
+      {/* The side's column is kept while it has nothing in it (the message still loading, a proposal), so the conversation keeps its width. */}
+      <div className="mt-4 flex flex-col gap-12 xl:grid xl:grid-cols-[minmax(0,1fr)_var(--reader-side)] xl:items-start xl:gap-16">
         <div className="flex min-w-0 flex-col gap-6">{children}</div>
-        {side ? <aside className="flex min-w-0 flex-col gap-8">{side}</aside> : null}
+        {side ? <aside className={cn('min-w-0 flex-col gap-8', wideOnly ? 'hidden xl:flex' : 'flex')}>{side}</aside> : null}
       </div>
       {thumbs.length > 0 ? <ThumbBar thumbs={thumbs} /> : null}
     </section>
   );
 }
 
-const LAYOUT = 'centred' as 'edge' | 'block' | 'centred';
 const NO_THUMBS: readonly Thumb[] = [];
 const NO_PRESSES: readonly Press[] = [];
 
@@ -164,7 +159,8 @@ export function ReaderBar({
         {stepping ? (
           <>
             <Step label="Previous" keys={['k', 'ArrowLeft']} onPress={onPrevious} icon={<ChevronUpIcon aria-hidden />} />
-            <Step label="Next" keys={['j', 'ArrowRight']} onPress={onNext} icon={<ChevronDownIcon aria-hidden />} />
+            {/* Its arrow on the edge the side column ends at, as Back's is on the conversation's. */}
+            <Step label="Next" keys={['j', 'ArrowRight']} onPress={onNext} icon={<ChevronDownIcon aria-hidden />} className="-mr-2.5" />
           </>
         ) : null}
       </div>
@@ -173,11 +169,31 @@ export function ReaderBar({
 }
 
 /** Previous or next in the list. Its keys work only while there is somewhere to go; the first is said when pointed at. */
-function Step({ label, keys, onPress, icon }: { label: string; keys: readonly string[]; onPress: (() => void) | undefined; icon: ReactNode }) {
+function Step({
+  label,
+  keys,
+  onPress,
+  icon,
+  className,
+}: {
+  label: string;
+  keys: readonly string[];
+  onPress: (() => void) | undefined;
+  icon: ReactNode;
+  className?: string;
+}) {
   void useShortcut(keys, label, () => onPress?.(), { enabled: onPress !== undefined });
   return (
     <Named label={label} keys={keys[0]}>
-      <Button variant="quiet" size="icon" aria-label={label} aria-keyshortcuts={keys.join(' ')} disabled={!onPress} onClick={() => onPress?.()}>
+      <Button
+        variant="quiet"
+        size="icon"
+        {...(className ? { className } : {})}
+        aria-label={label}
+        aria-keyshortcuts={keys.join(' ')}
+        disabled={!onPress}
+        onClick={() => onPress?.()}
+      >
         {icon}
       </Button>
     </Named>

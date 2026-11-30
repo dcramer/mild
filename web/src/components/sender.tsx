@@ -238,6 +238,20 @@ export function SenderLink({ address, name, children, className }: { address: st
   );
 }
 
+/** A sender as the heading of what is said about them, beside a conversation: their name, a link to their page. */
+export function SenderTitle({ address, name }: { address: string; name: string | null }) {
+  return <SenderLink address={address} name={name} className="wrap-anywhere" />;
+}
+
+/** Their address under their name, where the name is the heading. */
+export function SenderAddress({ address }: { address: string }) {
+  return (
+    <p className="-mt-2 text-muted-foreground wrap-anywhere">
+      <SenderLink address={address} />
+    </p>
+  );
+}
+
 /** A sender named inside something pressed for another reason (a row of Inbox, which opens the conversation): their card on hover, and no link. */
 export function SenderName({ address, name, children }: { address: string; name: string | null; children: ReactNode }) {
   return <HoverCard card={<Preview who={{ address }} name={name} />}>{children}</HoverCard>;

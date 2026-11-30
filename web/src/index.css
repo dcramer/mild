@@ -126,6 +126,11 @@
   /* Behind what floats: darker than the page, so the layer is the lightest thing on the screen. */
   --scrim: rgb(0 0 0 / 0.62);
 
+  /* The reader on a wide screen, beside the rail: the conversation at 50rem, wide enough for a 600px design and its
+     sender's avatar, and the side column about the message beside it. */
+  --reader: 76rem;
+  --reader-side: 22rem;
+
   /* How far a table, an empty state or a loading state stands in from its container: nothing on the page, a sheet's padding inside one. */
   --gutter: 0px;
   /* How far a row's hover reaches past its text when the table sits straight on the page, so the text is

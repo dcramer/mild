@@ -7,7 +7,7 @@ import { count } from '@/lib/format.ts';
 import { useOpenMessages } from '@/lib/open-messages.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { Button, PageHeader } from '@/system';
-import { type Who, keyOf } from './who.ts';
+import { type Who, keyOf } from '@/lib/who.ts';
 
 /** Up to the list of everyone, which this page is one of. */
 export function ToContacts() {
