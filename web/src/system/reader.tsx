@@ -14,8 +14,8 @@ import { Kbd } from './type.tsx';
  * One message or conversation, opened from a list in the list's place, inside the frame: the bar (`ReaderBar`), the
  * subject as the page's heading, `answer` under it (a proposal's why), then the conversation and whatever answers it. `side` is a
  * column beside the conversation on a wide screen, and under it narrower, for what is said about the message rather
- * than in it. On a wide screen the whole of it is held to `--reader` beside the rail: the conversation at a width mail
- * is written for (a design is 600px), so a design that centres itself in it starts near where a letter's text does. On a phone `thumbs` are its presses along the bottom of the screen (`ThumbBar`), in place of the bar's and
+ * than in it: on a wide screen it is at the right edge, a rule down its side setting it apart from the mail, as a mail
+ * app's side panel is. On a phone `thumbs` are its presses along the bottom of the screen (`ThumbBar`), in place of the bar's and
  * those under the conversation. It takes the focus as it opens, so Enter presses nothing and the keys are its own.
  */
 export function Reader({
@@ -47,7 +47,7 @@ export function Reader({
   const heading = useId();
   const wide = useWide();
   return (
-    <section ref={own} tabIndex={-1} aria-labelledby={heading} className="flex flex-col gap-4 outline-none xl:max-w-(--reader)">
+    <section ref={own} tabIndex={-1} aria-labelledby={heading} className="flex flex-col gap-4 outline-none">
       {bar}
       <div className="flex flex-col gap-3 phone:gap-2">
         <h1 id={heading} className="heading subject wrap-anywhere">
@@ -56,9 +56,9 @@ export function Reader({
         {answer}
       </div>
       {/* The side's column is kept while it has nothing in it (the message still loading, a proposal), so the conversation keeps its width. */}
-      <div className="mt-4 flex flex-col gap-12 xl:grid xl:grid-cols-[minmax(0,1fr)_var(--reader-side)] xl:items-start xl:gap-16">
-        <div className="flex min-w-0 flex-col gap-6">{children}</div>
-        {side && (wide || !wideOnly) ? <aside className="flex min-w-0 flex-col gap-8">{side}</aside> : null}
+      <div className="mt-4 flex flex-col gap-12 xl:grid xl:grid-cols-[minmax(0,1fr)_var(--reader-side)] xl:gap-10">
+        <div className="flex min-w-0 flex-col gap-6 xl:self-start">{children}</div>
+        {side && (wide || !wideOnly) ? <aside className="flex min-w-0 flex-col gap-8 xl:border-l xl:border-(--rule) xl:pl-8">{side}</aside> : null}
       </div>
       {thumbs.length > 0 ? <ThumbBar thumbs={thumbs} /> : null}
     </section>
@@ -77,10 +77,13 @@ interface Press {
   icon?: ReactNode;
 }
 
-/** Presses on what the reader shows, each with its key, on one line: Reply, Reply all and Forward under the conversation. */
+/**
+ * Presses on what the reader shows, each with its key, on one line: Reply, Reply all and Forward under the conversation,
+ * where they start as a message's text does, past its sender's avatar.
+ */
 export function Presses({ presses }: { presses: readonly Press[] }) {
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-1.5 pl-[calc(var(--control)+--spacing(4))]">
       {presses.map((p) => (
         <Button key={p.label} {...(p.quiet ? { variant: 'quiet' as const } : {})} shortcut={p.key} disabled={p.disabled} onClick={p.onPress}>
           {p.label}
