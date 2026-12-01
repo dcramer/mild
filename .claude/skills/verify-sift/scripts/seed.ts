@@ -112,8 +112,11 @@ const DEALS_HTML = `<!DOCTYPE html><html><head><title>Deals</title><meta http-eq
 const RELEASE = {
   subject: 'Re: Fix the release script (#412)',
   text: 'I pushed a fix for the tag step. Can you try it before Friday?\n\nAda\n\nOn Mon, Nov 2, 2026 at 9:14 AM Me <me@example.org>\nwrote:\n\n> The release script stops at the tag step.\n> Could you take a look?\n',
-  html: `<div dir="ltr">I pushed a fix for the tag step. Can you try it <a href="https://code.example.com/sift/pull/412">before Friday</a>?<div><br></div><div>Ada</div></div><br><div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">On Mon, Nov 2, 2026 at 9:14 AM Me &lt;<a href="mailto:me@example.org">me@example.org</a>&gt; wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">The release script stops at the tag step.<div>Could you take a look?</div></div></blockquote></div>`,
+  html: `<div dir="ltr">I pushed a fix for the tag step. Can you try it <a href="https://code.example.com/sift/pull/412">before Friday</a>?<div><img src="cid:whiteboard@example.net" alt="The whiteboard" width="40" height="40"></div><div><br></div><div>Ada</div></div><br><div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">On Mon, Nov 2, 2026 at 9:14 AM Me &lt;<a href="mailto:me@example.org">me@example.org</a>&gt; wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">The release script stops at the tag step.<div>Could you take a look?</div></div></blockquote></div>`,
 };
+
+/** A 1×1 picture, drawn in Ada's letter from the message itself. */
+const WHITEBOARD = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 const inbox = [
   mail('Weekly Digest <digest@news.example.com>', 'This week in widgets', 'Five stories about widgets.', list('news.example.com')),
@@ -169,7 +172,11 @@ const inbox = [
     ] as const
   ).map(([name, subject]) =>
     subject === RELEASE.subject
-      ? { ...mail(`${name} <notifications@code.example.com>`, subject, RELEASE.text), html: RELEASE.html }
+      ? {
+          ...mail(`${name} <notifications@code.example.com>`, subject, RELEASE.text),
+          html: RELEASE.html,
+          attachments: [{ filename: 'whiteboard.png', mimeType: 'image/png', data: WHITEBOARD, cid: 'whiteboard@example.net' }],
+        }
       : mail(`${name} <notifications@code.example.com>`, subject, subject),
   ),
 ];

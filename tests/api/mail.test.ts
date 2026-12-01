@@ -146,6 +146,32 @@ describe('reading mail', () => {
     expect(box.asked('users.messages.get', id)).toHaveLength(reads + 1);
   });
 
+  it('draws the pictures a message’s HTML carries, fetched from Gmail once and kept with it, and lists only its other files', async () => {
+    const { sift, box, me, arrives } = await withInbox();
+    const id = box.deliver({
+      from: 'Ada <ada@example.com>',
+      subject: 'Plans',
+      html: '<p>Our plan:</p><img src="cid:plan@example.com" alt="Plan">',
+      attachments: [
+        { filename: 'plan.png', mimeType: 'image/png', data: 'PNG', cid: 'plan@example.com' },
+        { filename: 'IMG_1.jpg', mimeType: 'image/jpeg', data: 'JPG', cid: 'unused@example.com' },
+      ],
+    });
+    await arrives();
+    await sift.work();
+    const detail = (await me.call('GET', `/api/message?id=${id}`)).body as { attachments: { name: string }[]; facts: Record<string, unknown> };
+    expect(detail.attachments.map((f) => f.name)).toEqual(['IMG_1.jpg']);
+    expect(detail.facts).toMatchObject({ hasAttachments: true });
+    const fetched = box.requests.filter((r) => r.method === 'users.messages.attachments.get').length;
+    expect(fetched).toBe(1);
+
+    for (let i = 0; i < 2; i++) {
+      const html = await me.call('GET', `/api/message/html?id=${id}`);
+      expect(html.body['text']).toContain(`<img src="data:image/png;base64,${Buffer.from('PNG').toString('base64')}" alt="Plan">`);
+    }
+    expect(box.requests.filter((r) => r.method === 'users.messages.attachments.get')).toHaveLength(fetched);
+  });
+
   it('gives one message with what Mild decided about it, what its model call took, and the reader’s answer to that decision', async () => {
     const { sift, box, me, arrives } = await settled();
     const id = box.deliver({ from: 'cold@example.org', subject: '<img src=x onerror=alert(1)>' });

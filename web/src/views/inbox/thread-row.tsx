@@ -1,5 +1,5 @@
 'use client';
-import { ArchiveIcon, BanIcon, CircleHelpIcon, ShieldAlertIcon, TagIcon } from 'lucide-react';
+import { ArchiveIcon, BanIcon, CircleHelpIcon, PaperclipIcon, ShieldAlertIcon, TagIcon } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import type { AnswerLabel } from '@/components/answer.tsx';
 import { useLabelEnding } from '@/components/label-ending.tsx';
@@ -21,6 +21,9 @@ function Place({ thread }: { thread: Listed }) {
   if (thread.place === 'inbox') return null;
   return <span className="mr-2 font-normal text-muted-foreground">{thread.place === 'sent' ? 'Sent' : 'Archived'}</span>;
 }
+
+/** One of its messages has files, as Gmail marks a conversation. */
+const Files = ({ thread }: { thread: Listed }) => (thread.files ? <Hint icon={PaperclipIcon} says="Has attachments" /> : null);
 
 /** Mild looked at the newest message and could not say which label it is. */
 const unplaced = (t: Listed) => t.thinks?.disposition === 'review' && t.thinks.labelId === null;
@@ -103,6 +106,7 @@ export const ThreadRow = memo(function ThreadRow({
               </span>
               <span className="flex items-baseline gap-3 text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate">{thread.preview ? reveal(thread.preview) : null}</span>
+                <Files thread={thread} />
                 {unplaced(thread) ? <Hint icon={CircleHelpIcon} says="Unlabelled" tone="look" /> : null}
               </span>
             </span>
@@ -112,10 +116,13 @@ export const ThreadRow = memo(function ThreadRow({
         </div>
       </Td>
       <Td phone="hide" className="max-w-0 md:w-full">
-        <span className="block truncate">
-          <Place thread={thread} />
-          <span className={ink}>{subject}</span>
-          {thread.preview ? <span className="text-muted-foreground"> — {reveal(thread.preview)}</span> : null}
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 truncate">
+            <Place thread={thread} />
+            <span className={ink}>{subject}</span>
+            {thread.preview ? <span className="text-muted-foreground"> — {reveal(thread.preview)}</span> : null}
+          </span>
+          <Files thread={thread} />
         </span>
       </Td>
       <RowPresses

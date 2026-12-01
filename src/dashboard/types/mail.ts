@@ -23,6 +23,8 @@ export const MailThread = z.object({
   /** The messages Mild has recorded of it, oldest first; the newest is the one the reader opens. Sync records mail that arrives, not what the person sent. */
   messageIds: z.array(z.string()),
   unread: z.boolean(),
+  /** One of its messages has a file to list (`hasAttachments`), as Gmail marks a conversation with a paperclip. */
+  files: z.boolean(),
   newestAt: z.number(),
   /** Where it is, for a search that looks past the inbox: in it, out of it, or only what the person sent. */
   place: z.enum(['inbox', 'archived', 'sent']),
@@ -52,6 +54,7 @@ export const MailConversation = z.object({
       fromName: held.nullable(),
       receivedAt: z.number(),
       unread: z.boolean(),
+      files: z.boolean(),
       preview: held.nullable(),
     }),
   ),
@@ -71,6 +74,7 @@ export const SyncedConversation = z.object({
       receivedAt: z.number(),
       /** Gmail's, as sync last read them: `INBOX`, `UNREAD`, `SENT` and the rest. */
       labelIds: z.array(z.string()),
+      files: z.boolean(),
       preview: held.nullable(),
     }),
   ),

@@ -1,6 +1,6 @@
 import type { Sql } from '../store/sql.ts';
 import { reconcileDue } from '../actions/executor.ts';
-import { searchDue } from '../store/kept.ts';
+import { picturesDue, searchDue } from '../store/kept.ts';
 import { addressesDue } from '../store/addresses.ts';
 import { draftsDue, scheduledDue } from '../store/drafts.ts';
 import { DRAFT_QUIET_MS } from '../actions/drafts.ts';
@@ -61,6 +61,7 @@ async function recordWants(db: Sql, account: Account, options: RunOptions, now: 
   if (await bodiesDue(db, account.id, now)) return true;
   if (await mailBodiesDue(db, account.id)) return true;
   if (await searchDue(db, account.id)) return true;
+  if (await picturesDue(db, account.id)) return true;
   if (await addressesDue(db, account.id)) return true;
   if (await draftsDue(db, account.id, now - DRAFT_QUIET_MS)) return true;
   if (await scheduledDue(db, account.id, now)) return true;

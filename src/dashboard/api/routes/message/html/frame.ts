@@ -8,9 +8,9 @@ export default frame({
   /** `account`: the mailbox the message is in (`/api/message`). `images`: the reader pressed Show images. */
   query: z.object({ id: z.string().default(''), account: z.string().default(''), images: z.literal('1').optional() }),
   run: async ({ db }, scope, { id, account, images }) => {
-    const html = await storedHtml(db, scope, id, account);
-    return html === null
+    const stored = await storedHtml(db, scope, id, account);
+    return stored === null
       ? { status: 404, html: frameNote('Mild does not hold this message’s HTML.') }
-      : { status: 200, html: mailDocument(html, images === '1'), images: images === '1' };
+      : { status: 200, html: mailDocument(stored.html, images === '1', stored.pictures), images: images === '1' };
   },
 });

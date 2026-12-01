@@ -203,6 +203,21 @@ test.describe('with Inbox on', () => {
     expect(sent!.raw).toContain(Buffer.from('%PDF-1.4 roof').toString('base64'));
   });
 
+  test('attaches a picture pasted into the text', async ({ page }) => {
+    await page.goto('/inbox');
+    await compose(page).click();
+    const writing = composer(page, 'New message');
+    const text = writing.getByRole('textbox', { name: 'Message' });
+    await text.fill('Here it is.');
+    await page.evaluate(`{
+      const pasted = new DataTransfer();
+      pasted.items.add(new File(['PNG'], 'image.png', { type: 'image/png' }));
+      document.querySelector('[role=dialog] textarea[aria-label=Message]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: pasted, bubbles: true, cancelable: true }));
+    }`);
+    await expect(writing.getByRole('list', { name: 'Attachments' }).getByRole('listitem')).toHaveText(['image.png3 bytes']);
+    await expect(text).toHaveValue('Here it is.');
+  });
+
   test.describe('when Mild could not answer', () => {
     test.use({ allow: ['status of 503'] });
 

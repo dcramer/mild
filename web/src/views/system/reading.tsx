@@ -193,7 +193,7 @@ function SpecimenReader({ onBack }: { onBack: () => void }) {
           )
         }
       >
-        <MessageStack messages={(inbox ? THREAD : [NEWEST]).map((m) => ({ ...m, unread: m.id === 'f' }))} open={open} onToggle={toggle}>
+        <MessageStack messages={(inbox ? THREAD : [NEWEST]).map((m) => ({ ...m, unread: m.id === 'f', files: m.id === 'f' }))} open={open} onToggle={toggle}>
           {(id) => {
             const m = THREAD.find((one) => one.id === id) ?? NEWEST;
             return (

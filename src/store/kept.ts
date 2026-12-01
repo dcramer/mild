@@ -40,6 +40,7 @@ const bodyOf = (db: Sql, accountId: string, messageId: string, text: Text, envel
   bodyText: sealPart(db, accountId, messageId, 'text', text.text)!,
   bodyHtml: sealPart(db, accountId, messageId, 'html', text.html),
   attachments: text.attachments ? sealPart(db, accountId, messageId, 'attachments', JSON.stringify(text.attachments)) : null,
+  picturesDue: drawsPictures(text.attachments ?? []),
   preview: sealPart(db, accountId, messageId, 'preview', previewOf(text.text)),
   search: searchIndex(db, { ...envelope, text: text.text }),
   fetchedAt: now,
@@ -277,10 +278,65 @@ export async function keptAttachments(db: Sql, accountId: string, messageId: str
   return opened === null ? null : (JSON.parse(opened) as Attachment[]);
 }
 
+/** The files a reader is shown and a forward carries: not the pictures the message's HTML draws. */
+export const listed = (files: readonly Attachment[]) => files.filter((f) => f.cid === undefined);
+
 /** Keep the files a read of the message listed, with its text. */
 export async function keepAttachments(db: Sql, accountId: string, messageId: string, attachments: readonly Attachment[]): Promise<void> {
   await db
     .update(mailBodies)
-    .set({ attachments: sealPart(db, accountId, messageId, 'attachments', JSON.stringify(attachments)) })
+    .set({ attachments: sealPart(db, accountId, messageId, 'attachments', JSON.stringify(attachments)), picturesDue: drawsPictures(attachments) })
     .where(and(eq(mailBodies.accountId, accountId), eq(mailBodies.messageId, messageId)));
+}
+
+const drawsPictures = (files: readonly Attachment[]) => files.some((f) => f.cid !== undefined);
+
+/** A picture a message's HTML draws, by its Content-ID. */
+export interface Picture {
+  type: string;
+  data: Buffer;
+}
+
+/** Whether kept text waits for its pictures (`keepPictures`, src/work/pictures.ts). */
+export async function picturesDue(db: Sql, accountId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ one: sql`1` })
+    .from(mailBodies)
+    .where(and(eq(mailBodies.accountId, accountId), eq(mailBodies.picturesDue, true)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** Up to `most` messages whose pictures are still to fetch, each with the ones its HTML draws. */
+export async function waitingForPictures(db: Sql, accountId: string, most: number): Promise<{ messageId: string; drawn: Attachment[] }[]> {
+  const rows = await db
+    .select({ messageId: mailBodies.messageId, attachments: mailBodies.attachments })
+    .from(mailBodies)
+    .where(and(eq(mailBodies.accountId, accountId), eq(mailBodies.picturesDue, true)))
+    .limit(most);
+  return rows.map((r) => ({
+    messageId: r.messageId,
+    drawn: (JSON.parse(plain(openPart(db, accountId, r.messageId, 'attachments', r.attachments)) ?? '[]') as Attachment[]).filter((f) => f.cid !== undefined),
+  }));
+}
+
+/** Keep a message's pictures with its text, while it is still kept. */
+export async function keepPictures(db: Sql, accountId: string, messageId: string, pictures: ReadonlyMap<string, Picture>): Promise<void> {
+  const stored = Object.fromEntries([...pictures].map(([cid, p]) => [cid, { type: p.type, data: p.data.toString('base64') }]));
+  await db
+    .update(mailBodies)
+    .set({ pictures: sealPart(db, accountId, messageId, 'pictures', JSON.stringify(stored)), picturesDue: false })
+    .where(and(eq(mailBodies.accountId, accountId), eq(mailBodies.messageId, messageId)));
+}
+
+/** The pictures kept of a message, by their Content-IDs, lowercased as its HTML is matched. */
+export async function keptPictures(db: Sql, accountId: string, messageId: string): Promise<Map<string, Picture>> {
+  const [row] = await db
+    .select({ pictures: mailBodies.pictures })
+    .from(mailBodies)
+    .where(and(eq(mailBodies.accountId, accountId), eq(mailBodies.messageId, messageId)));
+  const opened = plain(openPart(db, accountId, messageId, 'pictures', row?.pictures ?? null));
+  if (opened === null) return new Map();
+  const stored = JSON.parse(opened) as Record<string, { type: string; data: string }>;
+  return new Map(Object.entries(stored).map(([cid, p]) => [cid.toLowerCase(), { type: p.type, data: Buffer.from(p.data, 'base64') }]));
 }

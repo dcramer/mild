@@ -15,6 +15,7 @@ import { finishLabelProposal, latestLabelProposal, startLabelProposal } from '..
 import { rekeyStore } from '../src/store/rekey.ts';
 import { connectAccount, mailboxSignatures, setSendAs } from '../src/store/accounts.ts';
 import { mailBodies, readBodies } from '../src/store/query.ts';
+import { keepPictures, keptPictures } from '../src/store/kept.ts';
 import type { Sql } from '../src/store/sql.ts';
 import { messageDetail } from '../src/dashboard/queries/messages.ts';
 import { cachedCorrespondent, domainFacts, rememberCorrespondent, senderFacts } from '../src/store/senders.ts';
@@ -457,8 +458,13 @@ describe('mail', () => {
     const { as, hold, stored } = await alpha();
     await hold(await as(NONE), 'm1', 'Hello', '<p>Hello</p>', mailBodies);
     await hold(await as(A), 'm2', 'Plain', null, mailBodies);
+    await keepPictures(await as(A), 'alpha@example.org', 'm2', new Map([['logo', { type: 'image/png', data: Buffer.from('PNG') }]]));
     expect(await rekeyContent(await as(B_AFTER_A))).toBe(2);
     expect(await rekeyContent(await as(B))).toBe(0);
+    expect(await raw(await as(B)).get('SELECT pictures FROM mail_bodies WHERE message_id = $1', 'm2')).toEqual({
+      pictures: expect.stringMatching(/^sift-secret:v1:/),
+    });
+    expect(await keptPictures(await as(B), 'alpha@example.org', 'm2')).toEqual(new Map([['logo', { type: 'image/png', data: Buffer.from('PNG') }]]));
     const [m1, m2] = await stored('mail_bodies');
     expect(m1).toMatchObject({ body_text: expect.stringMatching(/^sift-secret:v1:/), body_html: expect.stringMatching(/^sift-secret:v1:/) });
     expect(m2).toMatchObject({ body_text: expect.stringMatching(/^sift-secret:v1:/), body_html: null });

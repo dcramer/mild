@@ -233,7 +233,8 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
               const { status, error: note } = failed(request, error);
               return { status, html: frameNote(note) };
             });
-      return new Response(reply.html, { status: reply.status, headers: frameHeaders(reply.images === true) });
+      // Streamed: the pictures the message draws, kept with it, are in it as data.
+      return new Response(streamed(Buffer.from(reply.html)), { status: reply.status, headers: frameHeaders(reply.images === true) });
     }
     const saved = downloads.get(url.pathname);
     if (saved) {

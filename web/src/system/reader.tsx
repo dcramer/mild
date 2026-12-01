@@ -1,5 +1,5 @@
 'use client';
-import { ArrowLeftIcon, ChevronDownIcon, ChevronUpIcon, EllipsisVerticalIcon, ReplyIcon } from 'lucide-react';
+import { ArrowLeftIcon, ChevronDownIcon, ChevronUpIcon, EllipsisVerticalIcon, PaperclipIcon, ReplyIcon } from 'lucide-react';
 import { Fragment, type ReactNode, type Ref, createContext, useContext, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/lib/utils.ts';
 import { Button } from './button.tsx';
@@ -231,6 +231,8 @@ interface Listed {
   at: ReactNode;
   /** Its folded line's first line of text is in full ink, as a mail app marks what is not read. */
   unread?: boolean;
+  /** It has files: its folded line marks it with a paperclip, as Gmail's does. */
+  files?: boolean;
 }
 
 /**
@@ -321,6 +323,12 @@ function Folded({ message, onToggle }: { message: Listed; onToggle: (id: string)
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-baseline gap-3">
           <span className="name min-w-0 flex-1 truncate">{message.from}</span>
+          {message.files ? (
+            <span className="shrink-0 self-center text-muted-foreground">
+              <PaperclipIcon aria-hidden className="size-3.5" strokeWidth={2.25} />
+              <span className="sr-only">Has attachments</span>
+            </span>
+          ) : null}
           <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{message.at}</span>
         </span>
         <span className={cn('min-w-0 truncate', message.unread ? 'text-foreground' : 'text-muted-foreground')}>{message.preview}</span>

@@ -698,9 +698,13 @@ export const mailBodies = pgTable(
     // What search finds it by: a keyed Bloom filter of its words, its sender's and its subject's (src/store/search.ts).
     // Null until the pass indexes text kept before there was one. Kept in the row (STORAGE MAIN), where a search scans it.
     search: bytes('search'),
-    // Its attachments, `{ part, name, type, size, gmailId }[]` (src/gmail/body.ts), encrypted: their names come from mail.
+    // Its attachments, `{ part, name, type, size, gmailId, cid? }[]` (src/gmail/body.ts), encrypted: their names come from mail.
     // Null when the text was kept before they were.
     attachments: text('attachments'),
+    // The pictures its HTML draws (`cid:`), `{ [cid]: { type, data } }` with the data in base64, encrypted: fetched from Gmail
+    // by the pass after the text is kept (`keepPictures`, src/work/pictures.ts), while `pictures_due`.
+    pictures: text('pictures'),
+    picturesDue: boolean('pictures_due').notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.accountId, t.messageId] }),
@@ -709,6 +713,9 @@ export const mailBodies = pgTable(
     index('mail_bodies_unindexed')
       .on(t.userId, t.accountId)
       .where(sql`${t.search} IS NULL`),
+    index('mail_bodies_pictures_due')
+      .on(t.userId, t.accountId)
+      .where(sql`${t.picturesDue}`),
     own(),
   ],
 ).enableRLS();
