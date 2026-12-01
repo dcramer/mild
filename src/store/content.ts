@@ -35,7 +35,7 @@ import { searchIndex } from './search.ts';
 import type { Sql } from './sql.ts';
 
 /** What Mild holds of a message that came from the message: its body, and the headers its record keeps. */
-type Part = 'text' | 'html' | 'preview' | 'headers' | 'reason' | 'attachments';
+type Part = 'text' | 'html' | 'preview' | 'headers' | 'reason' | 'attachments' | 'pictures';
 
 /** Each is encrypted for its person, message and part, so one copied into another row does not open. */
 const nameOf = (db: Sql, accountId: string, messageId: string, part: Part) => `person ${db.person} ${part} of ${accountId} ${messageId}`;
@@ -441,6 +441,7 @@ async function rekeyMail(db: Sql, prefix: string, write: boolean): Promise<numbe
         html: mailBodies.bodyHtml,
         preview: mailBodies.preview,
         attachments: mailBodies.attachments,
+        pictures: mailBodies.pictures,
         indexed: sql<boolean>`${mailBodies.search} IS NOT NULL`,
         headers: messages.headers,
       })
@@ -468,6 +469,7 @@ async function rekeyMail(db: Sql, prefix: string, write: boolean): Promise<numbe
           html: sealPart(db, r.accountId, r.messageId, 'html', forRekey(db, r.accountId, r.messageId, 'html', r.html)),
           preview: sealPart(db, r.accountId, r.messageId, 'preview', forRekey(db, r.accountId, r.messageId, 'preview', r.preview)),
           attachments: sealPart(db, r.accountId, r.messageId, 'attachments', forRekey(db, r.accountId, r.messageId, 'attachments', r.attachments)),
+          pictures: sealPart(db, r.accountId, r.messageId, 'pictures', forRekey(db, r.accountId, r.messageId, 'pictures', r.pictures)),
           search: r.indexed ? searchIndex(db, { text, fromName: envelope.fromName, fromAddress: envelope.fromAddress, subject: envelope.subject }) : null,
         };
       });
@@ -477,7 +479,7 @@ async function rekeyMail(db: Sql, prefix: string, write: boolean): Promise<numbe
         for (const r of resealed)
           await tx
             .update(mailBodies)
-            .set({ bodyText: r.text, bodyHtml: r.html, preview: r.preview, attachments: r.attachments, search: r.search })
+            .set({ bodyText: r.text, bodyHtml: r.html, preview: r.preview, attachments: r.attachments, pictures: r.pictures, search: r.search })
             .where(and(eq(mailBodies.accountId, r.accountId), eq(mailBodies.messageId, r.messageId)));
       });
     const last: { accountId: string; messageId: string } = rows.at(-1)!;

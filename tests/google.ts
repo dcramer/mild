@@ -38,7 +38,8 @@ export interface Mail {
   at?: number;
   /** Headers besides those above, such as `List-Id` or `Authentication-Results`. */
   headers?: Record<string, string>;
-  attachments?: { filename: string; mimeType: string; data: string }[];
+  /** `cid`: sent inline, for the HTML to draw by that Content-ID. */
+  attachments?: { filename: string; mimeType: string; data: string | Buffer; cid?: string }[];
 }
 
 interface Stored {
@@ -178,7 +179,18 @@ function rawOf(mail: Mail, id: string): string {
   if (mail.attachments?.length)
     body = multipart(
       'mixed',
-      [body, ...mail.attachments.map((a) => leaf(a.mimeType, a.data, [`Content-Disposition: attachment; filename="${a.filename}"`]))],
+      [
+        body,
+        ...mail.attachments.map((a) =>
+          leaf(
+            a.mimeType,
+            a.data,
+            a.cid
+              ? [`Content-Disposition: inline; filename="${a.filename}"`, `Content-ID: <${a.cid}>`]
+              : [`Content-Disposition: attachment; filename="${a.filename}"`],
+          ),
+        ),
+      ],
       `mixed-${id}`,
     );
   const at = mail.at ?? Date.now();
@@ -306,9 +318,8 @@ function searchOf(query: string, gmail: FakeGmail): (m: Stored) => boolean {
   return group(null);
 }
 
-/** A file the message carries, as Gmail tells one from a picture drawn in its HTML. */
-const isFile = (part: Part) =>
-  Boolean(part.filename) && !/^\s*inline/i.test(part.headers?.find((h) => h.name?.toLowerCase() === 'content-disposition')?.value ?? '');
+/** A part Gmail gives by an id: any with a name, inline or not. */
+const isFile = (part: Part) => Boolean(part.filename);
 
 /** A payload as a full read gives it: a file's bytes left out for an id that `attachments.get` takes, good until `renewAttachmentIds`. */
 function withAttachmentIds(part: Part, epoch: number): Part {

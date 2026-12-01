@@ -31,6 +31,7 @@ import { Refusal } from '../../refusal.ts';
 import type { MailConversation, MailThread, MailThreads, MailView } from '../types.ts';
 import { plain, held } from '../../plain.ts';
 import type { Confidential } from '../../confidential.ts';
+import type { Facts } from '../../triage/facts.ts';
 import { isCurrent } from '../../store/decisions.ts';
 
 /** About a screen's worth of conversations, so a page arrives in one read and scrolling loads the next. */
@@ -217,6 +218,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
         who: held([...who.values()]),
         messageIds: all.map((m) => m.messageId),
         unread: r.unread,
+        files: all.some((m) => m.files),
         newestAt: r.newestAt,
         place: r.inInbox ? 'inbox' : r.sent ? 'sent' : 'archived',
         preview: previews.get(`${r.accountId}\n${r.newestId}`) ?? null,
@@ -282,10 +284,11 @@ async function threadMessages(db: Sql, scope: Scope, threads: readonly (readonly
   const wanted = new Set(threads.map(([account, thread]) => `${account}\n${thread}`));
   const byThread = new Map<string, ReturnType<typeof open>[]>();
   if (wanted.size === 0) return byThread;
-  const open = (r: { accountId: string; id: string; headers: string; receivedAt: number; labelIds: string[] }) => ({
+  const open = (r: { accountId: string; id: string; headers: string; receivedAt: number; labelIds: string[]; facts: Facts }) => ({
     messageId: r.id,
     receivedAt: r.receivedAt,
     unread: r.labelIds.includes('UNREAD'),
+    files: r.facts.hasAttachments === true,
     ...openEnvelope(db, r.accountId, r.id, { headers: r.headers }),
   });
   const rows = await db
@@ -296,6 +299,7 @@ async function threadMessages(db: Sql, scope: Scope, threads: readonly (readonly
       headers: messages.headers,
       receivedAt: messages.receivedAt,
       labelIds: messages.labelIds,
+      facts: messages.facts,
     })
     .from(messages)
     .where(and(within(scope, messages.accountId), isNull(messages.goneAt), inArray(messages.threadId, [...new Set(threads.map(([, thread]) => thread))])))
@@ -377,6 +381,7 @@ export async function conversation(db: Sql, scope: Scope, threadId: string, acco
       fromName: m.fromName,
       receivedAt: m.receivedAt,
       unread: m.unread,
+      files: m.files,
       preview: previews.get(`${accountId}\n${m.messageId}`) ?? null,
     })),
   };

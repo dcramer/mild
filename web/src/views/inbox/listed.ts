@@ -29,6 +29,7 @@ function listedOf({ conversation: c, unread, newestAt }: Copied, mine: ReadonlyS
     who: [...writers.values()],
     messageIds: c.messages.map((m) => m.messageId),
     unread,
+    files: c.messages.some((m) => m.files),
     newestAt,
     place: 'inbox',
     preview: last.preview,

@@ -165,6 +165,7 @@ const stacked = (conversation: MailConversation) =>
     preview: m.preview ? reveal(m.preview) : null,
     at: <Heard at={m.receivedAt} />,
     unread: m.unread,
+    files: m.files,
   }));
 
 /**

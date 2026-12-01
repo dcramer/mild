@@ -193,6 +193,12 @@ export function Writer({
         event.preventDefault();
         attach([...event.dataTransfer.files]);
       }}
+      // A picture copied, or a file copied from the desktop: attached, as Gmail attaches what it cannot draw in plain text.
+      onPaste={(event) => {
+        if (event.clipboardData.files.length === 0) return;
+        event.preventDefault();
+        attach([...event.clipboardData.files]);
+      }}
     >
       {scheduled?.sendAt ? (
         <p className="px-(--gutter) pt-3 text-sm text-muted-foreground">Scheduled for {dateTime(scheduled.sendAt)}. A change makes it a draft again.</p>

@@ -71,10 +71,19 @@ describe('readContent', () => {
         mimeType: 'multipart/alternative',
         parts: [
           { mimeType: 'text/plain', body: { data: b64('Shop the sale') } },
-          { mimeType: 'text/html', body: { data: b64(CAMPAIGN) } },
+          { mimeType: 'text/html', body: { data: b64(`${CAMPAIGN}<img src="cid:logo@example.com">`) } },
         ],
       },
-      { mimeType: 'image/png', filename: 'logo.png', headers: [{ name: 'Content-Disposition', value: 'inline; filename="logo.png"' }] },
+      {
+        partId: '1',
+        mimeType: 'image/png',
+        filename: 'logo.png',
+        headers: [
+          { name: 'Content-Disposition', value: 'inline; filename="logo.png"' },
+          { name: 'Content-ID', value: '<logo@example.com>' },
+        ],
+        body: { attachmentId: 'l1', size: 512 },
+      },
     ],
   };
 
@@ -82,8 +91,8 @@ describe('readContent', () => {
     const content = readContent(payload);
     expect(content).toEqual({
       text: 'Shop the sale',
-      html: CAMPAIGN,
-      attachments: [],
+      html: `${CAMPAIGN}<img src="cid:logo@example.com">`,
+      attachments: [{ part: '1', name: 'logo.png', type: 'image/png', size: 512, gmailId: 'l1', cid: 'logo@example.com' }],
       facts: { hasAttachments: false, words: 3, trackingPixel: true, linkHosts: 2, trackedLinks: true, linksOffDomain: true },
     });
   });
@@ -95,7 +104,35 @@ describe('readContent', () => {
     };
     const content = readContent(withFile);
     expect(content.facts.hasAttachments).toBe(true);
-    expect(content.attachments).toEqual([{ part: '2', name: 'invoice.pdf', type: 'application/pdf', size: 2048, gmailId: 'a1' }]);
+    expect(content.attachments).toEqual([
+      { part: '1', name: 'logo.png', type: 'image/png', size: 512, gmailId: 'l1', cid: 'logo@example.com' },
+      { part: '2', name: 'invoice.pdf', type: 'application/pdf', size: 2048, gmailId: 'a1' },
+    ]);
+  });
+
+  it('lists a photo sent inline that no HTML draws, as Gmail does, and names a drawn picture with no name by its Content-ID', () => {
+    const photo = (headers: { name: string; value: string }[], filename?: string) => ({
+      mimeType: 'multipart/mixed',
+      parts: [
+        { mimeType: 'text/plain', body: { data: b64('Look') } },
+        { partId: '1', mimeType: 'image/jpeg', ...(filename ? { filename } : {}), headers, body: { attachmentId: 'p1', size: 9000 } },
+      ],
+    });
+    const sent = readContent(photo([{ name: 'Content-Disposition', value: 'inline; filename="IMG_1.jpg"' }], 'IMG_1.jpg'));
+    expect(sent.facts.hasAttachments).toBe(true);
+    expect(sent.attachments).toEqual([{ part: '1', name: 'IMG_1.jpg', type: 'image/jpeg', size: 9000, gmailId: 'p1' }]);
+
+    const unnamed = photo([{ name: 'Content-ID', value: '<ii_1>' }]);
+    unnamed.parts.unshift({ mimeType: 'text/html', body: { data: b64('<img src="cid:ii_1">') } });
+    expect(readContent(unnamed).attachments).toEqual([{ part: '1', name: 'ii_1', type: 'image/jpeg', size: 9000, gmailId: 'p1', cid: 'ii_1' }]);
+    expect(readContent(unnamed).facts.hasAttachments).toBe(false);
+    const large = photo([{ name: 'Content-ID', value: '<ii_1>' }], 'pasted.jpg');
+    large.parts.unshift({ mimeType: 'text/html', body: { data: b64('<img src="cid:ii_1">') } });
+    large.parts[2]!.body.size = 2_000_000;
+    expect(readContent(large).attachments).toEqual([{ part: '1', name: 'pasted.jpg', type: 'image/jpeg', size: 2_000_000, gmailId: 'p1' }]);
+    expect(readContent(large).facts.hasAttachments).toBe(true);
+    // Not drawn, a part with no name is no file.
+    expect(readContent(photo([{ name: 'Content-ID', value: '<ii_1>' }])).attachments).toEqual([]);
   });
 
   it('leaves the HTML facts out for mail with no HTML part', () => {

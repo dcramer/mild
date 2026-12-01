@@ -12,13 +12,17 @@ interface BodyPart {
   parts?: BodyPart[] | null;
 }
 
-/** A file a message carries, as Mild keeps it to list it and to forward it. `gmailId` is what Gmail gives its bytes by. */
+/**
+ * A file a message carries, as Mild keeps it to list it and to forward it. `gmailId` is what Gmail gives its bytes by.
+ * `cid`: its Content-ID, where the message's HTML draws it as a picture Mild keeps to draw (`picturesOf`), and does not list.
+ */
 export interface Attachment {
   part: string;
   name: string;
   type: string;
   size: number;
   gmailId: string;
+  cid?: string;
 }
 
 /** Long enough to judge what a message is; short enough to keep a classification cheap. */
@@ -108,22 +112,77 @@ const shortened = (text: string) => cut(text, MAX_BODY_CHARS);
 
 const header = (part: BodyPart, name: string) => part.headers?.find((h) => h.name?.toLowerCase() === name)?.value ?? '';
 
-/** A file the message carries, not a picture drawn inside its HTML. */
-const attached = (part: BodyPart) => Boolean(part.filename) && !/^\s*inline/i.test(header(part, 'content-disposition'));
+/** A part's Content-ID, without its angle brackets. */
+const contentId = (part: BodyPart) =>
+  header(part, 'content-id')
+    .trim()
+    .replace(/^<(.*)>$/, '$1');
 
-function hasAttachment(part: BodyPart): boolean {
-  return attached(part) || (part.parts ?? []).some(hasAttachment);
+/** The Content-IDs the HTML draws (`src="cid:…"`), lowercased. */
+const drawnIn = (html: string | null) => new Set([...(html ?? '').matchAll(/\bcid:([^"'\s>)]+)/gi)].map(([, id]) => id!.toLowerCase()));
+
+/** Pictures a message's HTML draws that Mild keeps with its text to draw them (`mail_bodies.pictures`). */
+const PICTURE_TYPES = /^image\/(png|jpeg|gif|webp|bmp|avif)$/i;
+/** Larger, a picture is a photo pasted into the letter, listed as a file to download rather than kept. */
+const MOST_PICTURE = 1_000_000;
+/** All of one message's pictures: past this they are listed as files. */
+const MOST_PICTURES = 5_000_000;
+
+/**
+ * The parts the message's HTML draws that Mild keeps to draw, by their Content-IDs, in the order they are in it, while
+ * they fit. One that does not fit, or is not a picture a browser shows, is listed as a file instead.
+ */
+function picturesOf(payload: BodyPart, drawn: ReadonlySet<string>): Map<BodyPart, string> {
+  const pictures = new Map<BodyPart, string>();
+  let total = 0;
+  const walk = (part: BodyPart) => {
+    const id = contentId(part);
+    const size = part.body?.size ?? 0;
+    if (
+      id !== '' &&
+      drawn.has(id.toLowerCase()) &&
+      part.body?.attachmentId &&
+      PICTURE_TYPES.test(part.mimeType ?? '') &&
+      size <= MOST_PICTURE &&
+      total + size <= MOST_PICTURES
+    ) {
+      pictures.set(part, id);
+      total += size;
+    }
+    for (const child of part.parts ?? []) walk(child);
+  };
+  walk(payload);
+  return pictures;
 }
 
-/** Its files, in the order they are in it. One Gmail gives no id for cannot be fetched, and is left out. */
-function attachmentsOf(part: BodyPart | null | undefined): Attachment[] {
-  if (!part) return [];
+/**
+ * Whether a part is a file the message lists: one with a name that its HTML does not draw. Its Content-Disposition says
+ * nothing Mild goes by: Apple Mail sends a photo `inline` that no HTML draws, which Gmail lists as a file.
+ */
+const listedFile = (part: BodyPart, pictures: ReadonlyMap<BodyPart, string>) => Boolean(part.filename) && !pictures.has(part);
+
+function hasAttachment(part: BodyPart, pictures: ReadonlyMap<BodyPart, string>): boolean {
+  return listedFile(part, pictures) || (part.parts ?? []).some((child) => hasAttachment(child, pictures));
+}
+
+/** Its files and the pictures its HTML draws, in the order they are in it. One Gmail gives no id for cannot be fetched, and is left out. */
+function attachmentsOf(part: BodyPart, pictures: ReadonlyMap<BodyPart, string>): Attachment[] {
   const id = part.body?.attachmentId;
+  const cid = pictures.get(part);
   const own: Attachment[] =
-    attached(part) && id
-      ? [{ part: part.partId ?? '', name: part.filename!, type: part.mimeType || 'application/octet-stream', size: part.body?.size ?? 0, gmailId: id }]
+    (listedFile(part, pictures) || cid !== undefined) && id
+      ? [
+          {
+            part: part.partId ?? '',
+            name: part.filename || cid!,
+            type: part.mimeType || 'application/octet-stream',
+            size: part.body?.size ?? 0,
+            gmailId: id,
+            ...(cid === undefined ? {} : { cid }),
+          },
+        ]
       : [];
-  return [...own, ...(part.parts ?? []).flatMap(attachmentsOf)];
+  return [...own, ...(part.parts ?? []).flatMap((child) => attachmentsOf(child, pictures))];
 }
 
 /** What Mild takes from a whole message: its readable text, its HTML part, and facts about the rest. */
@@ -142,13 +201,14 @@ export function readContent(payload: BodyPart | null | undefined): MessageConten
   const html = payload ? find(payload, 'text/html') : null;
   const sender = payload ? parseAddress(header(payload, 'from')) : null;
   const whole = readable(payload);
+  const pictures = payload ? picturesOf(payload, drawnIn(html)) : new Map<BodyPart, string>();
   return {
     text: shortened(whole),
     ...(whole.length > MAX_BODY_CHARS ? { whole: cut(whole, MAX_MAIL_CHARS) } : {}),
     html,
-    attachments: attachmentsOf(payload),
+    attachments: payload ? attachmentsOf(payload, pictures) : [],
     facts: {
-      hasAttachments: payload ? hasAttachment(payload) : false,
+      hasAttachments: payload ? hasAttachment(payload, pictures) : false,
       words: whole === '' ? 0 : whole.split(/\s+/).length,
       ...(html !== null && sender ? htmlFacts(html, sender.domain) : {}),
     },

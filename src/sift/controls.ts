@@ -15,7 +15,7 @@ import { averageCall } from '../store/runs.ts';
 import { hasOwnLabels } from '../store/labels.ts';
 import { EXAMPLES as RULE_EXAMPLES, ruleInbox } from '../work/apply.ts';
 import { reachOf } from '../work/copy.ts';
-import { keptSize } from '../store/kept.ts';
+import { keptSize, listed } from '../store/kept.ts';
 import { MAIL_WINDOWS } from '../mail-window.ts';
 import { createGmailApi } from '../gmail/api.ts';
 import { startEval } from '../learn/evals.ts';
@@ -307,7 +307,7 @@ export async function buildControls(
     },
     dropDraft: async (db, draft) => await dropGmailDraft(db, (await gmail(db, draft.accountId)).mailbox, draft, Date.now()),
     attachments: async (db, { accountId, messageId }) =>
-      (await attachmentsOf(db, (await gmail(db, accountId)).api, accountId, messageId)).map(({ part, name, type, size }) => ({
+      listed(await attachmentsOf(db, (await gmail(db, accountId)).api, accountId, messageId)).map(({ part, name, type, size }) => ({
         part,
         size,
         ...held({ name, type }),

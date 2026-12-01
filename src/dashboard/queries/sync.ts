@@ -12,7 +12,7 @@ import { previewsOf } from './mail.ts';
  * The version of what a record holds. A cursor carries it, so a page holding records of another shape starts again: raise
  * it whenever `SyncedConversation` changes.
  */
-const SHAPE = 2;
+const SHAPE = 3;
 /** Changed conversations a reply carries at most. */
 const CHANGES = 500;
 /** Conversations a page of the whole copy carries: each is read whole, with its messages' headers opened. */
@@ -128,6 +128,7 @@ async function conversations(db: Sql, scope: Scope, wanted: readonly { accountId
           headers: messages.headers,
           receivedAt: messages.receivedAt,
           labelIds: messages.labelIds,
+          facts: messages.facts,
         })
         .from(messages)
         .where(and(within(scope, messages.accountId), isNull(messages.goneAt), inArray(messages.threadId, [...new Set(wanted.map((w) => w.threadId))])))
@@ -164,6 +165,7 @@ async function conversations(db: Sql, scope: Scope, wanted: readonly { accountId
             subject: envelope.subject,
             receivedAt: m.receivedAt,
             labelIds: m.labelIds,
+            files: m.facts.hasAttachments === true,
             preview: previews.get(key(m.accountId, m.id)) ?? null,
           };
         }),

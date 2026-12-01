@@ -218,6 +218,19 @@ test.describe('The reader, from Inbox', () => {
     expect(readFileSync(await saved.path(), 'utf8')).toBe('%PDF-1.4 synthetic');
   });
 
+  test('marks a conversation with files in the list, and draws the picture a letter carries without listing it', async ({ page }) => {
+    await page.goto('/inbox');
+    await expect(inboxRow(page, 'Notes from the review')).toContainText('Has attachments');
+    await expect(inboxRow(page, 'Lunch on Thursday?')).not.toContainText('Has attachments');
+
+    await inboxRow(page, 'Re: Fix the release script (#412)').getByRole('cell').nth(2).click();
+    const picture = page.frameLocator('iframe[title="Re: Fix the release script (#412)"]').getByRole('img', { name: 'The whiteboard' });
+    await expect(picture).toHaveAttribute('src', /^data:image\/png;base64,/);
+    // Loaded, not only named.
+    await expect(picture).toHaveJSProperty('naturalWidth', 1);
+    await expect(reader(page).getByRole('list', { name: 'Attachments' })).toHaveCount(0);
+  });
+
   test.describe('a file Gmail no longer has', () => {
     test.use({ allow: ['status of 400'] });
 

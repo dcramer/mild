@@ -4,6 +4,7 @@ import { reconcile } from '../actions/executor.ts';
 import type { Mailbox } from '../actions/mailbox.ts';
 import type { GmailApi } from '../gmail/api.ts';
 import { indexKept } from '../store/kept.ts';
+import { fetchPictures } from './pictures.ts';
 import { fillAddresses } from '../store/addresses.ts';
 import { sendScheduled } from './drafts.ts';
 import { pushDrafts } from '../actions/drafts.ts';
@@ -126,6 +127,8 @@ async function runMailbox(db: Sql, account: Account, options: RunOptions, until:
     await keepMailBodies(db, api, account.id, now);
     if (over()) return finish(result, active, options, true);
     result.indexed = await indexKept(db, account.id, INDEX_PER_PASS, over);
+    if (over()) return finish(result, active, options, true);
+    await fetchPictures(db, gmail, account.id, over);
     if (over()) return finish(result, active, options, true);
     await fillAddresses(db, account.id, ADDRESSES_PER_PASS, over);
     // The person's own, so whether Mild is on or not.

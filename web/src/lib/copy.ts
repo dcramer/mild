@@ -57,6 +57,7 @@ export const conversationOf = ({ conversation: c }: Copied): MailConversation =>
     fromName: m.fromName,
     receivedAt: m.receivedAt,
     unread: m.labelIds.includes('UNREAD'),
+    files: m.files,
     preview: m.preview,
   })),
 });

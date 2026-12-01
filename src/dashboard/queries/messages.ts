@@ -1,5 +1,5 @@
 import { actions, and, asc, decisions, eq, examples, feedback, mailBodies, messages, modelRuns, sql, readBodies } from '../../store/query.ts';
-import { keptAttachments } from '../../store/kept.ts';
+import { keptAttachments, keptPictures, listed } from '../../store/kept.ts';
 import type { Sql } from '../../store/sql.ts';
 import { unsubscribedAt, openPayload } from '../../store/actions.ts';
 import { storedFacts } from '../../store/messages.ts';
@@ -103,7 +103,7 @@ export async function messageDetail(db: Sql, scope: Scope, messageId: string, ac
     headers: m.headers,
     body: body?.text ?? null,
     hasHtml: body?.html != null,
-    attachments: files === null ? null : (files ?? []).map(({ part, name, type, size }) => ({ part, size, ...held({ name, type }) })),
+    attachments: files === null ? null : listed(files ?? []).map(({ part, name, type, size }) => ({ part, size, ...held({ name, type }) })),
     facts: { ...facts, listId: held(facts.listId) },
     unsubscribe: await canUnsubscribe(db, accountId, plain(m.fromAddress), plain(m.headers)),
     sender: (await senderProfile(db, scope, plain(m.fromAddress)))!,
@@ -149,10 +149,13 @@ async function storedBody(db: Sql, accountId: string, messageId: string): Promis
 }
 
 /** The HTML of one of the scope's messages, as Mild holds it; null when it holds none. */
-export async function storedHtml(db: Sql, scope: Scope, messageId: string, account = ''): Promise<string | null> {
+export async function storedHtml(db: Sql, scope: Scope, messageId: string, account = ''): Promise<{ html: string; pictures: Map<string, string> } | null> {
   const accountId = await mailboxOf(db, scope, messageId, account);
   if (accountId === null) return null;
-  return plain((await storedBody(db, accountId, messageId))?.html ?? null);
+  const html = plain((await storedBody(db, accountId, messageId))?.html ?? null);
+  if (html === null) return null;
+  const pictures = await keptPictures(db, accountId, messageId);
+  return { html, pictures: new Map([...pictures].map(([cid, p]) => [cid, `data:${p.type};base64,${p.data.toString('base64')}`])) };
 }
 
 /** The mailbox of a message of the scope's whose kept files include `part`, or null. */

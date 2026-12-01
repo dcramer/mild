@@ -12,7 +12,8 @@ import { FRAME_SCRIPT, INK } from './frame-script.ts';
  * Remote `src`, `srcset` and `background` are dropped rather than left for the policy to block: a plain
  * image is the usual tracking pixel, dropping it costs nothing, and the frame then has no violation to
  * report for each one. What held one is marked `data-sift-remote`, so the frame can tell the page there is
- * something for Show images to load (a `cid:` picture is not: Mild does not keep it). Once the reader asks
+ * something for Show images to load. A `cid:` picture is the message's own, kept with it (`pictures`): it is drawn from
+ * there as data, and one not kept is dropped like a remote image, with nothing to load. Once the reader asks
  * for them, HTTPS ones are kept; plain HTTP ones never, since they would name what is being read to anyone
  * on the network. `url(...)` in CSS is left to the policy, since CSS can spell a URL in too many ways
  * (escapes, comments, `image-set`) for a rewrite to be sure of catching them all.
@@ -127,7 +128,12 @@ function readTag(html: string, at: number): Tag | null {
 const escapeText = (text: string) => text.replaceAll('<', '&lt;');
 const quote = (value: string) => `"${value.replaceAll('"', '&quot;')}"`;
 
-function writeTag({ name, attributes, selfClosing }: Tag, images: boolean): string {
+/** The pictures a message carries for its HTML to draw, as `data:` addresses, by their Content-IDs lowercased. */
+type Pictures = ReadonlyMap<string, string>;
+const NO_PICTURES: Pictures = new Map();
+const CID = /^cid:/i;
+
+function writeTag({ name, attributes, selfClosing }: Tag, images: boolean, pictures: Pictures): string {
   const kept: string[] = [];
   const seen = new Set<string>();
   let link = false;
@@ -136,7 +142,8 @@ function writeTag({ name, attributes, selfClosing }: Tag, images: boolean): stri
     if (seen.has(key) || !/^[a-z][a-z0-9_.:-]*$/.test(key) || key.startsWith('on') || NEVER.has(key)) continue;
     seen.add(key);
     // Untrimmed, a browser would strip the spaces and read the scheme behind them.
-    const value = raw?.trim() ?? null;
+    const trimmed = raw?.trim() ?? null;
+    const value = trimmed !== null && CID.test(trimmed) ? (pictures.get(trimmed.slice(4).toLowerCase()) ?? null) : trimmed;
     if (key === 'href') {
       if (value === null || !LINK.test(value)) continue;
       link = name === 'a' || name === 'area';
@@ -155,7 +162,7 @@ function writeTag({ name, attributes, selfClosing }: Tag, images: boolean): stri
  * `html` with nothing left that runs, submits, redirects or loads by itself, and every link opening in a new tab.
  * `images`: the reader asked for its images, so those over HTTPS are kept.
  */
-export function cleanHtml(html: string, images: boolean): string {
+export function cleanHtml(html: string, images: boolean, pictures = NO_PICTURES): string {
   let out = '';
   let at = 0;
   /** Inside an element dropped with its content: its name and how deep. */
@@ -198,7 +205,7 @@ export function cleanHtml(html: string, images: boolean): string {
       const end = html.slice(at).search(new RegExp(`</${tag.name}[\\t\\n\\f\\r />]`, 'i'));
       const content = end === -1 ? html.slice(at) : html.slice(at, at + end);
       // A style element is text to the browser up to its closing tag, which `content` cannot hold.
-      if (tag.name === 'style') out += `${writeTag(tag, images)}${asLight(content)}</style>`;
+      if (tag.name === 'style') out += `${writeTag(tag, images, pictures)}${asLight(content)}</style>`;
       const close = end === -1 ? -1 : html.indexOf('>', at + end);
       at = close === -1 ? html.length : close + 1;
       continue;
@@ -208,7 +215,7 @@ export function cleanHtml(html: string, images: boolean): string {
       continue;
     }
     // A name the browser would take for something odd (`scr<script`) is not written out at all.
-    if (!DROP.has(tag.name) && NAME.test(tag.name)) out += writeTag(tag, images);
+    if (!DROP.has(tag.name) && NAME.test(tag.name)) out += writeTag(tag, images, pictures);
   }
   return out;
 }
@@ -267,8 +274,8 @@ export function isLetter(cleaned: string): boolean {
 }
 
 /** The document the frame shows: the cleaned message, as a letter or on paper, with the frame's own script. */
-export function mailDocument(html: string, images: boolean): string {
-  const cleaned = cleanHtml(html, images);
+export function mailDocument(html: string, images: boolean, pictures = NO_PICTURES): string {
+  const cleaned = cleanHtml(html, images, pictures);
   const doctype = /^\s*<!doctype[^<>]*>/i.exec(cleaned)?.[0] ?? '';
   return `${doctype.trim()}${isLetter(cleaned) ? LETTER : PAPER}${SCRIPT}${cleaned.slice(doctype.length)}`;
 }
