@@ -64,17 +64,17 @@ export function whenSettled(then: () => void) {
 
 /**
  * Go to `query` on this path, through the History API, which Next.js follows (`useSearchParams`) without asking the
- * server for anything. With `push` it adds a history entry, so Back undoes it, marked with `push.state`; otherwise it
- * rewrites the current one and keeps its marks.
+ * server for anything. With `push` it adds a history entry, so Back undoes it, marked with `push.state`, or with
+ * `push.replace` takes the current one's place with those marks; otherwise it rewrites the current one and keeps its marks.
  */
-export function goToQuery(query: string, push?: { state: Marks | null }, path = window.location.pathname) {
+export function goToQuery(query: string, push?: { state: Marks | null; replace?: boolean }, path = window.location.pathname) {
   const to = path + (query ? `?${query}` : '');
   // Only this page's own marks: Next.js adds its own to whatever it is given, and does not follow a write that already carries them.
   // A layer's entry rewritten for another path is that path's now, and closing the layer leaves it; a query written
   // to it is carried down as the layer closes (`leaveLayer`).
   const { panel, layer } = (window.history.state ?? {}) as Marks;
   const kept = { ...(panel ? { panel } : {}), ...(layer && path === window.location.pathname ? { layer } : {}) };
-  const take = push !== undefined && layer !== undefined && handed.delete(layer);
+  const take = push !== undefined && ((layer !== undefined && handed.delete(layer)) || push.replace === true);
   wrote = { path, query };
   try {
     if (push && !take) window.history.pushState(push.state, '', to);
