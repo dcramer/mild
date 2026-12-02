@@ -75,13 +75,12 @@ export function useWhatItIs(detail: MessageDetail, onAnswered: () => void) {
     onAnswered();
   };
   // The rule dialog, opened in place on what this message shows: its sender and label, or one thing Mild saw in it.
-  const { ending, openRule, dialogs } = useLabelEnding(
-    labels,
-    () => messageStart(reveal(detail.fromAddress), shownLabel),
-    (match, rule) => {
+  const { ending, openRule, dialogs } = useLabelEnding(labels, () => messageStart(reveal(detail.fromAddress), shownLabel), {
+    onRuleAdded: (match, rule) => {
       if (rule.whenLabel !== undefined && rule.whenLabel === current?.labelId && rule.disposition === 'keep' && covers(match)) keepThis(rule.whenLabel);
     },
-  );
+    onLabelCreated: (label) => answer(target, label.id, label),
+  });
   return {
     current,
     shownLabel,

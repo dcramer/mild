@@ -49,20 +49,17 @@ test.describe('For review', () => {
     expect(await page.evaluate('window.drewLoading')).toBe(false);
   });
 
-  test('adding a label from a row opens only the dialog, and leaves the page as it was', async ({ page }) => {
+  test('adding a label from a row applies it to that row', async ({ page }) => {
     await page.goto('/');
     await choose(row(page, 'Notes from the review'), 'Add a label…');
     await expect(addLabelsDialog(page)).toBeVisible();
     await expect(reader(page)).toHaveCount(0);
 
     await writeLabel(page, 'Field trips');
-    await expect(reader(page)).toHaveCount(0);
-    await query(page).toBe('');
-
-    // The new label is a choice at once.
-    await choose(row(page, 'Notes from the review'), 'Field trips');
     await expect(toast(page, 'Notes from the review')).toContainText(/Archived\s*to\s*Field trips/);
     await expect(row(page, 'Notes from the review')).toHaveCount(0);
+    await expect(reader(page)).toHaveCount(0);
+    await query(page).toBe('');
   });
 
   test('draws a long list a hundred rows at a time, the next as the end of the list comes near', async ({ page }) => {

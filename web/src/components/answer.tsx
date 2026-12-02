@@ -37,10 +37,10 @@ export function useAnswer(labels: readonly AnswerLabel[], waiting: () => readonl
   const { hide } = useAction();
   const toast = useToast();
 
-  /** Takes `targets` off the page, holds them while their toast shows, and then sends them. */
-  const send = (targets: readonly Answerable[], labelId: string, offer?: Offer | Promise<Offer | undefined>) =>
+  /** Takes `targets` off the page, holds them while their toast shows, and then sends them. `created` is a label just made, not yet in `labels`. */
+  const send = (targets: readonly Answerable[], labelId: string, offer?: Offer | Promise<Offer | undefined>, created?: AnswerLabel) =>
     hide(targets.map(messageKey), 'Could not save your answer', async () => {
-      if (!(await held(toast, titleOf(targets), didOf(labels, labelId), offer))) return;
+      if (!(await held(toast, titleOf(targets), didOf(labels, labelId, created), offer))) return;
       const replies = await Promise.all(targets.map((t) => api.feedback(feedbackOf(t, labelId))));
       // The answer is saved; what Mild itself did to the message could not be taken back in Gmail.
       const notFixed = replies.find((r) => r.notFixed !== null)?.notFixed;
@@ -48,7 +48,7 @@ export function useAnswer(labels: readonly AnswerLabel[], waiting: () => readonl
     });
 
   // An answer given before the sender's other mail has loaded (a reader opened a moment ago) offers it once it has.
-  const answer = (target: Answerable, labelId: string) => {
+  const answer = (target: Answerable, labelId: string, created?: AnswerLabel) => {
     const sent = waiting();
     const offerOf = (all: readonly Answerable[]) => {
       const alike = all.filter((w) => w.messageId !== target.messageId && w.sender === target.sender && w.labelId === target.labelId);
@@ -57,18 +57,18 @@ export function useAnswer(labels: readonly AnswerLabel[], waiting: () => readonl
         label: `Same for ${alike.length} more`,
         // Pressed later, maybe after this message's row or panel has gone: so it never calls `onDone`, which
         // would move or close a panel the reader has since moved on in.
-        onPress: () => send(alike, labelId),
+        onPress: () => send(alike, labelId, undefined, created),
       };
     };
-    send([target], labelId, sent instanceof Promise ? sent.then(offerOf, () => undefined) : offerOf(sent));
+    send([target], labelId, sent instanceof Promise ? sent.then(offerOf, () => undefined) : offerOf(sent), created);
     onDone?.();
   };
 
   const choices = (target: Answerable, sure: 1 | 2 | 3, alternatives: readonly Alternative[]) => answerChoices(labels, target, sure, alternatives);
 
   /** One answer for several messages, as a folded row gives it. */
-  const answerAll = (targets: readonly Answerable[], labelId: string) => {
-    send(targets, labelId);
+  const answerAll = (targets: readonly Answerable[], labelId: string, created?: AnswerLabel) => {
+    send(targets, labelId, undefined, created);
     onDone?.();
   };
 
@@ -86,9 +86,9 @@ const feedbackOf = (target: Answerable, labelId: string) => ({
 /** What an answer's toast is about: the message, or how many. */
 const titleOf = (targets: readonly Answerable[]) => (targets.length === 1 ? targets[0].subject || '(no subject)' : plural(targets.length, 'message'));
 
-/** The answer as its toast draws it: what is done to the mail, and the label it is given. */
-function didOf(labels: readonly AnswerLabel[], labelId: string): [Did, ...Did[]] {
-  const label = labels.find((l) => l.id === labelId);
+/** The answer as its toast draws it: what is done to the mail, and the label it is given. `created` is a label just made, not yet in `labels`. */
+function didOf(labels: readonly AnswerLabel[], labelId: string, created?: AnswerLabel): [Did, ...Did[]] {
+  const label = labels.find((l) => l.id === labelId) ?? (created?.id === labelId ? created : undefined);
   return labelId === INBOX || !label ? [{ action: 'keep', word: 'Left in your inbox' }] : labelDid(label.disposition, label.name);
 }
 
@@ -168,15 +168,17 @@ export function useRecordAnswer(carryOut = false): (target: Answerable, labelId:
  * is kept off the list until the copy shows it moved, which Mild's pass does after the answer is saved. Mail the label
  * keeps stays on the list with its new label, saved at once, so picking again is the undo.
  */
-export function useListAnswer(labels: readonly AnswerLabel[]): (target: Answerable & { threadId: string }, labelId: string) => Promise<void> {
+export function useListAnswer(
+  labels: readonly AnswerLabel[],
+): (target: Answerable & { threadId: string }, labelId: string, created?: AnswerLabel) => Promise<void> {
   const { hide } = useAction();
   const record = useRecordAnswer(true);
   const toast = useToast();
-  return async (target, labelId) => {
-    const label = labels.find((l) => l.id === labelId);
+  return async (target, labelId, created) => {
+    const label = labels.find((l) => l.id === labelId) ?? (created?.id === labelId ? created : undefined);
     if (!label || !MOVES_OUT.includes(label.disposition)) return await record(target, labelId);
     hide([threadKey(target)], 'Could not save your answer', async () => {
-      if (!(await held(toast, titleOf([target]), didOf(labels, labelId)))) return;
+      if (!(await held(toast, titleOf([target]), didOf(labels, labelId, created)))) return;
       const reply = await api.feedback(feedbackOf(target, labelId));
       // The answer is saved; Mild's own label on the message could not be taken back in Gmail.
       if (reply.notFixed !== null) toast('Could not put the message back in Gmail', { tone: 'failure', description: reply.notFixed });

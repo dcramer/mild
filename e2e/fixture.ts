@@ -42,7 +42,8 @@ async function start(variant: Variant, cloud: boolean, listing: boolean, sentry:
   cpSync(template.dir, dir, { recursive: true });
   const server = await launch(dir, {
     args: listing ? ['--listing'] : [],
-    env: { MILD_CLOUD: String(cloud), ...(sentry ? { SENTRY_DSN } : {}) },
+    // The seed writes mail plain; a developer's checkout `.env` would otherwise load MILD_KEY into serve and every read would fail.
+    env: { MILD_CLOUD: String(cloud), MILD_KEY: '', MILD_OLD_KEYS: '', ...(sentry ? { SENTRY_DSN } : {}) },
   });
   /** Google as the server last wrote it back. */
   const google = () => FakeGoogle.restore(JSON.parse(readFileSync(join(dir, 'google.json'), 'utf8')) as ReturnType<FakeGoogle['save']>);

@@ -7,7 +7,7 @@ import { type Ending, LabelPick, LabelSheet } from '@/system';
 import { type Listed, newest } from './listed.ts';
 
 /** What an answer about the conversation is about: the newest message Mild decided on, or its newest. */
-function targetOf(thread: Listed) {
+export function targetOf(thread: Listed) {
   const { thinks } = thread;
   return {
     accountId: thread.accountId,
