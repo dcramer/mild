@@ -16,6 +16,7 @@ const HOW: Record<string, string> = {
   chatgpt: 'With a ChatGPT Plus or Pro plan. No bill per message.',
   openai: 'Billed per message by OpenAI.',
   anthropic: 'Billed per message by Anthropic.',
+  xai: 'Billed per message by xAI.',
   openrouter: 'One key for several labs’ models, billed by OpenRouter.',
   'vercel-ai-gateway': 'One key for several labs’ models, billed through Vercel.',
 };

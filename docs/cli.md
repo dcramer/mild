@@ -29,7 +29,7 @@ Each minute Mild reads its record for every mailbox, and Gmail once the mailbox'
 
 ## Models
 
-Each person signs in to a model and chooses one under Settings in the dashboard: ChatGPT, or an OpenAI, Anthropic, OpenRouter or Vercel AI Gateway API key. The newest small model is offered first.
+Each person signs in to a model and chooses one under Settings in the dashboard: ChatGPT, or an OpenAI, Anthropic, xAI, OpenRouter or Vercel AI Gateway API key. The newest small model is offered first.
 
 ChatGPT is signed in to one way per install, set by `MILD_CHATGPT_SIGN_IN`:
 
