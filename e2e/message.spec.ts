@@ -414,16 +414,13 @@ test.describe('What Mild saw', () => {
     await expect(page.getByRole('cell', { name: 'Winter sale starts now' })).toHaveCount(0);
   });
 
-  test('a label added from the panel leaves the panel open on the message', async ({ page }) => {
+  test('a label added from the panel answers that message', async ({ page }) => {
     await page.goto(`/?${messageQuery('m7')}`);
     await choose(reader(page), 'Add a label…');
     await expect(addLabelsDialog(page)).toBeVisible();
     await writeLabel(page, 'Field trips');
-    await expect(readerHeading(page, 'Notes from the review')).toBeVisible();
-    await param(page, 'message').toBe('m7');
-
-    await choose(reader(page), 'Field trips');
     await expect(toast(page, 'Notes from the review')).toContainText(/Archived\s*to\s*Field trips/);
+    await expect(reader(page)).toHaveCount(0);
   });
 
   test('a rule on a fact alone is for mail from anyone, and re-decides what is waiting', async ({ page }) => {

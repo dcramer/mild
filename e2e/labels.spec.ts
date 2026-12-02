@@ -345,30 +345,25 @@ test.describe('Adding a label from an open message', () => {
     await expect(page).toHaveURL(AT);
   };
 
-  test('the new label is a choice in the same panel, and picking it answers the message', async ({ page }) => {
+  test('the new label answers the open message', async ({ page }) => {
     await open(page);
     await choose(reader(page), 'Add a label…');
     await expect(addLabelsDialog(page)).toBeVisible();
     await writeLabel(page, 'Field trips');
 
-    await settled(page);
-    await expect(reader(page)).toBeVisible();
-    await expect(page).toHaveURL(AT);
-    await choose(reader(page), 'Field trips');
     await expect(toast(page, 'Lunch on Thursday?')).toContainText(/Archived\s*to\s*Field trips/);
+    await expect(reader(page)).toHaveCount(0);
   });
 
-  test('a suggested label is a choice in the same panel', async ({ page }) => {
+  test('a suggested label answers the open message', async ({ page }) => {
     await open(page);
     await choose(reader(page), 'Add a label…');
     const dialog = await askForLabels(page, 'No more sales pitches');
     await dialog.getByRole('button', { name: 'Add this label' }).click();
 
     await expect(dialog).toHaveCount(0);
-    await settled(page);
-    await expect(page).toHaveURL(AT);
-    await reader(page).getByRole('combobox', { name: 'What this message is' }).click();
-    await expect(page.getByRole('option', { name: 'Sales pitches', exact: true })).toBeVisible();
+    await expect(toast(page, 'Lunch on Thursday?')).toContainText(/Archived\s*to\s*Sales pitches/);
+    await expect(reader(page)).toHaveCount(0);
   });
 
   test('closing the dialog leaves the panel as it was', async ({ page }) => {
@@ -394,11 +389,16 @@ test.describe('Adding a label from an open message', () => {
     await expect(page).toHaveURL(AT);
   });
 
-  test('closing the panel after adding a label keeps it closed', async ({ page }) => {
+  test('adding several labels leaves the panel open, and closing it keeps it closed', async ({ page }) => {
     await open(page);
     await choose(reader(page), 'Add a label…');
-    await writeLabel(page, 'Field trips');
+    const dialog = await askForLabels(page, 'Sales pitches and builds');
+    await dialog.getByRole('button', { name: 'Add these 2 labels' }).click();
+    await expect(dialog).toHaveCount(0);
 
+    await settled(page);
+    await expect(reader(page)).toBeVisible();
+    await expect(page).toHaveURL(AT);
     await back(page).click();
     await expect(reader(page)).toHaveCount(0);
     await query(page).toBe('');
