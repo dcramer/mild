@@ -16,6 +16,7 @@ import { useHidden } from '@/components/action.ts';
 import { inboxFirst } from '@/lib/words.ts';
 import { proposalKey, threadKey } from '@/lib/rows.ts';
 import { useParam, useSearch } from '@/lib/params.ts';
+import { keepFound } from '@/components/found.ts';
 import {
   Ago,
   Check,
@@ -96,6 +97,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const periods = byPeriod(threads, now);
   const refs = threads.map((t) => ({ ...newest(t), subject: t.subject, threadId: t.threadId }));
   useEffect(() => readTopAhead(refs));
+  useEffect(() => keepFound(q, list.found), [q, list.found]);
   const { selected, setSelected, hands } = useHands({ threads, refs, press, block });
   const chosen = threads.filter((t) => selected.has(threadKey(t)));
   const act = (what: 'archive' | 'spam' | 'read' | 'unread') => press(chosen, what, () => setSelected(new Set()));
@@ -204,6 +206,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
                       selected={selected.has(threadKey(thread))}
                       begun={thread.messageIds.some((id) => begun?.has(id))}
                       hands={hands}
+                      found={list.found}
                     />
                   ))}
                 </tbody>

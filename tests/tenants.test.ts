@@ -13,7 +13,7 @@ import { addRule, listRules } from '../src/store/rules.ts';
 import { codeSignIn, facts, withSampleLabels } from './helpers.ts';
 import { conditionsHash, sealPart } from '../src/store/content.ts';
 import { mailBodies } from '../src/store/query.ts';
-import { searchIndex } from '../src/store/search.ts';
+import { SEARCH_VERSION, searchIndex } from '../src/store/search.ts';
 import { startEval } from '../src/learn/evals.ts';
 import { startInboxRuns } from '../src/store/inbox-runs.ts';
 import * as api from '../src/dashboard/api/index.ts';
@@ -85,7 +85,8 @@ async function seed(account: string): Promise<void> {
       'attachments',
       JSON.stringify([{ part: '1', name: `${mark}.pdf`, type: 'application/pdf', size: 3, gmailId: 'a' }]),
     ),
-    search: searchIndex(db, { text: `Text ${mark}`, fromName: null, fromAddress: sender.address, subject: `Subject ${mark}` }),
+    search: searchIndex(db, { text: `Text ${mark}`, fromName: null, fromAddress: sender.address, to: [], subject: `Subject ${mark}`, files: [`${mark}.pdf`] }),
+    searchVersion: SEARCH_VERSION,
     fetchedAt: 1000,
   });
   const run = await startEval({ db, model: `model/${mark}` }, { accountId: account, fewShot: false });

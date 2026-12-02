@@ -11,6 +11,7 @@ import {
   feedback,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   mailBodies,
@@ -24,7 +25,7 @@ import type { Sql } from '../../store/sql.ts';
 import { listAccounts } from '../../store/accounts.ts';
 import { listLabels } from '../../store/labels.ts';
 import { hashOf, openEnvelope, openPart } from '../../store/content.ts';
-import { mayMatch, searchedWords, type Search, matches, searchOf } from '../../store/search.ts';
+import { type Search, byWords, fileNames, foundWords, matches, mayMatch, readOf, searchOf } from '../../store/search.ts';
 import { previewOf } from '../../store/kept.ts';
 import { type Scope, within } from '../scope.ts';
 import { Refusal } from '../../refusal.ts';
@@ -60,14 +61,30 @@ export interface ThreadQuery {
   domain?: readonly string[];
   /** The newest message came on or after it. */
   since?: number | undefined;
+  /** What `newer_than:` and `older_than:` count back from. */
+  now?: number;
 }
 
-/** Spam and Trash are not looked through, as Gmail's search does not. */
+/** Spam and Trash are not looked through, as Gmail's search does not, unless it is asked to (`in:spam`). */
 const junk = (labelIds: AnyColumn) => or(has(labelIds, 'SPAM'), has(labelIds, 'TRASH'))!;
 
 /** The messages a list reads: in Spam, those in spam alone; anywhere else, none in spam or the trash. */
 const among = (labelIds: AnyColumn, folder: MailFolder | undefined) =>
   folder === 'spam' ? and(has(labelIds, 'SPAM'), not(has(labelIds, 'TRASH'))) : not(junk(labelIds));
+
+/** Where a list or search reads: as `among`, but anywhere for a search that asks for spam or the trash, outside Spam. */
+const reached = (labelIds: AnyColumn, folder: MailFolder | undefined, search: Search | null) =>
+  search?.junk && folder !== 'spam' ? undefined : among(labelIds, folder);
+
+/** What one message must be for `search` to find it, but its words and where it is: its labels, when it came, its files. */
+function hitBy(hit: { labelIds: AnyColumn; facts: AnyColumn; receivedAt: AnyColumn }, search: Search): SQL | undefined {
+  return and(
+    ...search.labels.map(({ id, not: without }) => (without ? not(has(hit.labelIds, id)) : has(hit.labelIds, id))),
+    search.files === null ? undefined : sql`(${hit.facts}->>'hasAttachments')::boolean IS ${search.files ? sql`TRUE` : sql`NOT TRUE`}`,
+    search.after === null ? undefined : gte(hit.receivedAt, search.after),
+    search.before === null ? undefined : lt(hit.receivedAt, search.before),
+  );
+}
 
 /**
  * Conversations, newest first, a page at a time: those with mail in the inbox now, or in `folder`, or, for a search or
@@ -75,8 +92,12 @@ const among = (labelIds: AnyColumn, folder: MailFolder | undefined) =>
  * them, the last as the start of one.
  */
 export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Promise<MailThreads> {
-  const search = searchOf(query.q ?? '');
+  const search = searchOf(query.q ?? '', query.now ?? Date.now());
   const { folder } = query;
+  const named = search?.label.length ? await labelsNamed(db, search.label) : null;
+  if (named?.length === 0) return { threads: [], next: null, found: [] };
+  // Words are found in kept text, so only by reading it; the other filters are the record's.
+  const reading = search !== null && search.clauses.length > 0;
   const everywhere = folder !== undefined || search !== null || (query.from ?? []).length > 0 || (query.domain ?? []).length > 0 || query.since !== undefined;
   const inInbox = alias(messages, 'in_inbox');
   const hit = alias(messages, 'hit');
@@ -102,7 +123,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
         within(scope, messages.accountId),
         isNull(messages.goneAt),
         everywhere
-          ? among(messages.labelIds, folder)
+          ? reached(messages.labelIds, folder, search)
           : exists(
               db
                 .select({ one: sql`1` })
@@ -114,13 +135,15 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
               db
                 .select({ one: sql`1` })
                 .from(hit)
-                .innerJoin(mailBodies, and(eq(mailBodies.accountId, hit.accountId), eq(mailBodies.messageId, hit.id)))
+                .leftJoin(mailBodies, and(eq(mailBodies.accountId, hit.accountId), eq(mailBodies.messageId, hit.id)))
                 .where(
                   and(
                     eq(hit.accountId, messages.accountId),
                     eq(hit.threadId, messages.threadId),
-                    among(hit.labelIds, folder),
-                    mayMatch(db, mailBodies.search, search),
+                    reached(hit.labelIds, folder, search),
+                    hitBy(hit, search),
+                    byWords(search) ? isNotNull(mailBodies.messageId) : undefined,
+                    mayMatch(db, mailBodies.search, mailBodies.searchVersion, search),
                   ),
                 ),
             )
@@ -168,6 +191,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
       and(
         cursor ? or(lt(threads.newestAt, Number(cursor[1])), and(eq(threads.newestAt, Number(cursor[1])), lt(threads.threadId, cursor[2]!))) : undefined,
         query.label ? sql`${labelId} = ${query.label}` : undefined,
+        named ? inArray(labelId, named) : undefined,
         query.view === 'needs' ? or(isNull(decisions.id), sql`${disposition} IN ('keep', 'review')`) : undefined,
         query.view === 'sorted' ? sql`${disposition} IN ('archive', 'spam')` : undefined,
         folder === 'archived' ? and(eq(threads.inInbox, false), eq(threads.sent, false)) : undefined,
@@ -191,12 +215,12 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
       ),
     )
     .orderBy(desc(threads.newestAt), desc(threads.threadId))
-    .limit((search ? SEARCH_REACH : PAGE) + 1);
+    .limit((reading ? SEARCH_REACH : PAGE) + 1);
 
-  const scanned = rows.slice(0, search ? SEARCH_REACH : PAGE);
-  const matches = search ? await confirmed(db, scope, scanned, search, folder) : scanned;
-  const shown = matches.slice(0, PAGE);
-  const last = matches.length > PAGE ? shown.at(-1) : rows.length > scanned.length ? scanned.at(-1) : undefined;
+  const scanned = rows.slice(0, reading ? SEARCH_REACH : PAGE);
+  const matched = search && reading ? await confirmed(db, scope, scanned, search, folder) : scanned;
+  const shown = matched.slice(0, PAGE);
+  const last = matched.length > PAGE ? shown.at(-1) : rows.length > scanned.length ? scanned.at(-1) : undefined;
   const inThreads = await threadMessages(
     db,
     scope,
@@ -247,7 +271,15 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
       };
     }),
     next: last ? `${last.newestAt}.${last.threadId}` : null,
+    found: search ? foundWords(search) : [],
   };
+}
+
+/** The ids of Mild's labels `label:` names, as Gmail reads a name: case aside, a space or `/` as `-`. */
+async function labelsNamed(db: Sql, names: readonly string[]): Promise<string[]> {
+  const key = (name: string) => name.toLowerCase().replace(/[\s/]+/g, '-');
+  const wanted = new Set(names.map(key));
+  return (await listLabels(db)).filter((l) => wanted.has(key(l.name))).map((l) => l.id);
 }
 
 /**
@@ -266,29 +298,39 @@ async function confirmed<R extends { accountId: string; threadId: string }>(
     const batch = rows.slice(start, start + PAGE + 1);
     const wanted = new Set(batch.map((r) => `${r.accountId}\n${r.threadId}`));
     const candidates = await db
-      .select({ accountId: messages.accountId, threadId: messages.threadId, id: messages.id, headers: messages.headers, text: mailBodies.bodyText })
+      .select({
+        accountId: messages.accountId,
+        threadId: messages.threadId,
+        id: messages.id,
+        headers: messages.headers,
+        text: mailBodies.bodyText,
+        attachments: mailBodies.attachments,
+      })
       .from(messages)
-      .innerJoin(mailBodies, and(eq(mailBodies.accountId, messages.accountId), eq(mailBodies.messageId, messages.id)))
+      .leftJoin(mailBodies, and(eq(mailBodies.accountId, messages.accountId), eq(mailBodies.messageId, messages.id)))
       .where(
         and(
           within(scope, messages.accountId),
           inArray(messages.threadId, [...new Set(batch.map((r) => r.threadId))]),
-          among(messages.labelIds, folder),
-          mayMatch(db, mailBodies.search, search),
+          reached(messages.labelIds, folder, search),
+          hitBy(messages, search),
+          byWords(search) ? isNotNull(mailBodies.messageId) : undefined,
+          mayMatch(db, mailBodies.search, mailBodies.searchVersion, search),
         ),
       );
     const matched = new Set<string>();
     for (const c of candidates) {
       const key = `${c.accountId}\n${c.threadId}`;
       if (!wanted.has(key) || matched.has(key)) continue;
-      const envelope = openEnvelope(db, c.accountId, c.id, { headers: c.headers });
-      const words = searchedWords({
+      const envelope = plain(openEnvelope(db, c.accountId, c.id, { headers: c.headers }));
+      const files = plain(openPart(db, c.accountId, c.id, 'attachments', c.attachments));
+      const read = readOf({
+        ...envelope,
+        to: [...envelope.to, ...envelope.cc],
         text: plain(openPart(db, c.accountId, c.id, 'text', c.text)) ?? '',
-        fromName: plain(envelope.fromName),
-        fromAddress: plain(envelope.fromAddress),
-        subject: plain(envelope.subject),
+        files: fileNames(files === null ? null : (JSON.parse(files) as { name: string; cid?: string }[])),
       });
-      if (matches(words, search)) matched.add(key);
+      if (matches(read, search)) matched.add(key);
     }
     found.push(...batch.filter((r) => matched.has(`${r.accountId}\n${r.threadId}`)));
   }

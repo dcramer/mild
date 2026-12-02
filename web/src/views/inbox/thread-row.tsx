@@ -8,7 +8,7 @@ import { messageStart } from '@/lib/rule-start.ts';
 import { messageKey } from '@/lib/rows.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { readMessageAhead } from '@/lib/api/reads.ts';
-import { Arrived, Button, DraftWord, Hint, RowCheck, RowPresses, Swipe, type SwipePress, Td, Tooltip, Tr } from '@/system';
+import { Arrived, Button, DraftWord, type Found, Hint, Marked, RowCheck, RowPresses, Swipe, type SwipePress, Td, Tooltip, Tr } from '@/system';
 import type { Hands } from './hands.ts';
 import { Label, LabelSheetFor } from './label.tsx';
 import { type Listed, newest } from './listed.ts';
@@ -40,9 +40,12 @@ export const ThreadRow = memo(function ThreadRow({
   selected,
   begun,
   hands,
+  found,
   still = false,
 }: {
   thread: Listed;
+  /** The words a search found it by, marked in its subject and the start of its text. */
+  found: readonly Found[];
   labels: readonly AnswerLabel[];
   selected: boolean;
   /** A reply or forward of one of its messages is begun. */
@@ -84,10 +87,10 @@ export const ThreadRow = memo(function ThreadRow({
       </span>
       <span className={`truncate ${thread.unread ? 'font-semibold text-foreground' : 'text-foreground/85'}`}>
         <Place thread={thread} still={still} />
-        {subject}
+        <Marked text={subject} words={found} />
       </span>
       <span className="flex items-baseline gap-3 text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate">{thread.preview ? reveal(thread.preview) : null}</span>
+        <span className="min-w-0 flex-1 truncate">{thread.preview ? <Marked text={reveal(thread.preview)} words={found} /> : null}</span>
         <Files thread={thread} />
         {!still && unplaced(thread) ? <Hint icon={CircleHelpIcon} says="Unlabelled" tone="look" /> : null}
       </span>
@@ -133,8 +136,15 @@ export const ThreadRow = memo(function ThreadRow({
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate">
             <Place thread={thread} still={still} />
-            <span className={ink}>{subject}</span>
-            {thread.preview ? <span className="text-muted-foreground"> — {reveal(thread.preview)}</span> : null}
+            <span className={ink}>
+              <Marked text={subject} words={found} />
+            </span>
+            {thread.preview ? (
+              <span className="text-muted-foreground">
+                {' '}
+                — <Marked text={reveal(thread.preview)} words={found} />
+              </span>
+            ) : null}
           </span>
           <Files thread={thread} />
         </span>

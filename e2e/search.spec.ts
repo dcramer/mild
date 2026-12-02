@@ -8,8 +8,8 @@ import { inboxRow, inboxRows, inboxSearch, proposedRule } from './inbox.ts';
 /** The search a page shows: on a phone, the one in its top bar. */
 const searchBox = (page: Page) => page.getByRole('searchbox').filter({ visible: true });
 
-// A search is a place of its own, as in Gmail: Back from what it found returns to it, and Back again to the list as it was.
-test.describe('Leaving a search', () => {
+// Search as Gmail's: a place of its own, which Back returns to and then leaves for the list as it was; its operators; the words it found by marked.
+test.describe('Search', () => {
   test.describe('in Inbox', () => {
     test.use({ variant: 'inbox' });
 
@@ -36,6 +36,41 @@ test.describe('Leaving a search', () => {
       await query(page).toBe('');
       await expect(inboxSearch(page)).toHaveValue('');
       await expect(inboxRows(page)).toHaveCount(19);
+    });
+
+    test('Gmail’s operators narrow what it finds, and the words it found by are marked', async ({ page }) => {
+      await page.goto('/inbox');
+      await expect(inboxRows(page)).toHaveCount(19);
+
+      await inboxSearch(page).fill('from:utility bill');
+      await expect(inboxRows(page)).toHaveCount(1);
+      await expect(inboxRow(page, 'Your March bill').locator('mark').filter({ visible: true })).toHaveText(['bill', 'bill']);
+
+      await inboxSearch(page).fill('label:marketing');
+      await expect(inboxRows(page)).toHaveCount(1);
+      await expect(inboxRow(page, 'Winter sale starts now')).toBeVisible();
+
+      await inboxSearch(page).fill('has:attachment');
+      await expect(inboxRows(page)).toHaveCount(1);
+      await expect(inboxRow(page, 'Notes from the review')).toBeVisible();
+
+      await inboxSearch(page).fill('"half off" -winter');
+      await expect(page.getByText('No mail matches.')).toBeVisible();
+      await inboxSearch(page).fill('"half off" OR "the review"');
+      await expect(inboxRows(page)).toHaveCount(2);
+    });
+
+    test('a message opened from a search has the words it was found by marked, in its text and in its own HTML', async ({ page }) => {
+      await page.goto('/inbox');
+      await inboxSearch(page).fill('bill ready');
+      await inboxRow(page, 'Your March bill').getByRole('cell').nth(2).click();
+      await expect(readerHeading(page, 'Your March bill')).toBeVisible();
+      await expect(page.getByRole('article').locator('mark')).toHaveText(['bill', 'ready']);
+
+      await page.goBack();
+      await inboxSearch(page).fill('must');
+      await inboxRow(page, '48 hours only: 30% off').getByRole('cell').nth(2).click();
+      await expect(page.frameLocator('iframe[title="48 hours only: 30% off"]').locator('mark')).toHaveText(['must']);
     });
 
     test.describe('on a phone', () => {

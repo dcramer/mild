@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
-/** The dashboard's colours (`--background`, `--foreground`, `--supporting`, `--border` in web/src/index.css), which the frame cannot read from the page. */
-export const INK = { background: '#181817', foreground: '#f0eee8', muted: '#a3a198', border: '#32322d' };
+/** The dashboard's colours (`--background`, `--foreground`, `--supporting`, `--border`, `--highlight`, `--highlight-ink` in web/src/index.css), which the frame cannot read from the page. */
+export const INK = { background: '#181817', foreground: '#f0eee8', muted: '#a3a198', border: '#32322d', highlight: '#ffe033', highlightInk: '#111110' };
 
 const lightness = (hex: string) => {
   const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -16,7 +16,8 @@ const lightness = (hex: string) => {
  * It does what a mail app does to a message before showing it: darkens mail designed for white paper, folds the history
  * a reply quotes under it behind •••, scales mail written wider than the column down to fit, and tells the page how tall
  * the message is (whether it asked for images it did not get, and whether it is on paper, which Show original colours
- * shows as sent), so the frame is as tall as the message and the page scrolls as one.
+ * shows as sent), so the frame is as tall as the message and the page scrolls as one. Told by the page the words a search
+ * found it by (`{ sift: 'mark', words }`), it marks each in its text, whole, case and accents aside, as Gmail does.
  *
  * Darkening is done as the mail apps that darken mail do it (Outlook, Gmail's apps), not by inverting the whole page,
  * which turns photographs into negatives: the sender's own dark styles are switched on (the cleaner turns them off,
@@ -31,6 +32,7 @@ const lightness = (hex: string) => {
 export const FRAME_SCRIPT = `(() => {
   const root = document.documentElement;
   const create = document.createElement.bind(document);
+  const walk = document.createTreeWalker.bind(document);
   const range = document.createRange.bind(document);
   const on = document.addEventListener.bind(document);
   const sheets = document.styleSheets;
@@ -232,6 +234,37 @@ export const FRAME_SCRIPT = `(() => {
     if (event.effectiveDirective !== 'img-src' || blocked) return;
     blocked = true;
     tell();
+  });
+  // The words a search found the message by, marked in its text; marked again for each telling, and taken off for none.
+  let marked = [];
+  const mark = (words) => {
+    for (const element of marked) element.replaceWith(...element.childNodes);
+    marked = [];
+    const body = root.querySelector('body');
+    if (!body || words.length === 0) return tell();
+    const plain = (word) => word.normalize('NFKD').replace(/\\p{M}/gu, '').toLowerCase();
+    const found = (word) => words.some((w) => plain(word) === w.word || (w.start && plain(word).startsWith(w.word)));
+    const texts = [];
+    for (const nodes = walk(body, NodeFilter.SHOW_TEXT); nodes.nextNode(); ) if (!nodes.currentNode.parentElement?.closest('script,style')) texts.push(nodes.currentNode);
+    for (const text of texts) {
+      const runs = [...text.data.matchAll(/[\\p{L}\\p{N}\\p{M}]+/gu)].filter((run) => found(run[0]));
+      for (const run of runs.reverse()) {
+        const span = range();
+        span.setStart(text, run.index);
+        span.setEnd(text, run.index + run[0].length);
+        const element = create('mark');
+        element.style.setProperty('background-color', '${INK.highlight}', 'important');
+        element.style.setProperty('color', '${INK.highlightInk}', 'important');
+        span.surroundContents(element);
+        marked.push(element);
+      }
+    }
+    tell();
+  };
+  window.addEventListener('message', (event) => {
+    const said = event.data;
+    if (event.source !== up || typeof said !== 'object' || said === null || said.sift !== 'mark' || !Array.isArray(said.words)) return;
+    mark(said.words.filter((w) => typeof w === 'object' && w !== null && typeof w.word === 'string' && w.word !== '' && typeof w.start === 'boolean'));
   });
   window.addEventListener('hashchange', colour);
   on('DOMContentLoaded', () => {

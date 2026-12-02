@@ -48,6 +48,8 @@ export const MailThreads = z.object({
   threads: z.array(MailThread),
   /** Where the next page starts, for `before`; null at the end. A search may give fewer than a page and still have more. */
   next: z.string().nullable(),
+  /** The words a search found by, each whole or as the start of one (`start`), to mark where they are; none without one. */
+  found: z.array(z.object({ word: z.string(), start: z.boolean() })),
 });
 export type MailThreads = z.infer<typeof MailThreads>;
 

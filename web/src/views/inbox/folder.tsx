@@ -1,19 +1,21 @@
 'use client';
-import { type ReactNode, useDeferredValue } from 'react';
+import { type ReactNode, useDeferredValue, useEffect } from 'react';
 import type { AnswerLabel } from '@/components/answer.tsx';
 import { ErrorNote } from '@/components/bits.tsx';
 import { InboxOff } from '@/components/inbox-switch.tsx';
 import type { MailFolder } from '@/lib/api/endpoints.ts';
 import { useManage, useMailThreads } from '@/lib/api/reads.ts';
-import { useParam } from '@/lib/params.ts';
+import { useSearch } from '@/lib/params.ts';
+import { keepFound } from '@/components/found.ts';
 import { threadKey } from '@/lib/rows.ts';
 import { useStarted } from '@/lib/started.ts';
-import { Empty, Heads, ListView, More, Note, Table, Th, TrGroup, useNow } from '@/system';
+import { Empty, type Found, Heads, ListView, More, Note, Table, Th, TrGroup, useNow } from '@/system';
 import { useHands } from './hands.ts';
 import { byPeriod, newest, useRows } from './listed.ts';
 import { ThreadRow } from './thread-row.tsx';
 
 const NO_LABELS: readonly AnswerLabel[] = [];
+const NONE: readonly Found[] = [];
 const nothing = () => {};
 
 const EMPTY: Record<MailFolder, string> = { archived: 'Nothing is archived.', sent: 'Nothing sent.', spam: 'Nothing is in spam.' };
@@ -25,7 +27,7 @@ const EMPTY: Record<MailFolder, string> = { archived: 'Nothing is archived.', se
 export function FolderView({ folder, loading }: { folder: MailFolder; loading: ReactNode }) {
   const manage = useManage();
   const on = manage.data?.mail === true;
-  const [search, setSearch] = useParam('q');
+  const [search, setSearch] = useSearch();
   const q = useDeferredValue(search.trim());
   const started = useStarted();
   const pages = useMailThreads(on && started, { view: 'all', folder, label: '', q, unread: false, from: '', domain: '', since: null }, {});
@@ -34,6 +36,8 @@ export function FolderView({ folder, loading }: { folder: MailFolder; loading: R
   const refs = threads.map((t) => ({ ...newest(t), subject: t.subject, threadId: t.threadId }));
   const periods = byPeriod(threads, useNow());
   const { hands } = useHands({ threads, refs, press: nothing, block: nothing });
+  const found = pages.pages[0]?.found ?? NONE;
+  useEffect(() => keepFound(q, found), [q, found]);
 
   if (manage.data && !on) return <InboxOff />;
   const waiting = !manage.data || !started || pages.loading;
@@ -61,7 +65,7 @@ export function FolderView({ folder, loading }: { folder: MailFolder; loading: R
               <tbody key={title ?? ''}>
                 {title ? <TrGroup title={title} span={3} /> : null}
                 {rows.map((thread) => (
-                  <ThreadRow key={threadKey(thread)} thread={thread} labels={NO_LABELS} selected={false} begun={false} hands={hands} still />
+                  <ThreadRow key={threadKey(thread)} thread={thread} labels={NO_LABELS} selected={false} begun={false} hands={hands} found={found} still />
                 ))}
               </tbody>
             ))}
