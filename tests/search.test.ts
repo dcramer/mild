@@ -111,6 +111,38 @@ describe('Inbox’s search', () => {
     expect(await found('widgets')).toEqual([]);
   });
 
+  it('lists Archive, Sent and Spam as Gmail does, and searches each alone', async () => {
+    const listed = async (folder: 'archived' | 'sent' | 'spam', q?: string) =>
+      plain(await listThreads(db, scope, { view: 'all', folder, ...(q ? { q } : {}) })).threads.map((t) => [t.threadId, t.place]);
+    await recordSync(
+      db,
+      ACCOUNT,
+      [
+        facts({ messageId: 'mine', threadId: 'mine', subject: 'Gutters', receivedAt: 400, labelIds: ['SENT'] }),
+        facts({ messageId: 'asked', threadId: 'asked', subject: 'Chimney', receivedAt: 500, labelIds: ['SENT'] }),
+        facts({ messageId: 'answer', threadId: 'asked', subject: 'Re: Chimney', from: ada, receivedAt: 600, labelIds: ['INBOX'] }),
+      ],
+      '3',
+    );
+    await keepText(db, ACCOUNT, 'answer', { text: 'The flue is clear.', html: null, read }, 600);
+    expect(await listed('archived')).toEqual([]);
+    expect(await listed('sent')).toEqual([
+      ['asked', 'inbox'],
+      ['mine', 'sent'],
+    ]);
+    expect(await listed('spam')).toEqual([]);
+
+    await recordLabels(db, ACCOUNT, 'answer', []);
+    await recordLabels(db, ACCOUNT, 'r', ['SPAM']);
+    expect(await listed('archived')).toEqual([['asked', 'archived']]);
+    // The rest of the conversation is still in the inbox, and the message in spam is in Spam alone.
+    expect(await listed('spam')).toEqual([['roof', 'spam']]);
+    expect(await listed('spam', 'invoice')).toEqual([['roof', 'spam']]);
+    expect(await listed('archived', 'flue')).toEqual([['asked', 'archived']]);
+    expect(await listed('archived', 'widgets')).toEqual([]);
+    expect(await found('invoice')).toEqual([]);
+  });
+
   it('holds to the other filters, and finds nothing in a mailbox it may not read', async () => {
     expect(await found('example', { from: [ada.address] })).toEqual([['roof', 'inbox']]);
     expect(await found('example', { since: 250 })).toEqual([['news', 'inbox']]);

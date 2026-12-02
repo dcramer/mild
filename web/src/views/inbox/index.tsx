@@ -6,7 +6,7 @@ import { standingStart } from '@/lib/rule-start.ts';
 import type { AnswerLabel } from '@/components/answer.tsx';
 import { ErrorNote } from '@/components/bits.tsx';
 import { useAsk } from '@/components/ask.tsx';
-import { TurnInboxOn } from '@/components/inbox-switch.tsx';
+import { InboxOff } from '@/components/inbox-switch.tsx';
 import { DraftList, useAnswersBegun } from '@/components/drafts.tsx';
 import { useMailPress } from '@/components/mail.tsx';
 import type { MailView } from '@/lib/api/endpoints.ts';
@@ -14,13 +14,11 @@ import { useShown } from '@/lib/telemetry.ts';
 import { Mailbox } from '@/lib/narrowed.ts';
 import { useHidden } from '@/components/action.ts';
 import { inboxFirst } from '@/lib/words.ts';
-import { period } from '@/lib/format.ts';
 import { proposalKey, threadKey } from '@/lib/rows.ts';
 import { useParam, useSearch } from '@/lib/params.ts';
 import { keepFound } from '@/components/found.ts';
 import {
   Ago,
-  Callout,
   Check,
   Empty,
   PullToRefresh,
@@ -44,7 +42,7 @@ import { useLate } from '@/components/status.tsx';
 import { checkGmail, lastChecked } from '@/lib/check.ts';
 import { useConversations } from './conversations.ts';
 import { useHands } from './hands.ts';
-import { type Listed, newest, useRows } from './listed.ts';
+import { type Listed, byPeriod, newest, useRows } from './listed.ts';
 import { ProposalRow } from './proposal-row.tsx';
 import { ThreadRow } from './thread-row.tsx';
 
@@ -59,18 +57,6 @@ const VIEWS = [
 ] as const satisfies readonly (readonly [Shown, string])[];
 
 const NO_LABELS: readonly AnswerLabel[] = [];
-
-/** The conversations under the heading of when they came, Today and so on; none until the page knows the time. */
-function byPeriod(threads: readonly Listed[], now: number | null) {
-  const periods: { title: string | null; rows: Listed[] }[] = [];
-  for (const thread of threads) {
-    const title = now === null ? null : period(thread.newestAt, now);
-    const last = periods.at(-1);
-    if (last?.title === title) last.rows.push(thread);
-    else periods.push({ title, rows: [thread] });
-  }
-  return periods;
-}
 
 /** Inbox: the conversations in the inbox, as a mail app lists them, with what Mild thinks of each; a search looks through all the mail Mild keeps. */
 export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
@@ -121,15 +107,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const waiting = list.waiting || !manage.data;
   useShown('Inbox rows', !waiting, { rows: threads.length, from: local ? 'copy' : 'server' });
 
-  if (manage.data && !on)
-    return (
-      <Callout title="Inbox is off" action={<TurnInboxOn label="Turn Inbox on" />}>
-        <p>
-          Read and handle your mail here, with what Mild thinks of each message beside it. Mild keeps a copy of the mail in your inbox to show it; turning Inbox
-          off deletes that copy.
-        </p>
-      </Callout>
-    );
+  if (manage.data && !on) return <InboxOff />;
 
   const narrowed = q !== '' || label !== '' || unread === '1' || view !== 'all' || ask.narrowed;
   return (

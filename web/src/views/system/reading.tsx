@@ -1,6 +1,6 @@
 'use client';
 import { addedTo } from '@/lib/mentions.ts';
-import { ArchiveIcon, MailIcon, ReplyIcon } from 'lucide-react';
+import { ArchiveIcon, MailIcon, ReplyAllIcon } from 'lucide-react';
 import { useState } from 'react';
 import { type Recipient, wrongAddresses } from '@/lib/addresses.ts';
 import { INBOX, outcomeName } from '@/lib/words.ts';
@@ -178,7 +178,18 @@ function SpecimenReader({ onBack }: { onBack: () => void }) {
             ? [
                 { label: 'Archive', icon: <ArchiveIcon aria-hidden />, onPress: () => toast('Archived') },
                 { label: 'Unread', icon: <MailIcon aria-hidden />, onPress: () => toast('Marked unread') },
-                { label: 'Reply', icon: <ReplyIcon aria-hidden />, onPress: () => answer('Reply') },
+                {
+                  label: 'Reply all',
+                  icon: <ReplyAllIcon aria-hidden />,
+                  onPress: () => answer('Reply to all'),
+                  more: {
+                    label: 'Reply or forward',
+                    items: [
+                      { label: 'Reply', onSelect: () => answer('Reply') },
+                      { label: 'Forward', onSelect: () => answer('Forward') },
+                    ],
+                  },
+                },
               ]
             : []
         }
@@ -297,8 +308,12 @@ function SpecimenReader({ onBack }: { onBack: () => void }) {
           <div className="phone:hidden">
             <Presses
               presses={[
-                { label: 'Reply', key: 'r', onPress: () => answer('Reply') },
-                { label: 'Reply all', key: 'a', onPress: () => answer('Reply to all') },
+                {
+                  label: 'Reply all',
+                  key: 'a',
+                  onPress: () => answer('Reply to all'),
+                  more: { label: 'Reply to the sender only', presses: [{ label: 'Reply', key: 'r', onPress: () => answer('Reply') }] },
+                },
                 { label: 'Forward', key: 'f', onPress: () => answer('Forward') },
               ]}
             />
