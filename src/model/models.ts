@@ -4,6 +4,7 @@ import { openaiProvider } from '@earendil-works/pi-ai/providers/openai';
 import { openaiCodexProvider } from '@earendil-works/pi-ai/providers/openai-codex';
 import { openrouterProvider } from '@earendil-works/pi-ai/providers/openrouter';
 import { vercelAIGatewayProvider } from '@earendil-works/pi-ai/providers/vercel-ai-gateway';
+import { xaiProvider } from '@earendil-works/pi-ai/providers/xai';
 import { registerLazyOAuthFlows } from '@earendil-works/pi-ai/lazy-oauth';
 import { type SignIns, credentialStore } from './credentials.ts';
 import { Refusal } from '../refusal.ts';
@@ -43,6 +44,7 @@ export function modelChoices(chatgpt: ChatGPTSignIn): ModelChoice[] {
     { provider: chatgpt === 'redirect' ? CHATGPT : 'openai-codex', label: 'ChatGPT', how: chatgpt },
     { provider: 'openai', label: 'OpenAI API key', how: 'key' },
     { provider: 'anthropic', label: 'Anthropic API key', how: 'key' },
+    { provider: 'xai', label: 'xAI API key', how: 'key' },
     { provider: 'openrouter', label: 'OpenRouter API key', how: 'key' },
     { provider: 'vercel-ai-gateway', label: 'Vercel AI Gateway API key', how: 'key' },
   ];
@@ -69,6 +71,7 @@ const FAMILIES: Record<string, readonly string[]> = {
   [CHATGPT]: ['luna', 'terra', 'sol'],
   'openai-codex': ['luna', 'terra', 'sol'],
   anthropic: ['haiku', 'sonnet', 'opus'],
+  xai: ['grok'],
   google: ['flash', 'pro'],
   openrouter: ['haiku', 'luna', 'flash'],
   'vercel-ai-gateway': ['haiku', 'luna', 'flash'],
@@ -151,7 +154,8 @@ function chatgptProvider(): Provider {
 export function openModels(signIns: SignIns, chatgpt: ChatGPTSignIn): Models {
   const models = createModels({ credentials: credentialStore(signIns), authContext: NOTHING_AMBIENT });
   const viaChatGPT = chatgpt === 'redirect' ? chatgptProvider() : openaiCodexProvider();
-  for (const provider of [viaChatGPT, openaiProvider(), anthropicProvider(), openrouterProvider(), vercelAIGatewayProvider()]) models.setProvider(provider);
+  for (const provider of [viaChatGPT, openaiProvider(), anthropicProvider(), xaiProvider(), openrouterProvider(), vercelAIGatewayProvider()])
+    models.setProvider(provider);
   return models;
 }
 
