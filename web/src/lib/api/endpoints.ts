@@ -21,7 +21,6 @@ import type {
   MailThreads,
   MailOlder,
   MailFolder,
-  MailView,
   ManageState,
   MessageDetail,
   MessagesAhead,
@@ -62,7 +61,6 @@ export type {
   MailReach,
   MailFolder,
   MailThread,
-  MailView,
   ManageState,
   MessageDetail,
   Removed,
@@ -130,7 +128,6 @@ export interface RuleBody {
 }
 
 export interface MailThreadsQuery {
-  view: MailView;
   /** Archive, Sent or Spam in place of the inbox. */
   folder?: MailFolder;
   label: string;
@@ -262,7 +259,6 @@ export const api = {
     get<MailThreads>(
       '/api/mail/threads',
       {
-        view: query.view,
         ...(query.folder ? { folder: query.folder } : {}),
         label: query.label,
         q: query.q,

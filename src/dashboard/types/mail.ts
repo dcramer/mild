@@ -3,10 +3,6 @@ import { MAIL_WINDOWS } from '../../mail-window.ts';
 import { held, heldValues } from './parts.ts';
 import { Thinks } from './suggestions.ts';
 
-/** Which conversations Inbox lists: all, those Mild would leave in the inbox or could not place, or those it would move out. */
-export const MAIL_VIEWS = ['all', 'needs', 'sorted'] as const;
-export type MailView = (typeof MAIL_VIEWS)[number];
-
 /**
  * The places mail is listed besides the inbox, as Gmail's: Archive is what has left the inbox, but for conversations
  * that are only the person's own (Sent's); Sent, conversations with a message they sent; Spam, the recorded mail now in
@@ -133,7 +129,6 @@ export const MailAsk = z.union([
       from: heldValues,
       domain: heldValues,
       label: held.optional(),
-      view: z.enum(MAIL_VIEWS).exclude(['all']).optional(),
       unread: z.literal(true).optional(),
       /** `YYYY-MM-DD`, in the reader's days. */
       since: held.optional(),

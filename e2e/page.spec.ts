@@ -47,6 +47,7 @@ const SCREENS = [
   ['/', 'For review'],
   ['/inbox', 'Inbox'],
   ['/sent', 'Sent'],
+  ['/drafts', 'Drafts'],
   ['/archive', 'Archive'],
   ['/spam', 'Spam'],
   ['/contacts', 'Contacts'],

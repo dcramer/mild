@@ -104,7 +104,7 @@ test.describe('Inbox', () => {
     expect(await page.evaluate<boolean>("'saidEmpty' in window")).toBe(false);
   });
 
-  test('lists conversations newest first, with what Mild thinks of each, and narrows by it', async ({ page }) => {
+  test('lists conversations newest first, with what Mild thinks of each', async ({ page }) => {
     await page.goto('/inbox');
     await expect(inboxRows(page)).toHaveCount(19);
     await expect(inboxRows(page).first()).toContainText('This week in widgets');
@@ -114,13 +114,7 @@ test.describe('Inbox', () => {
     await pointAt(inboxRow(page, 'Your March bill'));
     await expect(inboxRow(page, 'Your March bill')).toContainText('Utility3');
 
-    await page.getByRole('radio', { name: 'Sorted' }).click();
-    await param(page, 'view').toBe('sorted');
-    await expect(inboxRows(page)).toHaveCount(10);
-    await expect(inboxRow(page, 'This week in widgets')).toBeVisible();
-    await page.getByRole('radio', { name: 'Needs you' }).click();
-    await expect(inboxRows(page)).toHaveCount(9);
-    await expect(inboxRow(page, 'This week in widgets')).toHaveCount(0);
+    await expect(page.getByRole('radiogroup')).toHaveCount(0);
     await searchInbox(page, 'utility');
     await expect(inboxRows(page)).toHaveCount(1);
   });

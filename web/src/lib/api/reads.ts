@@ -152,6 +152,6 @@ export const usePeople = (typed: string) =>
 
 /** Inbox's conversations from Mild, a page at a time; `on` false reads none. `asked`: what Ask made of the search. */
 export const useMailThreads = (on: boolean, query: MailThreadsQuery, asked: object) =>
-  usePages(keys.mailThreads([on, query.folder ?? 'inbox', query.view, query.label, query.unread, query.q, JSON.stringify(asked)]), (before, signal) =>
+  usePages(keys.mailThreads([on, query.folder ?? 'inbox', query.label, query.unread, query.q, JSON.stringify(asked)]), (before, signal) =>
     on ? api.mailThreads(query, before, signal) : Promise.resolve({ threads: [], next: null, found: [] }),
   );

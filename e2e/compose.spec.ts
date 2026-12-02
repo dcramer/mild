@@ -7,6 +7,7 @@ import { failureToast, toast, toasts } from './toast.ts';
 import { composer, readSent, sendNow, recipients } from './composer.ts';
 import { WORK, switchMailbox, ME } from './mailboxes.ts';
 import { inboxRow, inboxRows } from './inbox.ts';
+import { sections } from './navigation.ts';
 
 const compose = (page: Page) => page.getByRole('button', { name: /Compose/ });
 /** The page's ink, and its faint ink (`--foreground`, `--supporting`). */
@@ -326,8 +327,8 @@ test.describe('with Inbox on', () => {
     // Another device has none of this browser's copy.
     await page.evaluate('localStorage.clear()');
     await page.reload();
-    await page.getByRole('radio', { name: 'Drafts' }).click();
-    await param(page, 'view').toBe('drafts');
+    await sections(page).getByRole('link', { name: 'Drafts' }).click();
+    await path(page).toBe('/drafts');
     const row = page.getByRole('row').filter({ hasText: 'Roof' });
     await expect(row).toContainText('ada@example.org');
     await expect(row).toContainText('Half written');
@@ -376,7 +377,7 @@ test.describe('with Inbox on', () => {
   });
 
   test('Schedule send saves it to go later, said in Drafts, and Undo makes it a draft again', async ({ page, sift }) => {
-    await page.goto('/inbox?view=drafts');
+    await page.goto('/drafts');
     await compose(page).click();
     const writing = composer(page, 'New message');
     await recipients(writing, 'To').input.fill('ada@example.org');
@@ -409,7 +410,7 @@ test.describe('with Inbox on', () => {
   });
 
   test('a draft discarded is gone from Drafts', async ({ page }) => {
-    await page.goto('/inbox?view=drafts');
+    await page.goto('/drafts');
     await compose(page).click();
     const writing = composer(page, 'New message');
     await writing.getByRole('textbox', { name: 'Subject' }).fill('Never mind');
@@ -436,7 +437,7 @@ test.describe('with Inbox on', () => {
     await expect(reply).toHaveCount(0);
     await expect(toasts(page).getByRole('dialog')).toHaveCount(0);
 
-    await page.goto('/inbox?view=drafts');
+    await page.goto('/drafts');
     await expect(page.getByText('No drafts.')).toBeVisible();
     await compose(page).click();
     const writing = composer(page, 'New message');
@@ -515,7 +516,7 @@ test.describe('with Inbox on', () => {
       await writing.getByRole('textbox', { name: 'Message' }).fill('Written on the phone');
       await writing.getByRole('button', { name: 'Close' }).click();
       await expect(writing).toHaveCount(0);
-      await page.getByRole('radio', { name: 'Drafts' }).click();
+      await sections(page).getByRole('link', { name: 'Drafts' }).click();
       await expect(page.getByRole('row').filter({ hasText: 'Roof' })).toBeVisible();
 
       // Another device has none of this browser's copy, nor the list of drafts it kept.

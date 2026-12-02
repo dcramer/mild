@@ -15,7 +15,7 @@ vi.mock('../src/telemetry.ts', async (actual) => ({ ...(await actual<object>()),
 const KEYS = loadKeyring({ MILD_KEY: 'mail-ai-key' });
 const LABELS = SAMPLE_LABELS.filter((l) => l.id === 'newsletter' || l.id === 'marketing');
 const TODAY = '2026-11-19';
-const BLANK = { reading: '', from: [], domains: [], label: '', view: '', unread: false, since: '', words: [], note: '' };
+const BLANK = { reading: '', from: [], domains: [], label: '', unread: false, since: '', words: [], note: '' };
 const FOUND = [{ address: 'billing@vendor.example.org', name: 'Vendor', listId: null, messages: 3, label: null, subject: 'Your invoice' }];
 const usage = { model: 'p/m', inputTokens: 10, outputTokens: 20, costUsd: 0.01 };
 
@@ -31,7 +31,6 @@ describe('the filter the model makes', () => {
         from: ['Billing@Vendor.example.org'],
         domains: ['@vendor.example.org'],
         label: 'newsletters',
-        view: 'needs me',
         unread: true,
         since: '2026-11-01',
         words: [' invoice ', 'invoice', ''],
@@ -42,7 +41,6 @@ describe('the filter the model makes', () => {
         from: ['billing@vendor.example.org'],
         domain: ['vendor.example.org'],
         label: 'newsletter',
-        view: 'needs',
         unread: true,
         since: '2026-11-01',
         words: ['invoice'],

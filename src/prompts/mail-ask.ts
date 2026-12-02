@@ -3,9 +3,6 @@ import type { Label, Usage } from '../triage/types.ts';
 
 export const ASK_TOOL = 'narrow_inbox';
 
-/** The list's views other than Everything, in the words the model picks from. */
-const VIEWS = { needs: 'needs me', sorted: 'sorted away' } as const;
-
 /**
  * What Inbox's list can be narrowed by, as the model made it from someone's words. Senders are alternatives to each
  * other; the kinds all hold. Each address and domain is one a look-up found.
@@ -15,7 +12,6 @@ interface MailFilter {
   domain?: string[];
   /** A label's id. */
   label?: string;
-  view?: keyof typeof VIEWS;
   unread?: true;
   /** The first day of mail it keeps, in the reader's days: `YYYY-MM-DD`. */
   since?: string;
@@ -43,8 +39,6 @@ export const ASK_PROMPT = `You turn what the owner of a mailbox types into a fil
 The list can be narrowed by, all of which must hold:
 - Who sent a message in the conversation: addresses, or domains for everyone at one. Several are alternatives.
 - One of their labels: what Mild, or they, said the newest message is.
-- Which of the list's views: mail that needs them (Mild would leave it in the inbox, or could not place it) or mail
-  sorted away (Mild would archive it or call it spam).
 - Unread.
 - Received on or after a day.
 - Words a message says: in its text, its sender's name or address, or its subject. One message must have every one.
@@ -125,13 +119,11 @@ export function readMailFilter(
   const since = tidy(raw['since'], 20);
   const day = since === '' ? null : dayOf(since, input.today);
   if (since !== '' && !day) return { unusable: '`since` is not a day on or before today, as YYYY-MM-DD' };
-  const view = (Object.keys(VIEWS) as (keyof typeof VIEWS)[]).find((key) => VIEWS[key] === raw['view']);
   const words = list(raw['words'], MAX_WORD);
   const filter: MailFilter = {
     ...(from.length > 0 ? { from: from.slice(0, MAX_VALUES) } : {}),
     ...(domain.length > 0 ? { domain: domain.slice(0, MAX_VALUES) } : {}),
     ...(label ? { label: label.id } : {}),
-    ...(view ? { view } : {}),
     ...(raw['unread'] === true ? { unread: true as const } : {}),
     ...(day ? { since: day } : {}),
     ...(words.length > 0 ? { words: words.slice(0, MAX_VALUES) } : {}),
@@ -140,6 +132,3 @@ export function readMailFilter(
   if (Object.keys(filter).length === 0) return { answer: { cannot: note || 'Nothing in that narrows the list.' } };
   return { answer: { filter, ...(note === '' ? {} : { note }) } };
 }
-
-/** The tool's view choices, for its schema. */
-export const VIEW_WORDS = ['', ...Object.values(VIEWS)];

@@ -1,14 +1,13 @@
 'use client';
-import { eq, inArray, isNull, or, useLiveQuery } from '@tanstack/react-db';
+import { eq, useLiveQuery } from '@tanstack/react-db';
 import { startTransition, useDeferredValue, useEffect, useState } from 'react';
 import type { useAsk } from '@/components/ask.tsx';
 import type { Copied } from '@/lib/copy.ts';
-import type { MailThread, MailView } from '@/lib/api/endpoints.ts';
+import type { MailThread } from '@/lib/api/endpoints.ts';
 import type { Found } from '@/system';
 import { conversations, copiedKey, useWhole } from '@/lib/copy.ts';
 import { useOutbox } from '@/lib/waiting.ts';
 import { useStarted } from '@/lib/started.ts';
-import { MOVES_OUT } from '@/lib/words.ts';
 import { threadKey } from '@/lib/rows.ts';
 import { useMailThreads } from '@/lib/api/reads.ts';
 import type { Listed } from './listed.ts';
@@ -31,8 +30,6 @@ const NONE: readonly Found[] = [];
  */
 export function useConversations({
   on,
-  drafting,
-  view,
   label,
   unread,
   q,
@@ -42,8 +39,6 @@ export function useConversations({
   rowOf,
 }: {
   on: boolean;
-  drafting: boolean;
-  view: MailView;
   label: string;
   unread: string;
   q: string;
@@ -52,11 +47,11 @@ export function useConversations({
   hidden: ReadonlySet<string>;
   rowOf: (row: Copied | MailThread) => Listed;
 }) {
-  const query = { view, label, q, unread: unread === '1', ...ask.query } as const;
+  const query = { label, q, unread: unread === '1', ...ask.query } as const;
   const started = useStarted();
-  const local = on && started && q === '' && !ask.narrowed && !drafting;
+  const local = on && started && q === '' && !ask.narrowed;
   // Asked only once the page has started: until then it cannot say whether the copy will draw the list.
-  const server = on && started && !local && !drafting;
+  const server = on && started && !local;
   const pages = useMailThreads(server, query, ask.query);
   const [reach, setReach] = useState(COPY_PAGE);
   const copy = useLiveQuery({
@@ -66,8 +61,6 @@ export function useConversations({
       if (mailbox) rows = rows.where(({ c }) => eq(c.accountId, mailbox));
       if (unread === '1') rows = rows.where(({ c }) => eq(c.unread, true));
       if (label) rows = rows.where(({ c }) => eq(c.labelId, label));
-      if (view === 'needs') rows = rows.where(({ c }) => or(isNull(c.disposition), inArray(c.disposition, ['keep', 'review'])));
-      if (view === 'sorted') rows = rows.where(({ c }) => inArray(c.disposition, [...MOVES_OUT]));
       // One past the rows drawn, to know there are more.
       return rows.orderBy(({ c }) => c.newestAt, 'desc').limit(reach + 1);
     },
@@ -75,7 +68,7 @@ export function useConversations({
     gcTime: LIST_KEPT_MS,
   });
   const whole = useWhole();
-  // The copy hands its rows over as an urgent update, which would mount a view's or the next hundred's rows in one go:
+  // The copy hands its rows over as an urgent update, which would mount a search's or the next hundred's rows in one go:
   // deferred, React draws them in slices while the rows shown stay up.
   const deferred = useDeferredValue(copy.data);
   // Except the first rows, drawn as soon as the copy has them: deferred, anything else the page does goes first.

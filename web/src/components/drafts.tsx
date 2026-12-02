@@ -31,7 +31,7 @@ export function useAnswersBegun(): ReadonlyMap<string, Exclude<Writing, { kind: 
 }
 
 /**
- * Inbox's Drafts: mail begun and not sent, from any device, newest first, as Mild keeps it (Gmail's Drafts have each a few
+ * Drafts: mail begun and not sent, from any device, newest first, as Mild keeps it (Gmail's Drafts have each a few
  * minutes after it was last changed). Pressed, a draft opens in the composer where it was left.
  */
 export function DraftList({ mailbox }: { mailbox: string }) {

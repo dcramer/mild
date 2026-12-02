@@ -83,7 +83,7 @@ describe('Inbox’s search', () => {
   });
 
   const found = async (q: string, query: Partial<Parameters<typeof listThreads>[2]> = {}) =>
-    plain(await listThreads(db, scope, { view: 'all', q, ...query })).threads.map((t) => [t.threadId, t.place]);
+    plain(await listThreads(db, scope, { q, ...query })).threads.map((t) => [t.threadId, t.place]);
 
   it('finds words in a message’s text, its sender and its subject, every one in one message, newest conversation first', async () => {
     expect(await found('invoice')).toEqual([['roof', 'inbox']]);
@@ -103,7 +103,7 @@ describe('Inbox’s search', () => {
     await recordLabels(db, ACCOUNT, 'q', []);
     await recordLabels(db, ACCOUNT, 'r', []);
     expect(await found('roof')).toEqual([['roof', 'archived']]);
-    expect(plain(await listThreads(db, scope, { view: 'all' })).threads.map((t) => t.threadId)).toEqual(['news']);
+    expect(plain(await listThreads(db, scope, {})).threads.map((t) => t.threadId)).toEqual(['news']);
     await recordLabels(db, ACCOUNT, 'q', ['SENT']);
     await recordLabels(db, ACCOUNT, 'r', ['SENT']);
     expect(await found('roof')).toEqual([['roof', 'sent']]);
@@ -113,7 +113,7 @@ describe('Inbox’s search', () => {
 
   it('lists Archive, Sent and Spam as Gmail does, and searches each alone', async () => {
     const listed = async (folder: 'archived' | 'sent' | 'spam', q?: string) =>
-      plain(await listThreads(db, scope, { view: 'all', folder, ...(q ? { q } : {}) })).threads.map((t) => [t.threadId, t.place]);
+      plain(await listThreads(db, scope, { folder, ...(q ? { q } : {}) })).threads.map((t) => [t.threadId, t.place]);
     await recordSync(
       db,
       ACCOUNT,
@@ -146,7 +146,7 @@ describe('Inbox’s search', () => {
   it('holds to the other filters, and finds nothing in a mailbox it may not read', async () => {
     expect(await found('example', { from: [ada.address] })).toEqual([['roof', 'inbox']]);
     expect(await found('example', { since: 250 })).toEqual([['news', 'inbox']]);
-    expect(plain(await listThreads(db, scopeFor(['other@example.org'], false), { view: 'all', q: 'invoice' })).threads).toEqual([]);
+    expect(plain(await listThreads(db, scopeFor(['other@example.org'], false), { q: 'invoice' })).threads).toEqual([]);
   });
 
   it('drops a message its index lets through that does not have the words', async () => {
@@ -164,10 +164,10 @@ describe('Inbox’s search', () => {
         0,
       );
     }
-    const first = plain(await listThreads(db, scope, { view: 'all', q: 'gutters' }));
+    const first = plain(await listThreads(db, scope, { q: 'gutters' }));
     expect(first.threads).toHaveLength(50);
     expect(first.threads[0]?.threadId).toBe('t59');
-    const rest = plain(await listThreads(db, scope, { view: 'all', q: 'gutters', before: first.next! }));
+    const rest = plain(await listThreads(db, scope, { q: 'gutters', before: first.next! }));
     expect(rest.next).toBeNull();
     expect(new Set([...first.threads, ...rest.threads].map((t) => t.threadId)).size).toBe(60);
   });
@@ -193,7 +193,7 @@ describe('Inbox’s search', () => {
     expect(results[0]).toMatchObject({ indexed: 1 });
     expect(await searchDue(db, ACCOUNT)).toBe(false);
     expect(await found('soot chimney')).toEqual([['old', 'inbox']]);
-    expect(plain(await listThreads(db, scope, { view: 'all' })).threads.find((t) => t.threadId === 'old')?.preview).toBe('Soot everywhere.');
+    expect(plain(await listThreads(db, scope, {})).threads.find((t) => t.threadId === 'old')?.preview).toBe('Soot everywhere.');
     expect(await raw(db).all("SELECT preview IS NOT NULL AS previewed FROM mail_bodies WHERE message_id = 'old'")).toEqual([{ previewed: true }]);
     expect(await indexKept(db, ACCOUNT, 10, () => false)).toBe(0);
   });

@@ -7,13 +7,15 @@ import { back, reader, readerHeading } from './reader.ts';
 import { dismiss } from './toast.ts';
 import { path, pointAt } from './wait.ts';
 
-/** A conversation in Archive, Sent or Spam, by its subject. */
+/** A conversation in Archive, Sent or Spam, or a draft, by its subject. */
 const folderRow = (page: Page, subject: string) => page.getByRole('row').filter({ hasText: subject });
 
 test.describe('with Inbox on', () => {
   test.use({ variant: 'inbox' });
 
-  test('Archive, Sent and Spam are in the rail and list what left the inbox, what was sent and what was marked spam', async ({ page }) => {
+  test('Sent, Drafts, Archive and Spam are in the rail and list what was sent, what was begun, what left the inbox and what was marked spam', async ({
+    page,
+  }) => {
     await page.goto('/inbox');
     await expect(inboxRows(page).first()).toBeVisible();
 
@@ -32,6 +34,9 @@ test.describe('with Inbox on', () => {
     await writing.getByRole('textbox', { name: 'Message' }).fill('Friday works.');
     await writing.getByRole('button', { name: /^Send/ }).click();
     await sendNow(page, 'Gutters');
+    await page.getByRole('button', { name: 'Compose' }).click();
+    await writing.getByRole('textbox', { name: 'Subject' }).fill('Roof');
+    await writing.getByRole('button', { name: 'Close' }).click();
 
     await sections(page).getByRole('link', { name: 'Archive' }).click();
     await path(page).toBe('/archive');
@@ -57,6 +62,13 @@ test.describe('with Inbox on', () => {
     await page.getByRole('searchbox', { name: 'Search sent' }).fill('nothing like it');
     await expect(page.getByText('No mail matches.')).toBeVisible();
 
+    await sections(page).getByRole('link', { name: 'Drafts' }).click();
+    await path(page).toBe('/drafts');
+    await folderRow(page, 'Roof').click();
+    await expect(writing.getByRole('textbox', { name: 'Subject' })).toHaveValue('Roof');
+    await writing.getByRole('button', { name: 'Close' }).click();
+    await expect(writing).toHaveCount(0);
+
     await inboxLink(page).click();
     await path(page).toBe('/inbox');
   });
@@ -64,15 +76,22 @@ test.describe('with Inbox on', () => {
   test.describe('on a phone', () => {
     test.use({ viewport: PHONE });
 
-    test('they are in the menu, not the tab bar', async ({ page }) => {
+    test('they are in the menu, not the tab bar, and the bar names a page with no search', async ({ page }) => {
       await page.goto('/inbox');
       const bar = sections(page).filter({ visible: true });
       await expect(bar.getByRole('link', { name: 'Inbox' })).toBeVisible();
       await expect(bar.getByRole('link', { name: 'Archive' })).toHaveCount(0);
+      await expect(bar.getByRole('link', { name: 'Drafts' })).toHaveCount(0);
       await page.getByRole('button', { name: 'Menu' }).click();
       await sections(phoneMenu(page)).getByRole('link', { name: 'Archive' }).click();
       await path(page).toBe('/archive');
       await expect(page.getByText('Nothing is archived.')).toBeVisible();
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await sections(phoneMenu(page)).getByRole('link', { name: 'Drafts' }).click();
+      await path(page).toBe('/drafts');
+      await expect(page.getByText('No drafts.')).toBeVisible();
+      // Archive's search, kept hidden with the page left, leaves the bar to name this one.
+      await expect(page.getByRole('banner').getByText('Drafts', { exact: true })).toBeVisible();
     });
   });
 });

@@ -175,8 +175,8 @@ export function Masthead({
       )}
     >
       <Dialog.Root open={open} onOpenChange={setOpen}>
-        {/* Outlined only around a search: elsewhere it is the page's name. */}
-        <div className="flex h-12 items-center rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) focus-within:border-foreground/45 has-[[data-bar-slot]:empty]:border-transparent">
+        {/* Outlined only around a search: elsewhere it is the page's name. A page left is kept hidden (`display: none`), its search with it, so the slot counts only what shows. */}
+        <div className="flex h-12 items-center rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) focus-within:border-foreground/45 not-has-[[data-bar-slot]>:not([style*=none])]:border-transparent">
           <Dialog.Trigger aria-label="Menu" className={`${ICON_PRESS} [html:has([data-searching])_&]:hidden`}>
             <span className="relative">
               <MenuIcon className="size-5" />
@@ -257,13 +257,13 @@ export function Masthead({
               ) : null}
             </Dialog.Popup>
           </Dialog.Portal>
-          <div ref={slot} data-bar-slot className="peer flex min-w-0 flex-1 items-center self-stretch empty:hidden" />
+          <div ref={slot} data-bar-slot className="peer flex min-w-0 flex-1 items-center self-stretch not-has-[>:not([style*=none])]:hidden" />
           {here ? (
-            <p aria-hidden className="name flex min-h-11 flex-1 items-center text-base peer-[:not(:empty)]:hidden">
+            <p aria-hidden className="name flex min-h-11 flex-1 items-center text-base peer-has-[>:not([style*=none])]:hidden">
               {here.label}
             </p>
           ) : (
-            <Anchor href={`/${items[0]?.to ?? ''}`} aria-label="Mild" className="flex min-h-11 items-center peer-[:not(:empty)]:hidden">
+            <Anchor href={`/${items[0]?.to ?? ''}`} aria-label="Mild" className="flex min-h-11 items-center peer-has-[>:not([style*=none])]:hidden">
               <Wordmark />
             </Anchor>
           )}

@@ -19,7 +19,7 @@ const values = (list: string) => (list === '' ? [] : list.split(','));
 
 /**
  * Inbox's Ask: the words in the search put to the model, which answers with a filter. The filter goes into the address
- * as the list's own (who sent it, label, view, unread, since), each shown as a chip that clears it, and the words to
+ * as the list's own (who sent it, label, unread, since), each shown as a chip that clears it, and the words to
  * search for into the search, so the reader sees what the model made and changes it as any filter. What the model says
  * it could not narrow by is `said`.
  */
@@ -62,7 +62,6 @@ export function useAsk() {
           domain: (filter.domain ?? []).join(','),
           since: filter.since ?? '',
           label: filter.label ?? '',
-          view: filter.view ?? '',
           unread: filter.unread ? '1' : '',
         });
         setSaid(answer.note ? reveal(answer.note) : null);
