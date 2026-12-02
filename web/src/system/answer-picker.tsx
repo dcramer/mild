@@ -4,6 +4,7 @@ import { CheckIcon, ChevronDownIcon, PlusIcon, TagIcon, WorkflowIcon } from 'luc
 import { Fragment, type ReactNode, useState } from 'react';
 import { cn } from '@/lib/utils.ts';
 import { Button } from './button.tsx';
+import { useShortcut } from './keys.tsx';
 
 /**
  * What every list of labels for one message ends with, set apart, in this order: a label of the person's own, for mail
@@ -62,14 +63,19 @@ export function AnswerPicker({
   size?: 'row' | 'toolbar';
 }) {
   const [chosen, setChosen] = useState<string | null>(value);
+  const [open, setOpen] = useState(false);
   const toolbar = size === 'toolbar';
   const all = groups.flat();
   const current = all.find((p) => p.id === chosen);
+  // On the focused row (or in the reader): open the list to change what it is, or agree with Mild's guess.
+  const openList = useShortcut('l', 'Choose what it is', () => setOpen(true));
   return (
     <span className={cn('inline-flex items-center gap-1.5', className)}>
       <Base.Root
         items={all.map((p) => ({ value: p.id, label: p.label }))}
         value={chosen}
+        open={open}
+        onOpenChange={setOpen}
         onValueChange={(next, { reason }) => {
           const press = endingAt(next, ending);
           if (press) return press.onSelect();
@@ -83,6 +89,7 @@ export function AnswerPicker({
       >
         <Base.Trigger
           aria-label={label}
+          aria-keyshortcuts="l"
           className={cn(
             'press inline-flex h-(--control) min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm whitespace-nowrap select-none',
             toolbar
@@ -103,7 +110,10 @@ export function AnswerPicker({
               <span className="truncate text-supporting">{empty}</span>
             )}
           </span>
-          <ChevronDownIcon aria-hidden className={cn('size-3.5 shrink-0 text-muted-foreground', !toolbar && 'ml-auto')} />
+          <span className={cn('flex shrink-0 items-center gap-1', !toolbar && 'ml-auto')}>
+            {toolbar ? null : openList}
+            <ChevronDownIcon aria-hidden className="size-3.5 text-muted-foreground" />
+          </span>
         </Base.Trigger>
         <Choices groups={groups} ending={ending} />
       </Base.Root>
@@ -111,6 +121,7 @@ export function AnswerPicker({
         aria-label={current ? `Agree: ${current.label}` : 'Choose what it is'}
         disabled={chosen === null}
         busy={busy ?? false}
+        shortcut={{ key: 'y', label: 'Agree' }}
         onClick={() => chosen !== null && void Promise.resolve(onSubmit(chosen)).catch(() => undefined)}
         {...(toolbar ? { variant: 'quiet' as const, size: 'icon' as const } : { className: 'px-2' })}
       >
@@ -143,6 +154,7 @@ export function LabelPick({
   ending: Ending;
 }) {
   const [chosen, setChosen] = useState<string | null>(value);
+  const [open, setOpen] = useState(false);
   // A new value from Mild is followed in place: drawing the picker again would shut a list the reader has open.
   const [given, setGiven] = useState(value);
   if (value !== given) {
@@ -151,10 +163,13 @@ export function LabelPick({
   }
   const all = groups.flat();
   const current = all.find((p) => p.id === chosen);
+  const openList = useShortcut('l', 'Choose what it is', () => setOpen(true));
   return (
     <Base.Root
       items={all.map((p) => ({ value: p.id, label: p.label }))}
       value={chosen}
+      open={open}
+      onOpenChange={setOpen}
       onValueChange={(next, { reason }) => {
         const press = endingAt(next, ending);
         if (press) return press.onSelect();
@@ -166,6 +181,7 @@ export function LabelPick({
     >
       <Base.Trigger
         aria-label={label}
+        aria-keyshortcuts="l"
         className={cn(
           'press inline-flex min-w-0 cursor-pointer items-center gap-2 text-sm',
           size === 'toolbar' ? 'h-(--control) px-3' : 'h-7 px-2',
@@ -185,6 +201,7 @@ export function LabelPick({
             'Unlabelled'
           )}
         </span>
+        {size === 'toolbar' ? null : openList}
         <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       </Base.Trigger>
       <Choices groups={groups} ending={ending} />

@@ -1,5 +1,5 @@
 'use client';
-import { type ComponentProps, type ReactNode, createContext, useContext, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils.ts';
 import { RowActive, useLayerMoves, useOnPage, useShortcut } from './keys.tsx';
 import { Control, ControlBar } from './controls.tsx';
@@ -8,6 +8,12 @@ import { useTouch } from './touch.ts';
 
 /** How a row that opens tells its table it is there, until it goes. */
 const Stops = createContext<() => () => void>(() => () => {});
+
+/**
+ * While the pointer steers (`nav: pointer`), which stop it is on — that row's L/Y bind, without taking focus from a
+ * field. After J/K (`nav: keys`), only the focused row's keys bind, so a lingering hover does not steal them.
+ */
+const Aim = createContext<{ nav: 'pointer' | 'keys'; row: HTMLElement | null }>({ nav: 'keys', row: null });
 
 /**
  * Rows of the same kind of thing. It has no surface of its own: on the page it sits flush with the
@@ -22,24 +28,47 @@ const Stops = createContext<() => () => void>(() => () => {});
  *
  * On a phone a table keeps its first column and drops those marked `phone="hide"`; what they said goes
  * under the first column in an `OnPhone`, and the row opens for the rest. A table not given that scrolls sideways.
+ *
+ * `data-nav`: `pointer` while the mouse steers (hover paints a row and arms its L/Y); `keys` after J/K or an answer
+ * moves focus, until the pointer moves again, so a lingering hover does not fight the focused row's paint.
  */
 export function Table({ keys = false, dense = false, children }: { keys?: boolean; dense?: boolean; children: ReactNode }) {
   const element = useRef<HTMLDivElement>(null);
-  // Where the reader was, so that after a row is answered and gone the next key carries on from there.
-  const last = useRef(0);
+  /**
+   * The keys' place in the list: hover updates it so an answer leaves focus on the next row; J/K and focusin do too.
+   */
+  const cursor = useRef(0);
+  /** The stop last under the pointer, for the first key when nothing is focused yet. */
+  const hovered = useRef<HTMLElement | null>(null);
+  const [aim, setAim] = useState<{ nav: 'pointer' | 'keys'; row: HTMLElement | null }>({ nav: 'pointer', row: null });
   // In a panel J and K step through the panel's own list.
   const moves = !useLayerMoves();
   const onPage = useOnPage();
   const rows = () => [...(element.current?.querySelectorAll<HTMLElement>('tbody > tr[tabindex="0"]') ?? [])];
   const within = () => element.current;
+  const place = (row: HTMLElement | undefined, scroll: boolean) => {
+    if (!row) return;
+    const root = element.current;
+    if (root) root.dataset.nav = 'keys';
+    setAim({ nav: 'keys', row: null });
+    const at = rows().indexOf(row);
+    if (at !== -1) cursor.current = at;
+    row.focus({ preventScroll: !scroll });
+    if (scroll) row.scrollIntoView({ block: 'nearest' });
+  };
   const step = (by: number) => {
     const all = rows();
     if (all.length === 0) return;
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    const next = at === -1 ? Math.min(last.current, all.length - 1) : Math.min(Math.max(at + by, 0), all.length - 1);
-    last.current = next;
-    all[next]?.focus();
-    all[next]?.scrollIntoView({ block: 'nearest' });
+    const focused = all.indexOf(document.activeElement as HTMLElement);
+    const over = hovered.current ? all.indexOf(hovered.current) : -1;
+    const pointer = element.current?.dataset.nav === 'pointer';
+    // Pointer steering: from the hovered row even if keys had focused another. Else focused, else hovered, else cursor.
+    const from = pointer && over !== -1 ? over : focused !== -1 ? focused : over !== -1 ? over : cursor.current;
+    const next =
+      (!pointer && focused === -1 && over === -1) || (pointer && over === -1 && focused === -1)
+        ? Math.min(Math.max(cursor.current, 0), all.length - 1)
+        : Math.min(Math.max(from + by, 0), all.length - 1);
+    place(all[next], true);
   };
   // The rows J and K stop at: until there is one, the keys and their bar are not offered.
   const [stops, setStops] = useState(0);
@@ -50,21 +79,78 @@ export function Table({ keys = false, dense = false, children }: { keys?: boolea
   const live = { enabled: keys && moves && stops > 0, within };
   const down = useShortcut(['j', 'ArrowDown'], 'Next row', () => step(1), live);
   const up = useShortcut(['k', 'ArrowUp'], 'Previous row', () => step(-1), live);
+  // Hover paints and arms L/Y on that row (via Aim) without focusing it — focusing would steal from search as the list reflows.
+  useEffect(() => {
+    const root = element.current;
+    if (!root || !keys) return;
+    const over = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return;
+      root.dataset.nav = 'pointer';
+      const row = (event.target as Element | null)?.closest?.('tbody > tr[tabindex="0"]');
+      if (!(row instanceof HTMLElement) || !root.contains(row)) return;
+      hovered.current = row;
+      const index = [...root.querySelectorAll<HTMLElement>('tbody > tr[tabindex="0"]')].indexOf(row);
+      if (index !== -1) cursor.current = index;
+      setAim((was) => (was.nav === 'pointer' && was.row === row ? was : { nav: 'pointer', row }));
+      // Keys had left focus on another stop: take it with the pointer so paint and Enter agree. Never from search.
+      const at = document.activeElement;
+      if (at instanceof Element && root.contains(at) && at !== row && !row.contains(at)) row.focus({ preventScroll: true });
+    };
+    const focus = (event: FocusEvent) => {
+      const row = (event.target as Element | null)?.closest?.('tbody > tr[tabindex="0"]');
+      if (!(row instanceof HTMLElement) || !root.contains(row)) return;
+      const at = [...root.querySelectorAll<HTMLElement>('tbody > tr[tabindex="0"]')].indexOf(row);
+      if (at !== -1) cursor.current = at;
+    };
+    root.addEventListener('pointerover', over);
+    root.addEventListener('focusin', focus);
+    return () => {
+      root.removeEventListener('pointerover', over);
+      root.removeEventListener('focusin', focus);
+    };
+  }, [keys]);
+  // A stop left (answered, dismissed): put the keys on the row that took its place — `cursor`, not a stale hover under the mouse.
+  const prevStops = useRef(stops);
+  useLayoutEffect(() => {
+    if (stops >= prevStops.current) {
+      prevStops.current = stops;
+      return;
+    }
+    prevStops.current = stops;
+    const root = element.current;
+    if (!root) return;
+    const all = [...root.querySelectorAll<HTMLElement>('tbody > tr[tabindex="0"]')];
+    if (all.length === 0) return;
+    const at = document.activeElement;
+    // Still on a stop, or typing/searching outside the table: leave focus alone (a narrowed list unmounts rows too).
+    if (all.some((row) => row === at || row.contains(at))) return;
+    if (at instanceof Element && !root.contains(at) && at !== document.body && at !== document.documentElement) return;
+    const next = Math.min(cursor.current, all.length - 1);
+    cursor.current = next;
+    const row = all[next];
+    if (!row) return;
+    root.dataset.nav = 'keys';
+    setAim({ nav: 'keys', row: null });
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'nearest' });
+  }, [stops]);
   return (
-    <div ref={element} className="bleed">
+    <div ref={element} className="bleed" data-nav="pointer">
       {/* The bar below sits outside the sideways scroll, which would otherwise hold it in place instead of the screen. */}
       {/* A table in days is clipped rather than scrolled on a phone, where it keeps one column: a scroll here would hold a day's sticky heading to the table. */}
       <div className="overflow-x-auto phone:has-[th[scope=colgroup]]:overflow-x-clip">
         {/* In a row, the quiet ink is the third strength: what places the row (when, an address, a count) under what it says. */}
         <table className={cn('group/table w-full text-left [&_tbody_td]:[--muted-foreground:var(--faint)]', dense && 'dense md:text-sm')}>
-          <Stops value={stop}>{children}</Stops>
+          <Aim value={keys ? aim : { nav: 'keys', row: null }}>
+            <Stops value={stop}>{children}</Stops>
+          </Aim>
         </table>
       </div>
       {onPage && (down || up) ? (
         // The page's controls, held at the bottom of the screen while the table is on it.
         <ControlBar className="rule-above sticky bottom-0 z-10 mt-3 hidden bg-background px-(--bleed) py-1.5 [--muted-foreground:var(--faint)] md:flex">
           <Control keys={['j', 'k', 'ArrowDown', 'ArrowUp']} label="Move" />
-          <Control keys={['Enter']} label="Open" />
+          <Control keys={['Enter', ' ']} label="Open" />
           <Control keys={['?']} label="Every key" />
         </ControlBar>
       ) : null}
@@ -88,6 +174,10 @@ export function Tr({
   ...props
 }: ComponentProps<'tr'> & { onOpen?: () => void; onHold?: () => void; holds?: readonly string[]; selected?: boolean }) {
   const [active, setActive] = useState(false);
+  const [node, setNode] = useState<HTMLTableRowElement | null>(null);
+  const aim = useContext(Aim);
+  // Pointer on a row: that row's L/Y. Otherwise the focused row (keys steering, or pointer with no aim yet).
+  const armed = aim.nav === 'pointer' && aim.row !== null ? aim.row === node : active;
   // A finger held on the row (`onHold`), not moved and not taken by a scroll or a swipe. The press it ends in opens nothing.
   const holding = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
   const letGo = () => {
@@ -99,12 +189,16 @@ export function Tr({
   useEffect(() => (opens ? stop() : undefined), [opens, stop]);
   if (!onOpen) return <tr className={cn('row group/row', selected && 'bg-(--row)', className)} {...props} />;
   return (
-    <RowActive value={active}>
+    <RowActive value={armed}>
       <tr
+        ref={setNode}
         tabIndex={0}
         data-holds={holds?.join(' ')}
         className={cn(
-          'row group/row cursor-pointer hover:bg-(--row) focus-visible:bg-(--row-strong) focus-within:bg-(--row) has-[[data-popup-open]]:bg-(--row) active:bg-(--row-strong)',
+          'row group/row cursor-pointer has-[[data-popup-open]]:bg-(--row) active:bg-(--row-strong)',
+          // Keys: focus paints. Pointer: hover paints, and focus styles stay off so an old arrow stop does not sit lit beside it.
+          '[[data-nav=keys]_&]:focus-visible:bg-(--row-strong) [[data-nav=keys]_&]:focus-within:bg-(--row)',
+          '[[data-nav=pointer]_&]:hover:bg-(--row)',
           selected && 'bg-(--row)',
           className,
         )}
@@ -304,10 +398,13 @@ export function RowActions({ phone, children }: { phone?: 'keep'; children: Reac
  * The row pointed at, or the one the keys are on (the row itself, or a press in it, reached by keys): not a row whose check
  * was clicked, which keeps the focus while the pointer moves on. A row whose menu is open stays so while the pointer is in
  * the menu, which is outside the row: hidden, the press it opened from would leave it nothing to stand under.
+ * Hover follows the table's `data-nav`: only while `pointer`, so after a key moves the list only the focused row shows them.
  */
-const ON_ROW = 'group-hover/row:flex group-focus-visible/row:flex group-has-focus-visible/row:flex group-has-[[data-popup-open]]/row:flex';
+const ON_ROW =
+  '[[data-nav=keys]_&]:group-focus-visible/row:flex [[data-nav=keys]_&]:group-has-focus-visible/row:flex group-has-[[data-popup-open]]/row:flex [[data-nav=pointer]_&]:group-hover/row:flex';
 /** What the presses take the place of, hidden where they show; Tailwind finds whole class names only. */
-const OFF_ROW = 'group-hover/row:invisible group-focus-visible/row:invisible group-has-focus-visible/row:invisible group-has-[[data-popup-open]]/row:invisible';
+const OFF_ROW =
+  '[[data-nav=keys]_&]:group-focus-visible/row:invisible [[data-nav=keys]_&]:group-has-focus-visible/row:invisible group-has-[[data-popup-open]]/row:invisible [[data-nav=pointer]_&]:group-hover/row:invisible';
 
 /** The block a row's presses sit on: a shade lighter than the row, and solid, since it covers the end of the row's text. */
 const TRAY = '[background:linear-gradient(var(--fill),var(--fill)),linear-gradient(var(--fill),var(--fill)),var(--surface)]';
