@@ -1,5 +1,7 @@
 'use client';
 import type { MessageDetail } from '@/lib/api/endpoints.ts';
+import { useManage } from '@/lib/api/reads.ts';
+import { addressesOf, repliesAll } from '@/lib/answering.ts';
 import type { Writing } from '@/lib/compose.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { Arrived, Failure, Loading } from '@/system';
@@ -21,4 +23,11 @@ export function Answering({ what, newest, onClose }: { what: Answer; newest: Mes
       </>
     );
   return <InlineComposer what={what} message={detail} about={about} onClose={onClose} />;
+}
+
+/** Whether `message` has anyone to reply to all of; false until it and its mailbox have loaded. */
+export function useRepliesAll(message: MessageDetail | null | undefined) {
+  const manage = useManage({ mailbox: '' });
+  const account = manage.data?.accounts.find((a) => a.id === message?.accountId);
+  return message != null && account !== undefined && repliesAll(message, addressesOf(account));
 }

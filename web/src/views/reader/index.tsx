@@ -1,5 +1,5 @@
 'use client';
-import { ArchiveIcon, BanIcon, MailIcon, ReplyIcon, ShieldAlertIcon, TagIcon } from 'lucide-react';
+import { ArchiveIcon, BanIcon, MailIcon, ReplyAllIcon, ReplyIcon, ShieldAlertIcon, TagIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useMailPress } from '@/components/mail.tsx';
 import { RuleDialog } from '@/components/rule-dialog.tsx';
@@ -13,6 +13,7 @@ import { Blank, Loading, Note, Reader, ReaderBar, type Thumb } from '@/system';
 import { useConversation } from './conversation.ts';
 import { Arriving } from './messages.tsx';
 import { OpenedMessage } from './opened-message.tsx';
+import { useRepliesAll } from './reply.tsx';
 
 /**
  * Every list opens a message here, in the list's place: `items` is the list and `index` the one showing, which previous
@@ -52,6 +53,7 @@ export function MessageReader({
   }, [items, index]);
   const { press, block, ruling: blocking, stopRuling } = useMailPress();
   const compose = useCompose();
+  const toAll = useRepliesAll(data);
   // Each message starts at its top, as a page does.
   const go = (to: number) => {
     onIndex(to);
@@ -94,7 +96,7 @@ export function MessageReader({
   const unread = () => pressed && press([pressed], 'unread', onBack);
   const [labelling, setLabelling] = useState(false);
   // In Inbox, as the bar and the foot of the conversation have them, but Label in Mark unread's place: the answer's
-  // dropdown as a sheet the thumb reaches. Label and Reply act on the newest, once it has loaded; a digest has neither.
+  // dropdown as a sheet the thumb reaches. Label and Reply all (or Reply, when it would go to no one more) act on the newest, once it has loaded; a digest has neither.
   const thumbs: Thumb[] = threadId
     ? [
         { label: 'Archive', icon: <ArchiveIcon aria-hidden />, disabled: !pressed, onPress: archive },
@@ -102,10 +104,17 @@ export function MessageReader({
         ...(compose && !data?.digest
           ? [
               {
-                label: 'Reply',
-                icon: <ReplyIcon aria-hidden />,
+                label: toAll ? 'Reply all' : 'Reply',
+                icon: toAll ? <ReplyAllIcon aria-hidden /> : <ReplyIcon aria-hidden />,
                 disabled: !data,
-                onPress: () => data && compose({ kind: 'reply', messageId: data.messageId, all: false }),
+                onPress: () => data && compose({ kind: 'reply', messageId: data.messageId, all: toAll }),
+                more: {
+                  label: 'Reply or forward',
+                  items: [
+                    ...(toAll ? [{ label: 'Reply', onSelect: () => data && compose({ kind: 'reply', messageId: data.messageId, all: false }) }] : []),
+                    { label: 'Forward', onSelect: () => data && compose({ kind: 'forward', messageId: data.messageId }) },
+                  ],
+                },
               },
             ]
           : []),
