@@ -37,6 +37,8 @@ test.describe('with Inbox on', () => {
     await page.getByRole('button', { name: 'Compose' }).click();
     await writing.getByRole('textbox', { name: 'Subject' }).fill('Roof');
     await writing.getByRole('button', { name: 'Close' }).click();
+    // Closing goes back past the composer's entry in history: a press before that lands is undone by it.
+    await expect(writing).toHaveCount(0);
 
     await sections(page).getByRole('link', { name: 'Archive' }).click();
     await path(page).toBe('/archive');
