@@ -19,6 +19,7 @@ import type {
   MailChange,
   MailConversation,
   MailThreads,
+  MailOlder,
   MailFolder,
   MailView,
   ManageState,
@@ -201,6 +202,8 @@ export const api = {
   addresses: (q: string, signal: AbortSignal) => get<{ addresses: AddressSuggestion[] }>('/api/mail/addresses', { q }, signal),
   /** A message's files, read from Gmail once where Mild has not kept them. */
   attachments: (accountId: string, messageId: string) => post<{ attachments: MessageAttachment[] }>('/api/mail/attachments', { accountId, messageId }),
+  older: (q: string, next: Record<string, string> | null) => post<MailOlder>('/api/mail/older', { q, next }),
+  keepOpened: (accountId: string, messageId: string) => post<{ kept: boolean }>('/api/mail/keep', { accountId, messageId }),
   /** Begin a file to attach; its bytes follow in pieces of at most `piece`. */
   startUpload: (file: { name: string; type: string; size: number }) => post<{ id: string; piece: number }>('/api/mail/upload', file),
   uploadPiece: (id: string, piece: number, data: string) => post('/api/mail/upload/piece', { id, piece, data }),

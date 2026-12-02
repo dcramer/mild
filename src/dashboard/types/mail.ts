@@ -53,6 +53,14 @@ export const MailThreads = z.object({
 });
 export type MailThreads = z.infer<typeof MailThreads>;
 
+/** POST /api/mail/older: the conversations of what a page of Gmail's search found beyond Inbox's window. */
+export const MailOlder = z.object({
+  threads: z.array(MailThread),
+  /** Where each mailbox's next page starts, to send back as `next`; null when Gmail has no more. */
+  next: z.record(z.string(), z.string()).nullable(),
+});
+export type MailOlder = z.infer<typeof MailOlder>;
+
 /** GET /api/mail/thread: the messages Mild has of one conversation, oldest first, each as its folded row shows it. A message's text is `/api/message`'s. */
 export const MailConversation = z.object({
   accountId: z.string(),

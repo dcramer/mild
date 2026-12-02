@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ContactQuery, type Days, type DecisionQuery, type FactFilter, type MailThreadsQuery, api } from './endpoints.ts';
 import { keys } from './keys.ts';
 import { queryClientFor, readAhead, readAheadOnRest, useLoaded, usePages } from './query.ts';
@@ -41,6 +42,25 @@ export const useMessage = (accountId: string, messageId: string | null) =>
     30_000,
     '',
   );
+
+/**
+ * The text of a message opened that Inbox holds none of, read from Gmail once and kept (`/api/mail/keep`), then the message
+ * read again. Its data is whether it was kept.
+ */
+export function useKeepOpened(accountId: string, messageId: string, wanted: boolean) {
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: [keys.keepOpened(accountId, messageId)],
+    enabled: wanted,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const { kept } = await api.keepOpened(accountId, messageId);
+      if (kept) await client.invalidateQueries({ queryKey: [keys.message(accountId, messageId)] });
+      return kept;
+    },
+  });
+}
 
 /** A message read ahead of a press that opens it: at once, or once the pointer or the keys rest on its row. */
 export const readMessageAhead = (accountId: string, messageId: string, onRest = false) =>

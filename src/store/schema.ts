@@ -707,6 +707,8 @@ export const mailBodies = pgTable(
     // by the pass after the text is kept (`keepPictures`, src/work/pictures.ts), while `pictures_due`.
     pictures: text('pictures'),
     picturesDue: boolean('pictures_due').notNull().default(false),
+    // When the person opened it from a search of Gmail beyond the window: kept, whatever the window, while Inbox is on.
+    openedAt: time('opened_at'),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.accountId, t.messageId] }),
