@@ -7,7 +7,7 @@ import { ErrorNote } from '@/components/bits.tsx';
 import { SenderCell, SenderCellLoading } from '@/components/sender.tsx';
 import { type Proposal, ProposalWords, proposalWhy } from '@/components/proposal.tsx';
 import { messageKey, proposalKey } from '@/lib/rows.ts';
-import { useParam } from '@/lib/params.ts';
+import { useParam, useSearch } from '@/lib/params.ts';
 import { type SuggestionItem, api } from '@/lib/api/endpoints.ts';
 import { useAction, useHidden } from '@/components/action.ts';
 import { ACTIONS, FACT_FILTER_OPTIONS, INBOX, inboxFirst, factFilterName, outcomeName, sureness } from '@/lib/words.ts';
@@ -229,7 +229,7 @@ export function SuggestionsView({ loading: loadingRows }: { loading: ReactNode }
   // The masthead's, drawn on the server too.
   const usage = useUsage();
   const saved = usage.data?.saved;
-  const [search, setSearch] = useParam('q');
+  const [search, setSearch] = useSearch();
   const [does, setDoes] = useParam('does', DOES);
 
   // An answer or dismissal on its way is left out at once.

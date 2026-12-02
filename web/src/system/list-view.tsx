@@ -4,7 +4,8 @@ import { type ReactNode, createContext, useContext, useState, useRef } from 'rea
 import { createPortal } from 'react-dom';
 import { count } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
-import { useBackCloses } from '@/lib/params.ts';
+import { onLayer, useBackCloses } from '@/lib/params.ts';
+import { useStarted } from '@/lib/started.ts';
 import { Button } from './button.tsx';
 import { useShortcut } from './keys.tsx';
 import { Menu } from './menu.tsx';
@@ -12,6 +13,9 @@ import { Mailbox } from '@/lib/narrowed.ts';
 import { Narrowed } from './mailbox.tsx';
 import { BarSlot, ToBar } from './nav.tsx';
 import { type Thumb, ThumbBar } from './thumbs.tsx';
+
+/** The phone's search screen's history entry (`useBackCloses`). */
+const SEARCHING = 'search';
 
 /** Where a list's views go on a phone; and the page's own action, which a desktop draws beside the list's search. */
 const Views = createContext<{ at: HTMLElement | null; actions?: ReactNode }>({ at: null });
@@ -158,8 +162,11 @@ export function ListView({
   const bar = useContext(BarSlot);
   const { actions } = useContext(Views);
   // On a phone, the search once pressed is a screen of its own: the filters until something is typed, then what it finds.
-  const [searching, setSearching] = useState(false);
-  useBackCloses(searching, () => setSearching(false));
+  // Drawn again on its entry (Back from a message opened from it), it is still that screen.
+  const started = useStarted();
+  const [pressed, setSearching] = useState<boolean | null>(null);
+  const searching = pressed ?? (started && search !== undefined && onLayer(SEARCHING));
+  useBackCloses(searching, () => setSearching(false), SEARCHING);
   const panel = open || (searching && search?.value.trim() === '');
   const mailbox = useContext(Mailbox);
   // A desktop's only head: the mailbox and the page's action, at the top of the page, beside the search, or on a line of

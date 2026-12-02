@@ -16,7 +16,7 @@ import { useHidden } from '@/components/action.ts';
 import { inboxFirst } from '@/lib/words.ts';
 import { period } from '@/lib/format.ts';
 import { proposalKey, threadKey } from '@/lib/rows.ts';
-import { useParam } from '@/lib/params.ts';
+import { useParam, useSearch } from '@/lib/params.ts';
 import {
   Ago,
   Callout,
@@ -74,7 +74,7 @@ function byPeriod(threads: readonly Listed[], now: number | null) {
 /** Inbox: the conversations in the inbox, as a mail app lists them, with what Mild thinks of each; a search looks through all the mail Mild keeps. */
 export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const manage = useManage();
-  const [search, setSearch] = useParam('q');
+  const [search, setSearch] = useSearch();
   const [label, setLabel] = useParam('label');
   // Everything is the list unnarrowed, with nothing in the address.
   const [asked, setView] = useParam<Shown | ''>('view', VIEWS);
@@ -207,8 +207,8 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
                 <Th phone="hide">Subject</Th>
                 <Th phone="hide">Received</Th>
               </Heads>
-              {proposals.length > 0 ? (
-                // Not something the search found.
+              {/* Not something the search found. */}
+              {proposals.length > 0 && q === '' && !ask.narrowed ? (
                 <tbody className="phone:[html:has([data-searching])_&]:hidden">
                   {proposals.map((p) => (
                     <ProposalRow key={p.id} proposal={p} labels={labels} />

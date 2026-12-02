@@ -1,10 +1,10 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
-import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { ErrorNote } from '@/components/bits.tsx';
 import { MailLog } from '@/components/mail-log.tsx';
 import { type Days, type DecisionRow, type Summary, api } from '@/lib/api/endpoints.ts';
-import { paramNow, setParams, useParam } from '@/lib/params.ts';
+import { setParams, useParam, useSearch } from '@/lib/params.ts';
 import { FACT_FILTER_OPTIONS, HANDLED, PERIODS, inboxFirst, labelSeries, factFilterName } from '@/lib/words.ts';
 import { count, duration, longDay, money, moneyTick, shortDay } from '@/lib/format.ts';
 import { Empty, Figure, Figures, FilterGroup, ListView, Pager, Reserve, Select, Share, StackedBars, TextLink, useToast } from '@/system';
@@ -87,24 +87,15 @@ export function ActivityView({ loading: loadingRows }: { loading: ReactNode }) {
   const days = usePeriod();
   const [view] = useParam('show', VIEWS);
   const [search] = useParam('q');
+  // Searched as the viewer types, but not on every keystroke.
+  const [typed, setTyped] = useSearch(250, { page: '' });
   const [fact] = useParam('fact', FACT_FILTER_OPTIONS);
   const [label] = useParam('label');
-  // What the viewer typed, until it is in the address; the address's, before they type.
-  const [typed, setTyped] = useState<string | null>(null);
   const [page, setPage] = useParam('page');
   const offset = (Math.max(1, Math.floor(Number(page)) || 1) - 1) * PAGE;
   const goTo = (at: number) => setPage(at === 0 ? '' : String(at / PAGE + 1));
   const client = useQueryClient();
   const toast = useToast();
-
-  // Search as the viewer types, but not on every keystroke.
-  useEffect(() => {
-    if (typed === null) return;
-    const timer = setTimeout(() => {
-      if (typed.trim() !== paramNow('q')) narrow('q')(typed.trim());
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [typed]);
 
   const status = view === '' ? 'changed' : '';
   const query = { days, status, search, fact, label, limit: PAGE, offset };
@@ -127,7 +118,7 @@ export function ActivityView({ loading: loadingRows }: { loading: ReactNode }) {
 
   return (
     <ListView
-      search={{ value: typed ?? search, onChange: setTyped, placeholder: 'Search subject or sender' }}
+      search={{ value: typed, onChange: setTyped, placeholder: 'Search subject or sender' }}
       view={{
         label: 'Show',
         value: view,
