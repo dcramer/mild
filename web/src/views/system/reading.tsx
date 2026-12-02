@@ -266,7 +266,7 @@ function SpecimenReader({ onBack }: { onBack: () => void }) {
                 }))}
               />
             }
-            {...(folded ? { to: { names: replying.to.from, onOpen: () => setUnfolded(true) } } : {})}
+            {...(folded ? { to: { names: replying.to.from, lines: ['cc', 'bcc'], onOpen: () => setUnfolded(true) } } : {})}
             {...(replying.to === NEWEST
               ? {}
               : {

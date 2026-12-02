@@ -260,8 +260,10 @@ export function Writer({
           ? {
               to: {
                 names,
-                onOpen: () => {
-                  askFor('to');
+                lines: (['cc', 'bcc'] as const).filter((line) => !(line === 'cc' ? draft.showCc : draft.showBcc)),
+                onOpen: (line) => {
+                  askFor(line ?? 'to');
+                  if (line) change(line === 'cc' ? { showCc: true } : { showBcc: true });
                   setUnfolded(true);
                 },
               },

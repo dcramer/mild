@@ -605,7 +605,7 @@ test.describe('with Inbox on', () => {
     await expect(writing.getByRole('textbox', { name: 'Message' })).toBeFocused();
     // Its lines folded into whom it goes to, as Gmail folds a reply's, until that is pressed.
     await expect(writing.getByRole('combobox', { name: 'From' })).toHaveCount(0);
-    await expect(writing.getByRole('group', { name: 'To', exact: true })).toHaveCount(0);
+    await expect(recipients(writing, 'To').input).toHaveCount(0);
     await writing.getByRole('button', { name: 'To Ada Lovelace: show who it goes to' }).click();
     await expect(recipients(writing, 'To').input).toBeFocused();
     await expect(writing.getByRole('combobox', { name: 'From' })).toContainText(ME);
@@ -633,6 +633,57 @@ test.describe('with Inbox on', () => {
       'In-Reply-To': '<thursday@example.org>',
       References: '<lunch@example.org> <thursday@example.org>',
     });
+  });
+
+  test('a reply to all has Cc and Bcc on its folded line, and what it goes to can all be changed', async ({ page, sift }) => {
+    await page.goto('/inbox');
+    await inboxRow(page, 'Notes from the review').getByRole('cell').nth(2).click();
+    await reader(page)
+      .getByRole('button', { name: /^Reply all(?!,)/ })
+      .click();
+    const writing = composer(page, 'Reply to all');
+    await expect(writing.getByRole('textbox', { name: 'Message' })).toBeFocused();
+    // Its Cc line is open already, with whom the message was to.
+    await expect(writing.getByRole('button', { name: 'Cc', exact: true })).toHaveCount(0);
+    await writing.getByRole('button', { name: 'Bcc', exact: true }).click();
+    await expect(recipients(writing, 'Bcc').input).toBeFocused();
+    await page.keyboard.type('ada@example.org');
+    await page.keyboard.press('Tab');
+    const cc = recipients(writing, 'Cc');
+    await expect(cc.chips).toHaveCount(12);
+    await writing.getByRole('button', { name: 'Remove reviewer12@example.net' }).click();
+    await cc.input.fill('grace+notes@example.net');
+    await page.keyboard.press('Tab');
+    await recipients(writing, 'To').input.fill('lin@example.com');
+    await page.keyboard.press('Tab');
+    await writing.getByRole('textbox', { name: 'Message' }).fill('Thanks.');
+    await writing.getByRole('button', { name: /^Send/ }).click();
+
+    await sendNow(page, 'Re: Notes from the review');
+    const { headers } = readSent(sift.sent()[0]!.raw);
+    expect(headers.To).toBe('"Grace Hopper" <grace@example.net>, lin@example.com');
+    expect(headers.Cc).toBe([...Array.from({ length: 11 }, (_, i) => `reviewer${i + 1}@example.net`), 'grace+notes@example.net'].join(', '));
+    expect(headers.Bcc).toBe('ada@example.org');
+  });
+
+  test('Cc on a reply’s folded line opens its lines in Cc, and adds to whom it goes', async ({ page, sift }) => {
+    await page.goto('/inbox');
+    await inboxRow(page, 'Lunch on Thursday?').getByRole('cell').nth(2).click();
+    await reader(page)
+      .getByRole('button', { name: /^Reply(?! all| to)/ })
+      .click();
+    const writing = composer(page, 'Reply');
+    await expect(writing.getByRole('group', { name: 'To', exact: true })).toContainText('Ada Lovelace');
+    await writing.getByRole('button', { name: 'Cc', exact: true }).click();
+    await expect(recipients(writing, 'Cc').input).toBeFocused();
+    await expect(recipients(writing, 'To').chip('Ada Lovelace <ada@example.org>')).toBeVisible();
+    await page.keyboard.type('grace@example.net');
+    await page.keyboard.press('Tab');
+    await writing.getByRole('textbox', { name: 'Message' }).fill('Thursday works.');
+    await writing.getByRole('button', { name: /^Send/ }).click();
+
+    await sendNow(page, 'Re: Lunch on Thursday?');
+    expect(readSent(sift.sent()[0]!.raw).headers).toMatchObject({ To: '"Ada Lovelace" <ada@example.org>', Cc: 'grace@example.net' });
   });
 
   test('R in the reader replies to the conversation, and the reply sent is in it, with the reader where it was', async ({ page, sift }) => {

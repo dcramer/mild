@@ -11,8 +11,8 @@ import { Tooltip } from './tooltip.tsx';
 
 /**
  * Mail being written in place at the foot of a conversation (Reply, Reply all, Forward), framed as one thing: `menu`
- * says what it is and changes it, `to` sums up whom it goes to while its lines are folded, `about` says which message it
- * answers when that is not the newest, then its `DraftLine`s, its `DraftText`, and Send and
+ * says what it is and changes it, `about` says which message it answers when that is not the newest, `to` sums up whom
+ * it goes to while its lines are folded, then its `DraftLine`s, its `DraftText`, and Send and
  * `DiscardButton` (`actions`) along its foot. It brings itself into view as it opens, under however much conversation
  * is above it.
  */
@@ -29,10 +29,11 @@ export function ReplyBox({
   /** What it is (Reply, Forward) as a menu that changes it, before `about`. */
   menu?: ReactNode;
   /**
-   * Whom it goes to, in a line of their names after `menu`, as Gmail sums a reply's recipients up while its From, To,
-   * Cc and Bcc lines are folded away: a press opens them.
+   * Whom it goes to, as Gmail sums a reply's recipients up while its From, To, Cc and Bcc lines are folded away: a To
+   * line of their names, which a press opens, with a press for each of Cc and Bcc not yet open (`lines`), which opens
+   * them and enters that one.
    */
-  to?: { names: string; onOpen: () => void };
+  to?: { names: string; lines: readonly ('cc' | 'bcc')[]; onOpen: (line?: 'cc' | 'bcc') => void };
   actions: ReactNode;
   children: ReactNode;
 }) {
@@ -43,21 +44,28 @@ export function ReplyBox({
   }, []);
   return (
     <section ref={own} aria-label={label} className="sheet mt-2 flex scroll-mb-6 flex-col">
-      {menu || about || to ? (
+      {menu || about ? (
         <div className="flex min-w-0 items-center gap-x-2 px-(--gutter) pt-2 text-sm text-muted-foreground">
           {menu ? <div className="shrink-0">{menu}</div> : null}
-          {to ? (
-            <Button
-              variant="quiet"
-              className="min-w-0 shrink justify-start font-normal text-foreground"
-              aria-label={`To ${to.names}: show who it goes to`}
-              onClick={to.onOpen}
-            >
-              <span className="truncate">{to.names}</span>
-            </Button>
-          ) : null}
           {about ? <p className="min-w-0 truncate py-1">{about}</p> : null}
         </div>
+      ) : null}
+      {to ? (
+        <DraftLine label="To">
+          <Button
+            variant="quiet"
+            className="-ml-2 min-w-0 flex-1 justify-start px-2 font-normal text-foreground"
+            aria-label={`To ${to.names}: show who it goes to`}
+            onClick={() => to.onOpen()}
+          >
+            <span className="truncate">{to.names}</span>
+          </Button>
+          {to.lines.map((line) => (
+            <Button key={line} variant="quiet" onClick={() => to.onOpen(line)}>
+              {line === 'cc' ? 'Cc' : 'Bcc'}
+            </Button>
+          ))}
+        </DraftLine>
       ) : null}
       {children}
       <div className="flex items-center gap-2 px-3 pt-1 pb-3">{actions}</div>
