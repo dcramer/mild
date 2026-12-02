@@ -67,10 +67,10 @@ test.describe('A section, pressed from under itself', () => {
       await expect(inboxRow(page, 'Lunch on Thursday?')).toBeVisible();
 
       await page.goto('/inbox?q=1042');
-      await expect(page.getByRole('searchbox', { name: 'Search mail' })).toHaveValue('1042');
+      await expect(page.getByRole('combobox', { name: 'Search mail' })).toHaveValue('1042');
       await inboxLink(page).click();
       await query(page).toBe('');
-      await expect(page.getByRole('searchbox', { name: 'Search mail' })).toHaveValue('');
+      await expect(page.getByRole('combobox', { name: 'Search mail' })).toHaveValue('');
       await expect(inboxRow(page, 'Lunch on Thursday?')).toBeVisible();
     });
   });

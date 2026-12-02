@@ -3,7 +3,7 @@ import { expect, test, PHONE } from './fixture.ts';
 import { param, path, query } from './wait.ts';
 import { reader, readerHeading } from './reader.ts';
 import { sections } from './navigation.ts';
-import { inboxRow, inboxRows, inboxSearch, proposedRule } from './inbox.ts';
+import { inboxRow, inboxRows, inboxSearch, proposedRule, searchInbox } from './inbox.ts';
 
 /** The search a page shows: on a phone, the one in its top bar. */
 const searchBox = (page: Page) => page.getByRole('searchbox').filter({ visible: true });
@@ -19,7 +19,7 @@ test.describe('Search', () => {
       await expect(inboxRows(page)).toHaveCount(19);
       await expect(proposedRule(page, 'Keep Receipts from')).toBeVisible();
 
-      await inboxSearch(page).fill('utility');
+      await searchInbox(page, 'utility');
       await expect(inboxRows(page)).toHaveCount(1);
       // A rule Mild proposes is not something the search found.
       await expect(proposedRule(page, 'Keep Receipts from')).toHaveCount(0);
@@ -42,35 +42,63 @@ test.describe('Search', () => {
       await page.goto('/inbox');
       await expect(inboxRows(page)).toHaveCount(19);
 
-      await inboxSearch(page).fill('from:utility bill');
+      await searchInbox(page, 'from:utility bill');
       await expect(inboxRows(page)).toHaveCount(1);
       await expect(inboxRow(page, 'Your March bill').locator('mark').filter({ visible: true })).toHaveText(['bill', 'bill']);
 
-      await inboxSearch(page).fill('label:marketing');
+      await searchInbox(page, 'label:marketing');
       await expect(inboxRows(page)).toHaveCount(1);
       await expect(inboxRow(page, 'Winter sale starts now')).toBeVisible();
 
-      await inboxSearch(page).fill('has:attachment');
+      await searchInbox(page, 'has:attachment');
       await expect(inboxRows(page)).toHaveCount(1);
       await expect(inboxRow(page, 'Notes from the review')).toBeVisible();
 
-      await inboxSearch(page).fill('"half off" -winter');
+      await searchInbox(page, '"half off" -winter');
       await expect(page.getByText('No mail matches.')).toBeVisible();
-      await inboxSearch(page).fill('"half off" OR "the review"');
+      await searchInbox(page, '"half off" OR "the review"');
       await expect(inboxRows(page)).toHaveCount(2);
     });
 
     test('a message opened from a search has the words it was found by marked, in its text and in its own HTML', async ({ page }) => {
       await page.goto('/inbox');
-      await inboxSearch(page).fill('bill ready');
+      await searchInbox(page, 'bill ready');
       await inboxRow(page, 'Your March bill').getByRole('cell').nth(2).click();
       await expect(readerHeading(page, 'Your March bill')).toBeVisible();
       await expect(page.getByRole('article').locator('mark')).toHaveText(['bill', 'ready']);
 
       await page.goBack();
-      await inboxSearch(page).fill('must');
+      await searchInbox(page, 'must');
       await inboxRow(page, '48 hours only: 30% off').getByRole('cell').nth(2).click();
       await expect(page.frameLocator('iframe[title="48 hours only: 30% off"]').locator('mark')).toHaveText(['must']);
+    });
+
+    test('suggests operators and people as you type, and offers the searches you opened something from', async ({ page }) => {
+      await page.goto('/inbox');
+      const search = inboxSearch(page);
+      await search.fill('has');
+      await page.getByRole('option', { name: 'has:attachment' }).click();
+      await expect(search).toHaveValue('has:attachment ');
+      await expect(inboxRow(page, 'Notes from the review')).toBeVisible();
+
+      await search.fill('utili');
+      const utility = page.getByRole('option', { name: /billing@utility\.example\.net/ });
+      await expect(utility).toBeVisible();
+      await search.press('ArrowDown');
+      await expect(utility).toHaveAttribute('data-highlighted');
+      await search.press('Enter');
+      await expect(search).toHaveValue('from:billing@utility.example.net ');
+      await param(page, 'q').toBe('from:billing@utility.example.net');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await inboxRow(page, 'Your March bill').getByRole('cell').nth(2).click();
+      await expect(readerHeading(page, 'Your March bill')).toBeVisible();
+
+      await page.goBack();
+      await expect(reader(page)).toHaveCount(0);
+      await search.fill('');
+      await page.getByRole('option', { name: 'from:billing@utility.example.net' }).click();
+      await param(page, 'q').toBe('from:billing@utility.example.net');
+      await expect(inboxRows(page)).toHaveCount(1);
     });
 
     test.describe('on a phone', () => {
@@ -78,10 +106,11 @@ test.describe('Search', () => {
 
       test('Back from a conversation found returns to the search screen, and Back again leaves it', async ({ page }) => {
         await page.goto('/inbox');
-        const search = page.getByRole('banner').getByRole('searchbox', { name: 'Search mail' });
+        const search = page.getByRole('banner').getByRole('combobox', { name: 'Search mail' });
         const leave = page.getByRole('banner').getByRole('button', { name: 'Back' });
         await search.click();
         await search.fill('utility');
+        await search.blur();
         await page.getByRole('row').filter({ hasText: 'Your March bill' }).click();
         await expect(readerHeading(page, 'Your March bill')).toBeVisible();
 
