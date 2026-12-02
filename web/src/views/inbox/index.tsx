@@ -7,9 +7,8 @@ import type { AnswerLabel } from '@/components/answer.tsx';
 import { ErrorNote } from '@/components/bits.tsx';
 import { useAsk } from '@/components/ask.tsx';
 import { InboxOff } from '@/components/inbox-switch.tsx';
-import { DraftList, useAnswersBegun } from '@/components/drafts.tsx';
+import { useAnswersBegun } from '@/components/drafts.tsx';
 import { useMailPress } from '@/components/mail.tsx';
-import type { MailView } from '@/lib/api/endpoints.ts';
 import { useShown } from '@/lib/telemetry.ts';
 import { Mailbox } from '@/lib/narrowed.ts';
 import { useHidden } from '@/components/action.ts';
@@ -48,16 +47,6 @@ import { ProposalRow } from './proposal-row.tsx';
 import { OlderMail } from './older.tsx';
 import { ThreadRow } from './thread-row.tsx';
 
-/** What Inbox shows: its conversations, narrowed or not, or the mail begun and not sent. */
-type Shown = MailView | 'drafts';
-
-const VIEWS = [
-  ['all', 'Everything'],
-  ['needs', 'Needs you'],
-  ['sorted', 'Sorted'],
-  ['drafts', 'Drafts'],
-] as const satisfies readonly (readonly [Shown, string])[];
-
 const NO_LABELS: readonly AnswerLabel[] = [];
 
 /** Inbox: the conversations in the inbox, as a mail app lists them, with what Mild thinks of each; a search looks through all the mail Mild keeps. */
@@ -67,12 +56,6 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const [typed, setTyped] = useSearch(250);
   const [search] = useParam('q');
   const [label, setLabel] = useParam('label');
-  // Everything is the list unnarrowed, with nothing in the address.
-  const [asked, setView] = useParam<Shown | ''>('view', VIEWS);
-  const shown = asked || 'all';
-  const drafting = shown === 'drafts';
-  // Drafts are not conversations: the list of them stands in for the inbox's.
-  const view: MailView = drafting ? 'all' : shown;
   const [unread, setUnread] = useParam('unread');
   // Rules Mild proposes, at the top of the inbox: For review is not a section of its own while Inbox is on.
   const suggestions = useSuggestions();
@@ -84,7 +67,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const labels = manage.data?.labels ?? NO_LABELS;
   const { names, rowOf } = useRows(manage.data);
   const begun = useAnswersBegun();
-  const list = useConversations({ on, drafting, view, label, unread, q, ask, mailbox, hidden, rowOf });
+  const list = useConversations({ on, label, unread, q, ask, mailbox, hidden, rowOf });
   const { local, threads } = list;
   const mail = useMailPress();
   // The label each row shows, with its own action: Archive and Spam give it, however sure Mild was.
@@ -114,7 +97,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
 
   if (manage.data && !on) return <InboxOff />;
 
-  const narrowed = q !== '' || label !== '' || unread === '1' || view !== 'all' || ask.narrowed;
+  const narrowed = q !== '' || label !== '' || unread === '1' || ask.narrowed;
   return (
     <PullToRefresh
       onRefresh={async () => (await checkGmail(), 'Up to date')}
@@ -138,7 +121,6 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
           ask: { onAsk: () => ask.ask(typed.trim()), busy: ask.busy },
           suggestions: offered,
         }}
-        view={{ label: 'Show', value: shown, options: VIEWS, onChange: (next) => setView(next === 'all' ? '' : (next as Shown)) }}
         filters={{
           active: [
             ...(label === '' ? [] : [{ label: `Label: ${names.get(label) ?? label}`, clear: () => setLabel('') }]),
@@ -183,9 +165,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
             <p>{ask.said}</p>
           </Note>
         ) : null}
-        {drafting ? (
-          <DraftList mailbox={mailbox} />
-        ) : waiting ? (
+        {waiting ? (
           loadingRows
         ) : threads.length === 0 ? (
           <Empty>{q !== '' || ask.narrowed ? 'No mail matches.' : narrowed ? 'Nothing in your inbox matches.' : 'Nothing is in your inbox.'}</Empty>
@@ -227,9 +207,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
           </>
         )}
         {/* What Inbox keeps the text of is searched first; Gmail is asked for what is older only once that has run out. */}
-        {q !== '' && !drafting && !waiting && !list.more && manage.data?.mailWindow !== 'all' ? (
-          <OlderMail key={q} q={q} words={list.found} rowOf={rowOf} />
-        ) : null}
+        {q !== '' && !waiting && !list.more && manage.data?.mailWindow !== 'all' ? <OlderMail key={q} q={q} words={list.found} rowOf={rowOf} /> : null}
       </ListView>
     </PullToRefresh>
   );

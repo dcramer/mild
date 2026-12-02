@@ -60,7 +60,7 @@ const recorded = async (id: string) =>
       .from(messages)
       .where(and(eq(messages.accountId, ACCOUNT), eq(messages.id, id)))
   )[0]?.labelIds;
-const list = async (query: Parameters<typeof listThreads>[2] = { view: 'all' }) => plain(await listThreads(db, scope, query));
+const list = async (query: Parameters<typeof listThreads>[2] = {}) => plain(await listThreads(db, scope, query));
 
 describe('Inbox’s list', () => {
   it('is the conversations with mail in the inbox, newest first, each with who wrote, what Mild thinks of its newest and the start of its text', async () => {
@@ -82,17 +82,15 @@ describe('Inbox’s list', () => {
     expect(next).toBeNull();
   });
 
-  it('narrows by what Mild would do, by label and by unread', async () => {
+  it('narrows by label and by unread', async () => {
     const ids = async (query: Parameters<typeof listThreads>[2]) => (await list(query)).threads.map((t) => t.threadId);
-    expect(await ids({ view: 'needs' })).toEqual(['lunch']);
-    expect(await ids({ view: 'sorted' })).toEqual(['news']);
-    expect(await ids({ view: 'all', label: 'newsletter' })).toEqual(['news']);
+    expect(await ids({ label: 'newsletter' })).toEqual(['news']);
     await recordLabels(db, ACCOUNT, 'news', ['INBOX']);
-    expect(await ids({ view: 'all', unread: true })).toEqual(['lunch']);
+    expect(await ids({ unread: true })).toEqual(['lunch']);
   });
 
   it('narrows by what an Ask makes: senders and domains in any message of it, and when its newest came, past the inbox', async () => {
-    const ids = async (query: Partial<Parameters<typeof listThreads>[2]>) => (await list({ view: 'all', ...query })).threads.map((t) => t.threadId);
+    const ids = async (query: Parameters<typeof listThreads>[2]) => (await list(query)).threads.map((t) => t.threadId);
     expect(await ids({ from: ['ADA@example.org'] })).toEqual(['lunch']);
     expect(await ids({ from: ['nobody@example.org'], domain: ['example.com'] })).toEqual(['gone', 'news']);
     expect(await ids({ domain: ['example.org'] })).toEqual(['lunch']);
@@ -108,7 +106,7 @@ describe('Inbox’s list', () => {
     );
     const first = await list();
     expect(first.threads).toHaveLength(50);
-    const rest = await list({ view: 'all', before: first.next! });
+    const rest = await list({ before: first.next! });
     expect(rest.next).toBeNull();
     expect(new Set([...first.threads, ...rest.threads].map((t) => t.threadId)).size).toBe(62);
   });
@@ -191,13 +189,11 @@ describe('what Inbox says Mild thinks', () => {
     await recordLabels(db, ACCOUNT, 'reply', []);
     const [lunch] = (await list()).threads;
     expect(lunch).toMatchObject({ threadId: 'lunch', thinks: { messageId: 'q', disposition: 'review', labelId: 'newsletter' } });
-    expect((await list({ view: 'sorted' })).threads.map((t) => t.threadId)).toEqual(['news']);
   });
 
   it('is the reader’s own answer where they gave one', async () => {
     await applyFeedback(db, { accountId: ACCOUNT, sender: 'ada@example.org', label: 'newsletter', disposition: 'keep', messageId: 'reply', via: 'gmail' }, 400);
-    const [lunch] = (await list({ view: 'all', label: 'newsletter' })).threads;
+    const [lunch] = (await list({ label: 'newsletter' })).threads;
     expect(lunch?.thinks).toMatchObject({ labelId: 'newsletter', labelName: 'Newsletters', disposition: 'keep', confidence: null });
-    expect((await list({ view: 'needs' })).threads.map((t) => t.threadId)).toEqual(['lunch']);
   });
 });

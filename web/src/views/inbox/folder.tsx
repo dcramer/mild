@@ -30,7 +30,7 @@ export function FolderView({ folder, loading }: { folder: MailFolder; loading: R
   const [search, setSearch] = useSearch();
   const q = useDeferredValue(search.trim());
   const started = useStarted();
-  const pages = useMailThreads(on && started, { view: 'all', folder, label: '', q, unread: false, from: '', domain: '', since: null }, {});
+  const pages = useMailThreads(on && started, { folder, label: '', q, unread: false, from: '', domain: '', since: null }, {});
   const { rowOf } = useRows(manage.data);
   const threads = pages.pages.flatMap((page) => page.threads).map(rowOf);
   const refs = threads.map((t) => ({ ...newest(t), subject: t.subject, threadId: t.threadId }));

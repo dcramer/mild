@@ -1,5 +1,5 @@
 import type { Api, Model, Models, Tool } from '@earendil-works/pi-ai';
-import { ASK_PROMPT, ASK_TOOL, type MailAsker, VIEW_WORDS, buildAskPrompt, readMailFilter } from '../prompts/mail-ask.ts';
+import { ASK_PROMPT, ASK_TOOL, type MailAsker, buildAskPrompt, readMailFilter } from '../prompts/mail-ask.ts';
 import { withLookups } from './lookups.ts';
 import type { Reasoning } from './reasoning.ts';
 
@@ -16,13 +16,12 @@ function narrow(labels: readonly string[]): Tool {
         from: { ...strings, description: 'Addresses a look-up returned.' },
         domains: { ...strings, description: 'Domains of senders a look-up returned, for everyone there.' },
         label: { type: 'string', enum: ['', ...labels] },
-        view: { type: 'string', enum: VIEW_WORDS },
         unread: { type: 'boolean' },
         since: { type: 'string', description: 'YYYY-MM-DD, or empty.' },
         words: { ...strings, description: 'Words one message must have, every one, in its text, sender or subject.' },
         note: { type: 'string', description: 'What of what they asked the list cannot narrow by; empty if nothing.' },
       },
-      required: ['reading', 'from', 'domains', 'label', 'view', 'unread', 'since', 'words', 'note'],
+      required: ['reading', 'from', 'domains', 'label', 'unread', 'since', 'words', 'note'],
       additionalProperties: false,
     },
     constrainedSampling: { type: 'json_schema', strict: 'prefer' },

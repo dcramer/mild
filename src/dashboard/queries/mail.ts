@@ -29,7 +29,7 @@ import { type Search, byWords, fileNames, foundWords, matches, mayMatch, readOf,
 import { previewOf } from '../../store/kept.ts';
 import { type Scope, within } from '../scope.ts';
 import { Refusal } from '../../refusal.ts';
-import type { MailConversation, MailFolder, MailThread, MailThreads, MailView } from '../types.ts';
+import type { MailConversation, MailFolder, MailThread, MailThreads } from '../types.ts';
 import { plain, held } from '../../plain.ts';
 import type { Confidential } from '../../confidential.ts';
 import type { Facts } from '../../triage/facts.ts';
@@ -49,7 +49,6 @@ const has = (labelIds: SQL | AnyColumn, label: string) => sql<boolean>`${labelId
 const CURSOR = /^(\d+)\.([\w-]+)$/;
 
 export interface ThreadQuery {
-  view: MailView;
   /** A place other than the inbox to list; a search there looks through it alone. */
   folder?: MailFolder | undefined;
   label?: string | undefined;
@@ -224,8 +223,6 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
         cursor ? or(lt(threads.newestAt, Number(cursor[1])), and(eq(threads.newestAt, Number(cursor[1])), lt(threads.threadId, cursor[2]!))) : undefined,
         query.label ? sql`${labelId} = ${query.label}` : undefined,
         named ? inArray(labelId, named) : undefined,
-        query.view === 'needs' ? or(isNull(decisions.id), sql`${disposition} IN ('keep', 'review')`) : undefined,
-        query.view === 'sorted' ? sql`${disposition} IN ('archive', 'spam')` : undefined,
         folder === 'archived' ? and(eq(threads.inInbox, false), eq(threads.sent, false)) : undefined,
         folder === 'sent' ? eq(threads.wrote, true) : undefined,
         query.unread ? eq(threads.unread, true) : undefined,

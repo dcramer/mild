@@ -1,6 +1,17 @@
 'use client';
 import { useIsFetching } from '@tanstack/react-query';
-import { ActivityIcon, ArchiveIcon, ContactRoundIcon, InboxIcon, ListChecksIcon, SendIcon, ShieldAlertIcon, TagIcon, WorkflowIcon } from 'lucide-react';
+import {
+  ActivityIcon,
+  ArchiveIcon,
+  ContactRoundIcon,
+  FileIcon,
+  InboxIcon,
+  ListChecksIcon,
+  SendIcon,
+  ShieldAlertIcon,
+  TagIcon,
+  WorkflowIcon,
+} from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { Activity, type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -71,6 +82,7 @@ const LISTS: Record<string, string> = {
   '': 'For review',
   inbox: 'Inbox',
   sent: 'Sent',
+  drafts: 'Drafts',
   archive: 'Archive',
   spam: 'Spam',
   activity: 'Activity',
@@ -102,6 +114,7 @@ const SECTIONS = [
   { to: '', label: 'For review', icon: ListChecksIcon },
   { to: 'inbox', label: 'Inbox', icon: InboxIcon },
   { to: 'sent', label: 'Sent', icon: SendIcon },
+  { to: 'drafts', label: 'Drafts', icon: FileIcon },
   { to: 'archive', label: 'Archive', icon: ArchiveIcon },
   { to: 'spam', label: 'Spam', icon: ShieldAlertIcon },
   { to: 'contacts', label: 'Contacts', icon: ContactRoundIcon },
@@ -111,7 +124,7 @@ const SECTIONS = [
 ] as const;
 
 /** Places mail is besides the inbox: sections only while Inbox is on, and on a phone in the menu, not the tab bar. */
-const FOLDERS = new Set<string>(['sent', 'archive', 'spam']);
+const FOLDERS = new Set<string>(['sent', 'drafts', 'archive', 'spam']);
 
 /** Settings opens over whatever is showing, setting up included, so nothing has to be finished to reach it. */
 const openSettings = () => setParams({ settings: '1' }, { state: { panel: true } });
@@ -458,7 +471,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
                 </main>
               </BarSlot>
               <PageFoot />
-              {/* Labels is where Mild is set up, and Sent, Archive and Spam are looked in now and then, not where the day goes: they are in the menu, and Compose takes Labels' place in the middle. */}
+              {/* Labels is where Mild is set up, and Sent, Drafts, Archive and Spam are looked in now and then, not where the day goes: they are in the menu, and Compose takes Labels' place in the middle. */}
               {open ? null : (
                 <TabBar
                   current={section ?? ''}

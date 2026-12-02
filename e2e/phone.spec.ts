@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, PHONE } from './fixture.ts';
-import { boxOf, param, path, sideScroll } from './wait.ts';
+import { boxOf, path, sideScroll } from './wait.ts';
 import { addressed, reader } from './reader.ts';
 import { phoneMenu, sections } from './navigation.ts';
 import { toast } from './toast.ts';
@@ -51,13 +51,6 @@ test.describe('On a phone', () => {
     await expect(conversations(page)).toHaveCount(1);
     await expect(conversations(page)).toContainText('Your order has shipped');
     await bar(page).getByRole('button', { name: 'Back' }).click();
-
-    // The views are tabs under the bar.
-    const views = page.getByRole('radiogroup', { name: 'Show' });
-    await expect(views.getByRole('radio', { name: 'Everything' })).toBeChecked();
-    await views.getByRole('radio', { name: 'Sorted' }).click();
-    await param(page, 'view').toBe('sorted');
-    await expect(views.getByRole('radio', { name: 'Sorted' })).toBeChecked();
   });
 
   test('pressing the search makes it a screen of its own: the filters, then what it finds, and Back leaves it', async ({ page }) => {

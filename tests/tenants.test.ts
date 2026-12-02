@@ -244,7 +244,7 @@ const READS = (account: string, mark: string) => [
   `/api/mail/addresses?q=${mark}`,
   '/api/mail/drafts',
   '/api/mail/addresses?q=sender',
-  `/api/mail/threads?q=${mark}&view=needs&unread=1`,
+  `/api/mail/threads?q=${mark}&unread=1`,
   `/api/mail/threads?from=sender@${mark}.example.com&domain=${mark}.example.com&since=0`,
   `/api/mail/thread?thread=t1&account=${encodeURIComponent(account)}`,
   '/api/sync',

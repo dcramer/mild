@@ -128,8 +128,7 @@ export function Feedback() {
               trigger={<span className="flex h-(--control) items-center px-2 font-semibold">Views, the one showing ticked</span>}
               items={[
                 ['all', 'Everything'],
-                ['needs', 'Needs you'],
-                ['sorted', 'Sorted'],
+                ['changed', 'Changed'],
               ].map(([key, text]) => ({ label: text, on: key === view, onSelect: () => setView(key) }))}
             />
             <Notice>Mild cannot be reached</Notice>
