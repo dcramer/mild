@@ -88,20 +88,33 @@ type Stage = { at: 'describe' } | { at: 'suggested'; proposal: LabelProposal } |
 
 const BLANK: LabelDraft = { name: '', description: '', disposition: 'archive', markRead: false, unsubscribe: false };
 
+/** A label just written, with the id Mild gave it: enough to apply it before the labels list has reloaded. */
+export type AddedLabel = { id: string; name: string; disposition: string };
+
 /**
  * Add labels, the person's for every mailbox: describe the mail and what should happen to it, and keep what fits of
  * the one label or several the model suggests (it is shown the labels there are, so it does not repeat
  * them); or write one by hand. Changing a label is in its panel.
  */
-export function AddLabelsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+export function AddLabelsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (added: readonly AddedLabel[]) => void }) {
   const [stage, setStage] = useState<Stage>({ at: 'describe' });
   const [text, setText] = useState('');
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [draft, setDraft] = useState<LabelDraft>(BLANK);
   const { busy, error, run } = useAction();
-  const done = () => {
-    onSaved();
+  /** After the add has landed (and its reload begun), tell the opener what was made — not inside the add itself, which would nest a second change under the same work. */
+  const finish = (wanted: { name: string; disposition: string }[], ids: string[]) => {
+    onSaved(ids.map((id, i) => ({ id, name: wanted[i]?.name ?? '', disposition: wanted[i]?.disposition ?? 'archive' })));
     onClose();
+  };
+  const add = (wanted: { name: string; description: string; disposition: string; markRead?: boolean; unsubscribe?: boolean }[]) => {
+    let ids: string[] = [];
+    run(
+      async () => {
+        ids = (await api.addLabels(wanted)).ids;
+      },
+      () => finish(wanted, ids),
+    );
   };
   const suggest = () =>
     run(async () => {
@@ -114,7 +127,7 @@ export function AddLabelsDialog({ onClose, onSaved }: { onClose: () => void; onS
 
   if (stage.at === 'manual') {
     const ready = draft.name.trim() !== '';
-    const add = () => ready && run(() => api.addLabels([{ ...draft, name: draft.name.trim(), description: draft.description.trim() }]), done);
+    const wanted = [{ ...draft, name: draft.name.trim(), description: draft.description.trim() }];
     return (
       <Dialog
         open
@@ -122,7 +135,7 @@ export function AddLabelsDialog({ onClose, onSaved }: { onClose: () => void; onS
         title="Add a label"
         footer={
           <>
-            <Button variant="ink" busy={busy} disabled={!ready} onClick={add}>
+            <Button variant="ink" busy={busy} disabled={!ready} onClick={() => ready && add(wanted)}>
               Add label
             </Button>
             <Button variant="quiet" onClick={() => setStage({ at: 'describe' })}>
@@ -132,7 +145,7 @@ export function AddLabelsDialog({ onClose, onSaved }: { onClose: () => void; onS
           </>
         }
       >
-        <Form onSubmit={add}>
+        <Form onSubmit={() => ready && add(wanted)}>
           <LabelFields draft={draft} onChange={setDraft} />
         </Form>
       </Dialog>
@@ -169,7 +182,7 @@ export function AddLabelsDialog({ onClose, onSaved }: { onClose: () => void; onS
         footer={
           <>
             {suggestions.length > 0 ? (
-              <Button variant="ink" busy={busy} disabled={kept.length === 0} onClick={() => run(() => api.addLabels(kept), done)}>
+              <Button variant="ink" busy={busy} disabled={kept.length === 0} onClick={() => kept.length > 0 && add(kept)}>
                 {keepWord('Add', kept.length)}
               </Button>
             ) : null}

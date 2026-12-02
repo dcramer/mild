@@ -1,7 +1,7 @@
 'use client';
 import { ArchiveIcon, BanIcon, CircleHelpIcon, PaperclipIcon, ShieldAlertIcon, TagIcon } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
-import type { AnswerLabel } from '@/components/answer.tsx';
+import { type AnswerLabel, useListAnswer } from '@/components/answer.tsx';
 import { useLabelEnding } from '@/components/label-ending.tsx';
 import { WhoWrote } from '@/components/mail.tsx';
 import { messageStart } from '@/lib/rule-start.ts';
@@ -10,7 +10,7 @@ import { reveal } from '@/lib/reveal.ts';
 import { readMessageAhead } from '@/lib/api/reads.ts';
 import { Arrived, Button, DraftWord, type Found, Hint, Marked, RowCheck, RowPresses, Swipe, type SwipePress, Td, Tooltip, Tr } from '@/system';
 import type { Hands } from './hands.ts';
-import { Label, LabelSheetFor } from './label.tsx';
+import { Label, LabelSheetFor, targetOf } from './label.tsx';
 import { type Listed, newest } from './listed.ts';
 
 /** Its newest message read ahead of a press that opens it, which then waits on nothing. */
@@ -65,7 +65,10 @@ export const ThreadRow = memo(function ThreadRow({
   const ink = thread.unread ? 'font-semibold text-foreground' : 'text-foreground/70';
   // Swiped right it is labelled, from a sheet of every label; swiped left, archived. Neither acts on its sender.
   const [labelling, setLabelling] = useState(false);
-  const { ending, dialogs } = useLabelEnding(labels, () => messageStart(reveal(thread.from), thread.thinks?.labelId ?? null));
+  const listAnswer = useListAnswer(labels);
+  const { ending, dialogs } = useLabelEnding(labels, () => messageStart(reveal(thread.from), thread.thinks?.labelId ?? null), {
+    onLabelCreated: (label) => void listAnswer(targetOf(thread), label.id, label),
+  });
   const start = useMemo<SwipePress>(() => ({ label: 'Label', icon: <TagIcon />, onPress: () => setLabelling(true) }), []);
   const end = useMemo<SwipePress>(
     () => ({ label: 'Archive', icon: <ArchiveIcon />, onPress: () => press([thread], 'archive'), leaves: true }),
@@ -129,7 +132,6 @@ export const ThreadRow = memo(function ThreadRow({
             </Swipe>
           )}
           {labelling ? <LabelSheetFor thread={thread} labels={labels} ending={ending} onClose={() => setLabelling(false)} /> : null}
-          {dialogs}
         </div>
       </Td>
       <Td phone="hide" className="max-w-0 md:w-full">
@@ -180,6 +182,7 @@ export const ThreadRow = memo(function ThreadRow({
           {when}
         </RowPresses>
       )}
+      {dialogs}
     </Tr>
   );
 });

@@ -140,7 +140,9 @@ function SuggestionRow({
   const { answer, answerAll, choices } = useAnswer(labels, () => waiting);
   const folded = rest.length > 0;
   const subjects = [item, ...rest].map((i) => reveal(i.subject) || '(no subject)').join(' · ');
-  const { ending, dialogs } = useLabelEnding(labels, () => messageStart(target.sender, item.labelId));
+  const { ending, dialogs } = useLabelEnding(labels, () => messageStart(target.sender, item.labelId), {
+    onLabelCreated: (label) => (folded ? answerAll([item, ...rest].map(answerableOf), label.id, label) : answer(target, label.id, label)),
+  });
   const groups = choices(target, sureness(item), item.alternatives);
 
   return (

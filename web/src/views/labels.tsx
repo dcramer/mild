@@ -50,7 +50,7 @@ export function LabelActions() {
         <PlusIcon aria-hidden />
         Add labels
       </Button>
-      {adding ? <AddLabelsDialog onClose={() => setAdding(false)} onSaved={reload} /> : null}
+      {adding ? <AddLabelsDialog onClose={() => setAdding(false)} onSaved={() => reload()} /> : null}
     </>
   );
 }
