@@ -16,7 +16,7 @@ The window is:
 
 It is the person's, across all their mailboxes; the mailbox switch narrows it in the browser. Inbox's views, its label and unread filters, the period headings, "3 of 19", previous and next are worked out from it.
 
-Outside the window the page asks the server, as now: a search, Ask, archived and sent mail a search finds, Activity, Contacts, a sender's and a domain's page, usage, a rule's figures. Those reads no longer poll: each reloads when the feed says a kind it is built from changed.
+Outside the window the page asks the server, as now: a search, Ask, archived and sent mail a search finds, Archive, Sent and Spam, Activity, Contacts, a sender's and a domain's page, usage, a rule's figures. Those reads no longer poll: each reloads when the feed says a kind it is built from changed.
 
 The copy fills in stages: conversations newest first, then the text of the top 10 inbox conversations' newest messages, then the text of the conversations either side of the one open, and any other as it opens. Inbox says it is empty only once the whole window has arrived, never while it is still filling.
 

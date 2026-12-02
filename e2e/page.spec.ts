@@ -46,6 +46,9 @@ test('every screen calls it Mild, and only its wordmark mild', async ({ page }) 
 const SCREENS = [
   ['/', 'For review'],
   ['/inbox', 'Inbox'],
+  ['/sent', 'Sent'],
+  ['/archive', 'Archive'],
+  ['/spam', 'Spam'],
   ['/contacts', 'Contacts'],
   ['/activity', 'Activity'],
   ['/labels', 'Labels'],
@@ -63,7 +66,7 @@ for (const [where, viewport] of [
   ['on a phone', PHONE],
 ] as const) {
   test(`every screen passes axe's accessibility checks, ${where}`, async ({ page }) => {
-    // Eight screens, each analysed whole: over 30s on CI, against the default 30.
+    // Eleven screens, each analysed whole: over 30s on CI, against the default 30.
     test.slow();
     await page.setViewportSize(viewport);
     for (const [path, heading] of [...SCREENS, ...READERS]) {
