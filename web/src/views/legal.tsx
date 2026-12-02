@@ -76,8 +76,8 @@ export function PrivacyView() {
             <li>
               <strong>An AI model provider.</strong> When none of your rules decides a message, Mild asks a language model which of your labels it is. The model
               is sent the message’s sender, subject, the facts from its headers, the start of its text, your guidance and a few of your past examples, and
-              answers with a label. The provider is the one you connect (ChatGPT, OpenAI, Anthropic, OpenRouter or Vercel AI Gateway), and its terms for your
-              account decide what it keeps and whether it may train on it. The model can only answer: it cannot act on your mailbox. The{' '}
+              answers with a label. The provider is the one you connect (ChatGPT, OpenAI, Anthropic, xAI, OpenRouter or Vercel AI Gateway), and its terms for
+              your account decide what it keeps and whether it may train on it. The model can only answer: it cannot act on your mailbox. The{' '}
               <TextLink href="/security">security page</TextLink> lists what it is sent.
             </li>
             <li>
@@ -230,7 +230,7 @@ export function SecurityView() {
 
         <Clause title="The AI model">
           <p>
-            You choose it. Each person connects their own, by signing in with ChatGPT or with an API key from OpenAI, Anthropic, OpenRouter or Vercel AI
+            You choose it. Each person connects their own, by signing in with ChatGPT or with an API key from OpenAI, Anthropic, xAI, OpenRouter or Vercel AI
             Gateway, and picks which of that provider’s models to use. Mild calls it with your sign-in, so the provider’s terms for your account decide what it
             keeps and whether it may train on it. API accounts at OpenAI and Anthropic are not trained on by default; a ChatGPT sign-in follows your ChatGPT
             data controls.

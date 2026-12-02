@@ -929,6 +929,7 @@ describe('shortlistModels', () => {
       'claude-opus-4-8',
     ]);
     expect(shortlistModels('google', ['gemini-2.5-flash', 'gemini-3-flash', 'gemini-3-pro'])).toEqual(['gemini-3-flash', 'gemini-3-pro']);
+    expect(shortlistModels('xai', ['grok-4.3', 'grok-4.7', 'grok-4.5'])).toEqual(['grok-4.7']);
   });
 
   it('prefers the plain name over a dated or variant one of the same version', () => {
