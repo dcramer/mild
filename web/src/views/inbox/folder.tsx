@@ -51,7 +51,7 @@ export function FolderView({ folder, loading }: { folder: MailFolder; loading: R
         <Empty>{q === '' ? EMPTY[folder] : 'No mail matches.'}</Empty>
       ) : (
         <>
-          <Table keys dense>
+          <Table dense>
             <Heads>
               <Th>From</Th>
               <Th phone="hide">Subject</Th>
