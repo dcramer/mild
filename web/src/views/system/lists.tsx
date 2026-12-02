@@ -75,7 +75,15 @@ export function Lists({
         <Sheet className="p-5">
           <ListPage title="For review">
             <ListView
-              search={{ value: search, onChange: setSearch, placeholder: 'Search' }}
+              search={{
+                value: search,
+                onChange: setSearch,
+                placeholder: 'Search',
+                suggestions: [
+                  { key: 'from', label: 'from:', value: 'from:' },
+                  { key: 'ada', label: 'Ada Lovelace', detail: 'ada@example.org', value: 'from:ada@example.org ' },
+                ],
+              }}
               filters={{
                 active: made === '' ? [] : [{ label: `Then: ${outcomeName(made)}`, clear: () => setMade('') }],
                 panel: (

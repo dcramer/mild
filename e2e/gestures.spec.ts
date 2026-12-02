@@ -213,6 +213,6 @@ test.describe('Inbox by touch, on a phone', () => {
     await hold(rowAbout(page, 'Your order has shipped'), selected);
     await page.getByRole('button', { name: 'Select none' }).filter({ visible: true }).tap();
     await expect(selected).toHaveCount(0);
-    await expect(page.getByRole('searchbox', { name: 'Search mail' }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Search mail' }).filter({ visible: true })).toBeVisible();
   });
 });

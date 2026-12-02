@@ -17,6 +17,7 @@ import { inboxFirst } from '@/lib/words.ts';
 import { proposalKey, threadKey } from '@/lib/rows.ts';
 import { useParam, useSearch } from '@/lib/params.ts';
 import { keepFound } from '@/components/found.ts';
+import { rememberSearch, useSearchSuggestions } from '@/components/search-suggestions.tsx';
 import {
   Ago,
   Check,
@@ -61,7 +62,9 @@ const NO_LABELS: readonly AnswerLabel[] = [];
 /** Inbox: the conversations in the inbox, as a mail app lists them, with what Mild thinks of each; a search looks through all the mail Mild keeps. */
 export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const manage = useManage();
-  const [search, setSearch] = useSearch();
+  // The list follows the address, which follows the box once typing pauses.
+  const [typed, setTyped] = useSearch(250);
+  const [search] = useParam('q');
   const [label, setLabel] = useParam('label');
   // Everything is the list unnarrowed, with nothing in the address.
   const [asked, setView] = useParam<Shown | ''>('view', VIEWS);
@@ -98,7 +101,8 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const refs = threads.map((t) => ({ ...newest(t), subject: t.subject, threadId: t.threadId }));
   useEffect(() => readTopAhead(refs));
   useEffect(() => keepFound(q, list.found), [q, list.found]);
-  const { selected, setSelected, hands } = useHands({ threads, refs, press, block });
+  const offered = useSearchSuggestions(typed);
+  const { selected, setSelected, hands } = useHands({ threads, refs, press, block, opened: () => rememberSearch(q) });
   const chosen = threads.filter((t) => selected.has(threadKey(t)));
   const act = (what: 'archive' | 'spam' | 'read' | 'unread') => press(chosen, what, () => setSelected(new Set()));
 
@@ -126,7 +130,13 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
       }
     >
       <ListView
-        search={{ value: search, onChange: setSearch, placeholder: 'Search mail', ask: { onAsk: () => ask.ask(search.trim()), busy: ask.busy } }}
+        search={{
+          value: typed,
+          onChange: setTyped,
+          placeholder: 'Search mail',
+          ask: { onAsk: () => ask.ask(typed.trim()), busy: ask.busy },
+          suggestions: offered,
+        }}
         view={{ label: 'Show', value: shown, options: VIEWS, onChange: (next) => setView(next === 'all' ? '' : (next as Shown)) }}
         filters={{
           active: [

@@ -17,6 +17,7 @@ export { Figure, Figures } from './figures.tsx';
 export { HoverCard } from './hover-card.tsx';
 export { setShortcutsOn, useShortcutsOn } from './keys.tsx';
 export { FilterGroup, ListView, Pager } from './list-view.tsx';
+export type { Suggestion } from './search-input.tsx';
 export { MailFrame } from './mail-frame.tsx';
 export { Quoted } from './quoted.tsx';
 export { MailboxSwitch } from './mailbox.tsx';

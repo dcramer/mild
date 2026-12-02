@@ -45,7 +45,7 @@ test.describe('On a phone', () => {
     expect(await onFirstScreen(conversations(page))).toBeGreaterThanOrEqual(7);
     await sideScroll(page).toBe(0);
 
-    const search = bar(page).getByRole('searchbox', { name: 'Search mail' });
+    const search = bar(page).getByRole('combobox', { name: 'Search mail' });
     await expect(bar(page).getByRole('button', { name: 'Menu' })).toBeVisible();
     await search.fill('1042');
     await expect(conversations(page)).toHaveCount(1);
@@ -63,7 +63,7 @@ test.describe('On a phone', () => {
   test('pressing the search makes it a screen of its own: the filters, then what it finds, and Back leaves it', async ({ page }) => {
     await page.goto('/inbox');
     await expect(conversations(page).first()).toBeVisible();
-    const search = bar(page).getByRole('searchbox', { name: 'Search mail' });
+    const search = bar(page).getByRole('combobox', { name: 'Search mail' });
     const leave = bar(page).getByRole('button', { name: 'Back' });
     const filters = page.getByRole('complementary', { name: 'Filters' });
     const suggestion = page.getByRole('row').filter({ hasText: 'Keep Receipts from' });
@@ -142,7 +142,7 @@ test.describe('On a phone', () => {
   test('a phone on its side keeps the layout of a phone', async ({ page }) => {
     await page.setViewportSize({ width: PHONE.height, height: PHONE.width });
     await page.goto('/inbox');
-    await expect(bar(page).getByRole('searchbox', { name: 'Search mail' })).toBeVisible();
+    await expect(bar(page).getByRole('combobox', { name: 'Search mail' })).toBeVisible();
     // The tab bar's: the rail is not drawn.
     await expect(sections(page)).toHaveCount(1);
     await expect(sections(page).getByRole('link', { name: 'Inbox' })).toHaveAttribute('aria-current', 'page');
