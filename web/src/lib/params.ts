@@ -236,13 +236,14 @@ export function useParam<T extends string = string>(name: string, options?: read
  */
 export function useSearch(delay = 0, also: Record<string, string> = {}): [string, (typed: string) => void] {
   const [q] = useParam('q');
-  // What was typed, over the address's `q` as it was then.
+  const query = useSyncExternalStore(subscribe, current, () => '');
+  // What was typed, over the address as it was then: any move of the address since (Back, a section, Ask) drops it.
   const [typed, setTyped] = useState<{ text: string; over: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   if (delay === 0) return [q, (text) => searchFor(text, also)];
   return [
-    typed !== null && typed.over === q ? typed.text : q,
+    typed !== null && typed.over === query ? typed.text : q,
     (text) => {
       clearTimeout(timer.current);
       // Emptied, it is left at once.
@@ -251,14 +252,13 @@ export function useSearch(delay = 0, also: Record<string, string> = {}): [string
         setTyped(null);
         return;
       }
-      const over = paramNow('q');
+      const over = current();
       setTyped({ text, over });
       timer.current = setTimeout(() => {
         const trimmed = text.trim();
-        // Back, or a section pressed, took the address elsewhere since.
-        if (trimmed === over || paramNow('q') !== over) return;
+        if (current() !== over || trimmed === paramNow('q')) return;
         searchFor(trimmed, also);
-        setTyped({ text, over: trimmed });
+        setTyped({ text, over: current() });
       }, delay);
     },
   ];
