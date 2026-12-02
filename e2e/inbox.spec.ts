@@ -7,7 +7,7 @@ import { dismiss, putAway, failureToast, toast } from './toast.ts';
 import { patchJson, forward, requestsTo } from './network.ts';
 import { mailWindow, settings, settingsInbox } from './settings.ts';
 import { ME } from './mailboxes.ts';
-import { proposedRule, inboxRow, inboxRows, inboxSearch } from './inbox.ts';
+import { proposedRule, inboxRow, inboxRows, inboxSearch, searchInbox } from './inbox.ts';
 import { ruleDialog } from './rule.ts';
 
 // Run in the page, which e2e is typed without: as text.
@@ -121,7 +121,7 @@ test.describe('Inbox', () => {
     await page.getByRole('radio', { name: 'Needs you' }).click();
     await expect(inboxRows(page)).toHaveCount(9);
     await expect(inboxRow(page, 'This week in widgets')).toHaveCount(0);
-    await inboxSearch(page).fill('utility');
+    await searchInbox(page, 'utility');
     await expect(inboxRows(page)).toHaveCount(1);
   });
 
