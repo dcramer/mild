@@ -1,5 +1,5 @@
 import { expect, test } from './fixture.ts';
-import { boxOf, param, query } from './wait.ts';
+import { boxOf, param, pointAt, query } from './wait.ts';
 import { choose, row } from './parts.ts';
 import { openMessage, back, reader, readerHeading } from './reader.ts';
 import { messageQuery } from './navigation.ts';
@@ -77,6 +77,50 @@ test.describe('Working through For review', () => {
     await expect(reviewSearch(page)).toBeFocused();
     await page.keyboard.type('Grace');
     await expect(reviewRows(page)).toHaveCount(1);
+  });
+
+  test('after arrows, pointing at a row lights only that row', async ({ page }) => {
+    await page.goto('/');
+    await expect(reviewRows(page)).toHaveCount(9);
+    await pointAt(row(page, 'Lunch on Thursday?'));
+    await row(page, 'Lunch on Thursday?').focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'Notes from the review')).toBeFocused();
+    // Leave and return: a no-op hover on Lunch (pointer still there from before the arrows) would not fire.
+    await pointAt(row(page, 'Notes from the review'));
+    await pointAt(row(page, 'Lunch on Thursday?'));
+    await expect(row(page, 'Lunch on Thursday?')).toBeFocused();
+    await expect(row(page, 'Notes from the review')).not.toBeFocused();
+  });
+
+  test('hover arms L and Y on that row; arrows continue from it; an answer leaves the keys on the next', async ({ page }) => {
+    await page.goto('/');
+    await expect(reviewRows(page)).toHaveCount(9);
+    // Pointer alone is enough: L opens what it is on that row (Unlabelled has nothing for Y to agree).
+    await pointAt(row(page, 'Lunch on Thursday?'));
+    await page.keyboard.press('l');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    // Escape leaves focus in the combobox; put it back on the row so arrows move the list, not the closed select.
+    await row(page, 'Lunch on Thursday?').focus();
+
+    // Keys then move from that row, not from the top.
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'Notes from the review')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'Winter sale starts now')).toBeFocused();
+
+    // Keys move focus while the pointer stays put; moving the pointer onto a row again makes that the one Y answers.
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'Disk 91% full on db-2')).toBeFocused();
+    await pointAt(row(page, 'Disk 91% full on db-2'));
+    await pointAt(row(page, 'Winter sale starts now'));
+    await page.keyboard.press('y');
+    await expect(row(page, 'Winter sale starts now')).toHaveCount(0);
+    await expect(row(page, 'Disk 91% full on db-2')).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(row(page, 'Replica lag on db-3')).toBeFocused();
   });
 
   test('the arrows move through the rows, and step the panel left and right', async ({ page }) => {

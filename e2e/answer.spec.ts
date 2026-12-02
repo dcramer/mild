@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { makeRule, proposal, ruleDialog, ruleFromMessage, seededRulesOnly } from './rule.ts';
 import { expect, refused, test, PHONE } from './fixture.ts';
-import { boxOf, param, query } from './wait.ts';
+import { boxOf, param, pointAt, query } from './wait.ts';
 import { choose, row } from './parts.ts';
 import { openMessage, back, reader, readerHeading } from './reader.ts';
 import { forReviewLink, messageQuery } from './navigation.ts';
@@ -17,6 +17,7 @@ test.describe('Answering mail', () => {
     await row(page, 'Winter sale starts now').getByRole('button', { name: 'Agree: Marketing' }).click();
     await expect(toast(page, 'Winter sale starts now')).toContainText(/Archived\s*to\s*Marketing/);
     await expect(row(page, 'Winter sale starts now')).toHaveCount(0);
+    await expect(row(page, 'Disk 91% full on db-2')).toBeFocused();
     await expect(forReviewLink(page)).toHaveAccessibleName('For review 11');
     await expect(reader(page)).toHaveCount(0);
     await query(page).toBe('');
@@ -33,6 +34,31 @@ test.describe('Answering mail', () => {
     await expect(store).toHaveCount(0);
     await expect(forReviewLink(page)).toHaveAccessibleName('For review 11');
     await expect(reader(page)).toHaveCount(0);
+  });
+
+  test('L opens what it is on the focused row, and Y agrees', async ({ page }) => {
+    await page.goto('/');
+    await row(page, 'Winter sale starts now').focus();
+    await page.keyboard.press('y');
+    await expect(toast(page, 'Winter sale starts now')).toContainText(/Archived\s*to\s*Marketing/);
+    await expect(row(page, 'Winter sale starts now')).toHaveCount(0);
+    await expect(row(page, 'Disk 91% full on db-2')).toBeFocused();
+
+    await row(page, '48 hours only: 30% off').focus();
+    await page.keyboard.press('l');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.getByRole('option', { name: 'Marketing', exact: true }).click();
+    await expect(toast(page, '48 hours only: 30% off')).toBeVisible();
+    await expect(row(page, '48 hours only: 30% off')).toHaveCount(0);
+  });
+
+  test('hovering a row is enough for Y to agree and advance', async ({ page }) => {
+    await page.goto('/');
+    await pointAt(row(page, 'Winter sale starts now'));
+    await page.keyboard.press('y');
+    await expect(toast(page, 'Winter sale starts now')).toContainText(/Archived\s*to\s*Marketing/);
+    await expect(row(page, 'Winter sale starts now')).toHaveCount(0);
+    await expect(row(page, 'Disk 91% full on db-2')).toBeFocused();
   });
 
   test('picking Mild’s own label from the list answers it too', async ({ page }) => {
