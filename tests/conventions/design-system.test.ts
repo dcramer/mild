@@ -123,6 +123,7 @@ describe('as little chrome as it takes', () => {
     'answer-picker.tsx',
     'select.tsx',
     'recipients.tsx',
+    'mention-list.tsx',
     'toast.tsx',
     'hover-card.tsx',
     'popover.tsx',

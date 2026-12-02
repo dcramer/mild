@@ -170,6 +170,41 @@ test.describe('with Inbox on', () => {
     await expect(page.getByRole('option')).toHaveCount(0);
   });
 
+  test('@ or + and a name in the text suggests whom to name, as Gmail does: a pick is their name there, and on To unless they are on it or Cc', async ({
+    page,
+  }) => {
+    await page.goto('/inbox');
+    await compose(page).click();
+    const writing = composer(page, 'New message');
+    const to = recipients(writing, 'To');
+    await writing.getByRole('button', { name: 'Cc', exact: true }).click();
+    await page.keyboard.type('grace@example.net,');
+    const text = writing.getByRole('textbox', { name: 'Message' });
+    await text.click();
+    await page.keyboard.type('Thanks +lovel');
+    await expect(page.getByRole('option', { name: /Ada Lovelace/ })).toContainText('ada@example.org');
+    await page.keyboard.press('Enter');
+    await expect(text).toHaveValue('Thanks +Ada Lovelace ');
+    await expect(to.chip('Ada Lovelace <ada@example.org>')).toBeVisible();
+
+    await page.keyboard.type('and @grace');
+    await page.getByRole('option', { name: /Grace Hopper/ }).click();
+    await expect(text).toHaveValue('Thanks +Ada Lovelace and @Grace Hopper ');
+    // On Cc already, she stays there.
+    await expect(to.chips).toHaveCount(1);
+    await expect(recipients(writing, 'Cc').chips).toHaveCount(1);
+    await expect(text).toBeFocused();
+
+    // Escape closes the list and leaves the draft open; the address typed out is no one to name.
+    await page.keyboard.type('@lovel');
+    await expect(page.getByRole('option')).not.toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await expect(writing).toBeVisible();
+    await page.keyboard.type(' ada@example');
+    await expect(page.getByRole('option')).toHaveCount(0);
+  });
+
   test('attaches files, which go with the mail, and one taken off does not', async ({ page, sift }) => {
     await page.goto('/inbox');
     await compose(page).click();
