@@ -596,6 +596,13 @@
       "when": 1796177297348,
       "tag": "0084_search_version",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796180489100,
+      "tag": "0085_opened_text",
+      "breakpoints": true
     }
   ]
 }

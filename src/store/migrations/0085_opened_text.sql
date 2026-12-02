@@ -1,0 +1,1 @@
+ALTER TABLE "mail_bodies" ADD COLUMN "opened_at" bigint;

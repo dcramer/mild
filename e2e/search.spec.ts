@@ -101,6 +101,20 @@ test.describe('Search', () => {
       await expect(inboxRows(page)).toHaveCount(1);
     });
 
+    test('asks Gmail for older mail than Inbox keeps, and keeps the text of what is opened', async ({ page }) => {
+      await page.goto('/inbox');
+      await searchInbox(page, 'lunch');
+      await expect(inboxRow(page, 'Lunch on Thursday?')).toBeVisible();
+      await page.getByRole('button', { name: 'Search older mail in Gmail' }).click();
+      const older = page.getByRole('row').filter({ hasText: 'Lunch?' }).filter({ hasNotText: 'Thursday' }).filter({ visible: true });
+      await expect(older).toBeVisible();
+      await expect(page.getByRole('button', { name: 'More from Gmail' })).toHaveCount(0);
+
+      await older.getByRole('cell').nth(1).click();
+      await expect(readerHeading(page, 'Lunch?')).toBeVisible();
+      await expect(page.getByRole('article').getByText('Lunch one day?')).toBeVisible();
+    });
+
     test.describe('on a phone', () => {
       test.use({ viewport: PHONE });
 

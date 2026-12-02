@@ -99,6 +99,19 @@ export interface Controls {
   ): Promise<{ id: string; threadId: string }>;
   /** Take a draft out of Gmail's Drafts (`dropGmailDraft`): it was sent, discarded, or moved to another mailbox. */
   dropDraft(db: Sql, draft: { id: string; accountId: string; gmailId: string }): Promise<void>;
+  /**
+   * A page of what Gmail finds for `q` in these of the person's mailboxes, beyond what Inbox keeps the text of, each new to
+   * Mild recorded from its headers (`findOlder`). `next` goes on from where each mailbox's page ended; nothing beyond the
+   * window is found when Inbox keeps all of it.
+   */
+  findOlder(
+    db: Sql,
+    mailboxes: readonly string[],
+    q: string,
+    next: Record<string, string> | null,
+  ): Promise<{ found: { accountId: string; messageId: string }[]; next: Record<string, string> | null }>;
+  /** Read a message the person opened whole once, and keep its text whatever the window (`keepOpened`). False when Inbox is off or Mild never recorded it. */
+  keepOpened(db: Sql, message: { accountId: string; messageId: string }): Promise<boolean>;
   /** A message's files, read from Gmail once for mail Inbox kept before it kept these. */
   attachments(db: Sql, message: { accountId: string; messageId: string }): Promise<{ part: string; name: Confidential; type: Confidential; size: number }[]>;
   /** One of a message's files, by its part, fetched from Gmail. */

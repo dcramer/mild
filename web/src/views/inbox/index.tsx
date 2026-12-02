@@ -45,6 +45,7 @@ import { useConversations } from './conversations.ts';
 import { useHands } from './hands.ts';
 import { type Listed, byPeriod, newest, useRows } from './listed.ts';
 import { ProposalRow } from './proposal-row.tsx';
+import { OlderMail } from './older.tsx';
 import { ThreadRow } from './thread-row.tsx';
 
 /** What Inbox shows: its conversations, narrowed or not, or the mail begun and not sent. */
@@ -225,6 +226,10 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
             {list.more ? <More onReach={list.next} /> : null}
           </>
         )}
+        {/* What Inbox keeps the text of is searched first; Gmail is asked for what is older only once that has run out. */}
+        {q !== '' && !drafting && !waiting && !list.more && manage.data?.mailWindow !== 'all' ? (
+          <OlderMail key={q} q={q} words={list.found} rowOf={rowOf} />
+        ) : null}
       </ListView>
     </PullToRefresh>
   );

@@ -1,10 +1,11 @@
 'use client';
 import { useState } from 'react';
 import { type MessageDetail, api } from '@/lib/api/endpoints.ts';
+import { useKeepOpened, useManage } from '@/lib/api/reads.ts';
 import { FACTS, type FactAnswer, factWords } from '@/lib/words.ts';
 import { capitalised } from '@/lib/format.ts';
 import { type RuleStart, factStart, listStart } from '@/lib/rule-start.ts';
-import { Button, type Found, Heads, MailFrame, Marked, Quoted, RowActions, Section, Sub, Table, Td, TextPress, Th, Tr } from '@/system';
+import { Button, Failure, type Found, Heads, MailFrame, Marked, Quoted, RowActions, Section, Sub, Table, Td, TextPress, Th, Tr } from '@/system';
 import { useFound } from './found.ts';
 import { splitQuoted, splitSignature } from '@/lib/quoted.ts';
 import { reveal } from '@/lib/reveal.ts';
@@ -114,9 +115,7 @@ export function MessageBody({ detail, view }: { detail: MessageDetail; view: Pic
           words={words}
         />
       ) : detail.body === null ? (
-        <p className="text-muted-foreground">
-          Mild does not hold this message’s text. It keeps it only while the message waits on you, and for good once you have answered for it.
-        </p>
+        <NoText detail={detail} />
       ) : reveal(detail.body) === '' ? (
         <p className="text-muted-foreground">This message has no readable text, or is no longer in Gmail.</p>
       ) : (
@@ -124,6 +123,23 @@ export function MessageBody({ detail, view }: { detail: MessageDetail; view: Pic
       )}
     </div>
   );
+}
+
+/**
+ * A message whose text Mild holds none of. With Inbox on it is read from Gmail once and kept: mail a search of Gmail found
+ * beyond the window, or inbox mail not read yet.
+ */
+function NoText({ detail }: { detail: MessageDetail }) {
+  const inbox = useManage().data?.mail === true;
+  const keeping = useKeepOpened(detail.accountId, detail.messageId, inbox);
+  if (!inbox || keeping.data === false)
+    return (
+      <p className="text-muted-foreground">
+        Mild does not hold this message’s text. It keeps it only while the message waits on you, and for good once you have answered for it.
+      </p>
+    );
+  if (keeping.error) return <Failure>{keeping.error.message}</Failure>;
+  return <p className="text-muted-foreground">Reading it from Gmail…</p>;
 }
 
 const UNSUBSCRIBE = {

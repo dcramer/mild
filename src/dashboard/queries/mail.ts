@@ -63,6 +63,8 @@ export interface ThreadQuery {
   since?: number | undefined;
   /** What `newer_than:` and `older_than:` count back from. */
   now?: number;
+  /** Only the conversations of these messages: what a search of Gmail found (`findOlder`). */
+  found?: readonly { accountId: string; messageId: string }[];
 }
 
 /** Spam and Trash are not looked through, as Gmail's search does not, unless it is asked to (`in:spam`). */
@@ -95,10 +97,16 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
   const search = searchOf(query.q ?? '', query.now ?? Date.now());
   const { folder } = query;
   const named = search?.label.length ? await labelsNamed(db, search.label) : null;
-  if (named?.length === 0) return { threads: [], next: null, found: [] };
+  if (named?.length === 0 || query.found?.length === 0) return { threads: [], next: null, found: [] };
   // Words are found in kept text, so only by reading it; the other filters are the record's.
   const reading = search !== null && search.clauses.length > 0;
-  const everywhere = folder !== undefined || search !== null || (query.from ?? []).length > 0 || (query.domain ?? []).length > 0 || query.since !== undefined;
+  const everywhere =
+    folder !== undefined ||
+    search !== null ||
+    query.found !== undefined ||
+    (query.from ?? []).length > 0 ||
+    (query.domain ?? []).length > 0 ||
+    query.since !== undefined;
   const inInbox = alias(messages, 'in_inbox');
   const hit = alias(messages, 'hit');
   const threads = db
@@ -144,6 +152,30 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
                     hitBy(hit, search),
                     byWords(search) ? isNotNull(mailBodies.messageId) : undefined,
                     mayMatch(db, mailBodies.search, mailBodies.searchVersion, search),
+                  ),
+                ),
+            )
+          : undefined,
+        query.found
+          ? exists(
+              db
+                .select({ one: sql`1` })
+                .from(hit)
+                .where(
+                  and(
+                    eq(hit.accountId, messages.accountId),
+                    eq(hit.threadId, messages.threadId),
+                    or(
+                      ...[...Map.groupBy(query.found, (f) => f.accountId)].map(([accountId, found]) =>
+                        and(
+                          eq(hit.accountId, accountId),
+                          inArray(
+                            hit.id,
+                            found.map((f) => f.messageId),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
             )

@@ -96,13 +96,28 @@ export async function recordKept(db: Sql, accountId: string, mail: { facts: Mess
   return kept === true;
 }
 
-/** Keep the text of a message Mild has recorded, and add what reading it whole showed to its facts. Only while Inbox is on. Returns false when Inbox was off. */
-export async function keepText(db: Sql, accountId: string, messageId: string, text: Text, now: number): Promise<boolean> {
+/**
+ * Record what a search of Gmail beyond Inbox's window found that Mild never recorded, from its headers, decided like
+ * `recordKept`'s. Only while Inbox is on. Returns false when Inbox was off.
+ */
+export async function recordFound(db: Sql, accountId: string, found: readonly MessageFacts[], now: number): Promise<boolean> {
+  const kept = await whileInboxOn(db, async (tx) => {
+    await insertMessages(tx, accountId, found, now, { decided: true });
+    return true;
+  });
+  return kept === true;
+}
+
+/**
+ * Keep the text of a message Mild has recorded, and add what reading it whole showed to its facts. `opened`: the person
+ * opened it, so it is kept outside the window too (`openedAt`). Only while Inbox is on. Returns false when Inbox was off.
+ */
+export async function keepText(db: Sql, accountId: string, messageId: string, text: Text, now: number, opened = false): Promise<boolean> {
   const kept = await whileInboxOn(db, async (tx) => {
     const envelope = await envelopeOf(tx, accountId, messageId);
     await tx
       .insert(mailBodies)
-      .values(bodyOf(tx, accountId, messageId, text, envelope, now))
+      .values({ ...bodyOf(tx, accountId, messageId, text, envelope, now), ...(opened ? { openedAt: now } : {}) })
       .onConflictDoNothing();
     await tx
       .update(messages)

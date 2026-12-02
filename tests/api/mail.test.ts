@@ -74,6 +74,41 @@ describe('Inbox, turned on and off', () => {
   });
 });
 
+describe('searching Gmail beyond what Inbox keeps', () => {
+  it('lists what Gmail finds older than the window from its headers, and keeps the text of one opened, each read once', async () => {
+    const sift = await start();
+    const box = fake.google.mailbox(ME);
+    const old = box.deliver(
+      { from: 'Ada <ada@example.com>', subject: 'Plans from long ago', text: 'The old plans.', at: AT - 400 * DAY, labelIds: [] },
+      { quietly: true },
+    );
+    const me = await sift.settled(ME);
+    expect((await me.call('POST', '/api/mail/on', { on: true, window: 'year' })).status).toBe(200);
+    await sift.work();
+    expect(threadsOf(await me.call('GET', '/api/mail/threads?q=plans'))).toEqual([]);
+
+    const found = await me.call('POST', '/api/mail/older', { q: 'plans' });
+    expect(found.status).toBe(200);
+    expect(threadsOf(found).map((t) => ({ threadId: t.threadId, subject: t.subject, place: t.place }))).toEqual([
+      { threadId: old, subject: 'Plans from long ago', place: 'archived' },
+    ]);
+    expect(found.body['next']).toBeNull();
+    const reads = () => box.asked('users.messages.get', old).map((r) => r.format);
+    expect(reads()).toEqual(['metadata']);
+    await me.call('POST', '/api/mail/older', { q: 'plans' });
+    expect(reads()).toEqual(['metadata']);
+    expect((await me.call('GET', `/api/message?id=${old}`)).body).toMatchObject({ body: null });
+
+    expect((await me.call('POST', '/api/mail/keep', { accountId: ME, messageId: old })).body).toEqual({ kept: true });
+    expect((await me.call('GET', `/api/message?id=${old}`)).body).toMatchObject({ body: 'The old plans.' });
+    expect((await me.call('POST', '/api/mail/keep', { accountId: ME, messageId: old })).body).toEqual({ kept: true });
+    expect(reads()).toEqual(['metadata', 'full']);
+    // Kept, it is found by its words from then on, and upkeep lets go of it no more than of the window's mail.
+    await sift.work();
+    expect(threadsOf(await me.call('GET', '/api/mail/threads?q=plans')).map((t) => t.threadId)).toEqual([old]);
+  });
+});
+
 describe('reading mail', () => {
   it('lists the inbox’s conversations newest first, and gives one oldest first with each message’s text and HTML', async () => {
     const { box, me, arrives } = await withInbox();

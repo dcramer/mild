@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { memoryEphemeral } from '../src/ephemeral/ephemeral.ts';
 import { recordDecision } from '../src/store/decisions.ts';
-import { keepText, recordKept } from '../src/store/kept.ts';
+import { keepText, recordFound, recordKept } from '../src/store/kept.ts';
 import { listUndecided, recordSync } from '../src/store/messages.ts';
 import { setMail } from '../src/store/preferences.ts';
 import type { Sql } from '../src/store/sql.ts';
@@ -229,6 +229,28 @@ describe('retention while Inbox is on', () => {
     await setMail(db, false);
     expect(await pruneOld(db, NOW)).toBe(1);
     expect(await ids('messages', 'id')).toEqual(['kept-new']);
+  });
+});
+
+describe('mail opened from a search of Gmail beyond the window', () => {
+  it('is kept with its text however the window narrows, while what was found and not opened goes at the next upkeep', async () => {
+    await setMail(db, true, { now: NOW, window: 'three_years' });
+    const old = NOW - 2 * YEAR;
+    await recordFound(
+      db,
+      ACCOUNT,
+      [facts({ messageId: 'opened', receivedAt: old, labelIds: [] }), facts({ messageId: 'found', receivedAt: old, labelIds: [] })],
+      NOW,
+    );
+    expect(await keepText(db, ACCOUNT, 'opened', { text: 'Text.', html: null, read: { hasAttachments: false } }, NOW, true)).toBe(true);
+
+    await setMail(db, true, { now: NOW, window: 'year' });
+    expect(await ids('mail_bodies')).toEqual(['opened']);
+    expect(await pruneOld(db, NOW)).toBe(1);
+    expect(await ids('messages', 'id')).toEqual(['opened']);
+
+    await setMail(db, false);
+    expect(await ids('mail_bodies')).toEqual([]);
   });
 });
 

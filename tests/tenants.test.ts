@@ -184,6 +184,12 @@ beforeEach(async () => {
     // Whatever is asked for, it would answer with that person's mail: only the route's own check keeps it from the wrong person.
     send: async (_db, { accountId, threadId }) => (calls.push(`send ${accountId} ${threadId}`), { id: 's', threadId: threadId ?? 's' }),
     attachments: async (_db, { accountId }) => (calls.push(`attachments ${accountId}`), []),
+    // Whatever is asked for, it finds a message of Alpha's: only the route's scope keeps it from the wrong person.
+    findOlder: async (_db, mailboxes) => (
+      calls.push(`older ${mailboxes.join(',')}`),
+      { found: [{ accountId: ALPHA, messageId: `m-${MARK[ALPHA]}` }], next: null }
+    ),
+    keepOpened: async (_db, { accountId }) => (calls.push(`keep ${accountId}`), true),
     // The file of whichever mailbox is asked for: only the route's scope keeps it from the wrong person.
     file: async (_db, { accountId }) => ({ name: `${MARK[accountId]}.pdf`, type: 'application/pdf', data: Buffer.from(`File ${MARK[accountId]}`) }),
     dropDraft: async (_db, { accountId }) => void calls.push(`drop draft ${accountId}`),
@@ -406,6 +412,7 @@ describe("nobody sees or changes another person's mail", () => {
       ],
       ['/api/mail/send', { ...mail(BRAVO), subject: 'Hi', uploads: ['up-alpha'] }, { ...mail(BRAVO), subject: 'Hi', uploads: ['up-nobody'] }],
       ['/api/mail/attachments', { accountId: ALPHA, messageId: `m-${MARK[ALPHA]}` }, { accountId: NOBODY, messageId: `m-${MARK[ALPHA]}` }],
+      ['/api/mail/keep', { accountId: ALPHA, messageId: `m-${MARK[ALPHA]}` }, { accountId: NOBODY, messageId: `m-${MARK[ALPHA]}` }],
       ['/api/mail/upload/piece', { id: 'up-alpha', piece: 0, data: 'AA==' }, { id: 'up-nobody', piece: 0, data: 'AA==' }],
       ['/api/mail/upload/remove', { id: 'up-alpha' }, { id: 'up-nobody' }],
       ['/api/mail/drafts/save', draftOf(ALPHA), draftOf(NOBODY)],
@@ -461,12 +468,17 @@ describe("nobody sees or changes another person's mail", () => {
       ['/api/mail/drafts/remove', { id: 'd1' }],
     ] as const)
       expect((await call('POST', path, BRAVO, body)).status, path).toBe(200);
+    // Gmail is searched in their own mailboxes, and what it lists is only what is theirs.
+    const older = await call('POST', '/api/mail/older', BRAVO, { q: 'alpha' });
+    expect(older.status).toBe(200);
+    expect(older.text).not.toContain(MARK[ALPHA]);
     expect(calls.filter((c) => c !== 'check')).toEqual([
       `chatgpt ${bravo}`,
       `finish ${bravo}`,
       `key openai ${bravo}`,
       `signout openai ${bravo}`,
       `ask ${BRAVO}`,
+      `older ${BRAVO}`,
     ]);
     expect(await preferences(await dbOf(BRAVO))).toMatchObject({
       active: true,
