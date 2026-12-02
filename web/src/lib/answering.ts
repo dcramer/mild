@@ -99,6 +99,9 @@ function replyDraft(message: MessageDetail, choices: readonly From[], all: boole
   return emptyDraft(answeredFrom(message, choices), { to, cc, showCc: cc.length > 0 });
 }
 
+/** Whether Reply all would go to anyone Reply would not. */
+export const repliesAll = (message: MessageDetail, choices: readonly From[]) => replyDraft(message, choices, true).cc.length > 0;
+
 /** How a reply or forward of `message` starts. */
 export const startOf = (message: MessageDetail, choices: readonly From[], what: Exclude<Writing, { kind: 'new' }>) =>
   what.kind === 'reply' ? replyDraft(message, choices, what.all) : forwardDraft(message, choices);

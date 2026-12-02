@@ -333,6 +333,26 @@ test.describe('The reader, from Inbox', () => {
       await expect(open.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
     });
 
+    test('to several people, has Reply all at the bottom, and Reply and Forward on its ▴', async ({ page }) => {
+      await page.goto('/inbox');
+      await page.getByRole('row').filter({ hasText: 'Notes from the review' }).click();
+      const open = reader(page);
+      const all = open.getByRole('button', { name: 'Reply all', exact: true });
+      const other = open.getByRole('button', { name: 'Reply or forward' });
+      const [press, more] = await Promise.all([boxOf(all), boxOf(other)]);
+      expect(press.y + press.height).toBeCloseTo(PHONE.height, 0);
+      expect(more.y + more.height).toBeCloseTo(PHONE.height, 0);
+      expect(press.x + press.width).toBeLessThanOrEqual(more.x);
+      await all.click();
+      await expect(composer(page, 'Reply to all')).toBeVisible();
+      await composer(page, 'Reply to all').getByRole('button', { name: 'Discard' }).click();
+
+      await other.click();
+      await expect(page.getByRole('menuitem')).toHaveText(['Reply', 'Forward']);
+      await page.getByRole('menuitem', { name: 'Reply' }).click();
+      await expect(composer(page, 'Reply')).toBeVisible();
+    });
+
     test('Label opens a sheet of every label; the pick is saved as the dropdown saves it, and the conversation stays', async ({ page }) => {
       await page.goto('/inbox');
       await page.getByRole('row').filter({ hasText: 'Lunch on Thursday?' }).click();

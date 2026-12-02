@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, PHONE } from './fixture.ts';
 import { boxOf, param, path, sideScroll } from './wait.ts';
-import { readerHeading, reader } from './reader.ts';
+import { back, readerHeading, reader } from './reader.ts';
 import { reviewRows } from './review.ts';
 import { failureToast, toast, toasts } from './toast.ts';
 import { composer, readSent, sendNow, recipients } from './composer.ts';
@@ -640,7 +640,7 @@ test.describe('with Inbox on', () => {
     await inboxRow(page, 'Lunch on Thursday?').getByRole('cell').nth(2).click();
     const open = reader(page);
     // Its key is bound once the press is drawn.
-    await expect(open.getByRole('button', { name: /^Reply all(?!,)/ })).toBeVisible();
+    await expect(open.getByRole('button', { name: /^Reply(?! to | all|,)/ })).toBeVisible();
     await page.keyboard.press('r');
     const writing = composer(page, 'Reply');
     await expect(writing.getByRole('button', { name: /^To Ada Lovelace/ })).toBeVisible();
@@ -785,7 +785,7 @@ test.describe('with Inbox on', () => {
     await page.goto('/inbox');
     await inboxRow(page, 'Lunch on Thursday?').getByRole('cell').nth(2).click();
     // Its key is bound once the press is drawn.
-    await expect(reader(page).getByRole('button', { name: /^Reply all(?!,)/ })).toBeVisible();
+    await expect(reader(page).getByRole('button', { name: /^Reply(?! to | all|,)/ })).toBeVisible();
     await page.keyboard.press('r');
     const writing = composer(page, 'Reply');
     const text = writing.getByRole('textbox', { name: 'Message' });
@@ -870,6 +870,32 @@ test.describe('with Inbox on', () => {
     // Gmail's copy, in its place, draws it the same.
     await expect(mine).not.toContainText('Sending…');
     await expect(mine.getByText(/Lists, example\.org/)).toHaveCSS('color', FAINT);
+  });
+
+  test('Under mail to several people Reply all is the press, and Reply is on its ▾ and R; to one person, Reply is', async ({ page }) => {
+    await page.goto('/inbox');
+    await inboxRow(page, 'Notes from the review').getByRole('cell').nth(2).click();
+    const open = reader(page);
+    await open.getByRole('button', { name: /^Reply all(?!,)/ }).click();
+    let writing = composer(page, 'Reply to all');
+    await expect(writing.getByRole('button', { name: /^To Grace Hopper, reviewer1@example\.net, .+, reviewer12@example\.net: / })).toBeVisible();
+    await writing.getByRole('button', { name: 'Discard' }).click();
+
+    await open.getByRole('button', { name: 'Reply to the sender only' }).click();
+    await page.getByRole('menuitem', { name: 'Reply' }).click();
+    writing = composer(page, 'Reply');
+    await expect(writing.getByRole('button', { name: /^To Grace Hopper: / })).toBeVisible();
+    await writing.getByRole('button', { name: 'Discard' }).click();
+    await expect(writing).toHaveCount(0);
+    await page.keyboard.press('r');
+    await expect(composer(page, 'Reply')).toBeVisible();
+    await composer(page, 'Reply').getByRole('button', { name: 'Discard' }).click();
+
+    await back(page).click();
+    await inboxRow(page, 'Lunch on Thursday?').getByRole('cell').nth(2).click();
+    await expect(open.getByRole('button', { name: /^Reply(?! to | all|,)/ })).toBeVisible();
+    await expect(open.getByRole('button', { name: /^Reply all(?!,)/ })).toHaveCount(0);
+    await expect(open.getByRole('button', { name: 'Reply to the sender only' })).toHaveCount(0);
   });
 
   test('Reply all and Forward of an earlier message are behind one press on its head', async ({ page }) => {

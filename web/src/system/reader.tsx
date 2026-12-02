@@ -75,22 +75,58 @@ interface Press {
   disabled?: boolean;
   quiet?: boolean;
   icon?: ReactNode;
+  /** Other ways to do it, in a menu named `label` on a ▾ joined to it, their keys still live: Reply beside Reply all. */
+  more?: { label: string; presses: readonly { label: string; key: string; onPress: () => void }[] };
 }
 
 /**
- * Presses on what the reader shows, each with its key, on one line: Reply, Reply all and Forward under the conversation,
- * where they start as a message's text does, past its sender's avatar.
+ * Presses on what the reader shows, each with its key, on one line: Reply all (Reply on its ▾) and Forward under the
+ * conversation, where they start as a message's text does, past its sender's avatar.
  */
 export function Presses({ presses }: { presses: readonly Press[] }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 pl-[calc(var(--control)+--spacing(4))]">
-      {presses.map((p) => (
-        <Button key={p.label} {...(p.quiet ? { variant: 'quiet' as const } : {})} shortcut={p.key} disabled={p.disabled} onClick={p.onPress}>
-          {p.label}
-        </Button>
-      ))}
+      {presses.map((p) => {
+        const press = (
+          <Button
+            key={p.label}
+            {...(p.quiet ? { variant: 'quiet' as const } : {})}
+            className={p.more ? 'rounded-r-none' : undefined}
+            shortcut={p.key}
+            disabled={p.disabled}
+            onClick={p.onPress}
+          >
+            {p.label}
+          </Button>
+        );
+        if (!p.more) return press;
+        return (
+          <span key={p.label} className="flex gap-px">
+            {press}
+            <Menu
+              label={p.more.label}
+              align="end"
+              trigger={
+                <span className="flex size-(--control) w-7 items-center justify-center rounded-r-(--corner) bg-(--fill) hover:bg-(--fill-strong) in-data-popup-open:bg-(--fill-strong)">
+                  <ChevronDownIcon aria-hidden className="size-[1.15em]" />
+                </span>
+              }
+              items={p.more.presses.map((m) => ({ label: m.label, onSelect: m.onPress }))}
+            />
+            {p.more.presses.map((m) => (
+              <Bound key={m.label} label={m.label} keys={m.key} onPress={m.onPress} />
+            ))}
+          </span>
+        );
+      })}
     </span>
   );
+}
+
+/** A key for a press kept in a menu, which draws none. */
+function Bound({ label, keys, onPress }: { label: string; keys: string; onPress: () => void }) {
+  void useShortcut(keys, label, onPress);
+  return null;
 }
 
 /**

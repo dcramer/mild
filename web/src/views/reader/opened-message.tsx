@@ -14,7 +14,7 @@ import { keepStart } from '@/lib/rule-start.ts';
 import { outcomeName } from '@/lib/words.ts';
 import { AnswerPicker, Button, LabelPick, LabelSheet, Popover, Presses, Reader, type Thumb } from '@/system';
 import { Messages } from './messages.tsx';
-import { Answering } from './reply.tsx';
+import { Answering, useRepliesAll } from './reply.tsx';
 import { InboxSide, MessageSide } from './side.tsx';
 import { useWhatItIs } from './what-it-is.ts';
 
@@ -93,6 +93,7 @@ export function OpenedMessage({
   const written = compose ? writing(composeAs, answered) : null;
   // A digest is Mild's own: nothing to answer, and no label of its own to say.
   const reply = inInbox && compose && !detail.digest ? compose : undefined;
+  const toAll = useRepliesAll(detail);
   // Opened on an answer begun to any of its messages, as Gmail opens a conversation on its draft: once, as it opens.
   const begun = useAnswersBegun();
   const looked = useRef(false);
@@ -163,12 +164,21 @@ export function OpenedMessage({
           }}
         />
       ) : reply ? (
-        // On a phone Reply is at the bottom of the screen, and Reply all and Forward in each message's ⋮.
+        // On a phone these are at the bottom of the screen.
         <div className="phone:hidden">
           <Presses
             presses={[
-              { label: 'Reply', key: 'r', onPress: () => reply({ kind: 'reply', messageId: detail.messageId, all: false }) },
-              { label: 'Reply all', key: 'a', onPress: () => reply({ kind: 'reply', messageId: detail.messageId, all: true }) },
+              toAll
+                ? {
+                    label: 'Reply all',
+                    key: 'a',
+                    onPress: () => reply({ kind: 'reply', messageId: detail.messageId, all: true }),
+                    more: {
+                      label: 'Reply to the sender only',
+                      presses: [{ label: 'Reply', key: 'r', onPress: () => reply({ kind: 'reply', messageId: detail.messageId, all: false }) }],
+                    },
+                  }
+                : { label: 'Reply', key: 'r', onPress: () => reply({ kind: 'reply', messageId: detail.messageId, all: false }) },
               { label: 'Forward', key: 'f', onPress: () => reply({ kind: 'forward', messageId: detail.messageId }) },
             ]}
           />
