@@ -4,6 +4,7 @@ import { startTransition, useDeferredValue, useEffect, useState } from 'react';
 import type { useAsk } from '@/components/ask.tsx';
 import type { Copied } from '@/lib/copy.ts';
 import type { MailThread, MailView } from '@/lib/api/endpoints.ts';
+import type { Found } from '@/system';
 import { conversations, copiedKey, useWhole } from '@/lib/copy.ts';
 import { useOutbox } from '@/lib/waiting.ts';
 import { useStarted } from '@/lib/started.ts';
@@ -21,6 +22,7 @@ const LIST_KEPT_MS = 30 * 60_000;
 const COPY_PAGE = 100;
 /** Rows drawn first, more than a screen holds: on a phone, drawing a hundred at once is most of a second before any shows. */
 const FIRST_DRAWN = 30;
+const NONE: readonly Found[] = [];
 
 /**
  * The conversations Inbox lists, but those a press took off it, and whether they are still coming. The inbox is drawn
@@ -91,5 +93,7 @@ export function useConversations({
   const threads = listed.filter((t) => !hidden.has(threadKey(t)) && !pressed.has(copiedKey(t.accountId, t.threadId)));
   // An empty list is nothing only once the copy is whole, and drawn: the deferred list may still be behind it.
   const waiting = local ? !copy.isReady || (threads.length === 0 && (!whole || deferred !== copy.data)) : !server || pages.loading;
-  return { local, threads, waiting, more, next: local ? () => setReach((r) => r + COPY_PAGE) : pages.next, error: pages.error };
+  // What the search found by, to mark in what it found.
+  const found = local ? NONE : (pages.pages[0]?.found ?? NONE);
+  return { local, threads, found, waiting, more, next: local ? () => setReach((r) => r + COPY_PAGE) : pages.next, error: pages.error };
 }

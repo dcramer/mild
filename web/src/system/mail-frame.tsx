@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { cn } from '@/lib/utils.ts';
+import type { Found } from './type.tsx';
+
+const NONE: readonly Found[] = [];
 
 /** Taller than any message; a frame told more is being fed its own height back. */
 const TALLEST = 40_000;
@@ -28,16 +31,18 @@ function told(data: unknown): Told | null {
  * (`mailDocument`, src/dashboard/mail-html.ts). It runs nothing of the mail's and loads nothing from elsewhere; links open
  * in a new tab. Hidden until it has said how tall it is, so nothing jumps or flashes white; one that never says scrolls
  * inside, 70% of the screen tall. `onBlocked` is told when the message asked for images from elsewhere, which it did not
- * get, and `onPaper` when it is a design, which has original colours to show.
+ * get, and `onPaper` when it is a design, which has original colours to show. `words`, a search's, are marked in it.
  */
 export function MailFrame({
   src,
   title,
   onBlocked,
   onPaper,
+  words = NONE,
 }: {
   src?: string | undefined;
   title: string;
+  words?: readonly Found[];
   onBlocked?: (() => void) | undefined;
   onPaper?: (() => void) | undefined;
 }) {
@@ -67,6 +72,11 @@ export function MailFrame({
     return () => window.removeEventListener('message', heard);
   }, []);
   const sized = height !== null;
+  // The frame has no origin of its own to name: its script takes only what its parent says.
+  const marks = JSON.stringify(words);
+  useEffect(() => {
+    if (sized) frame.current?.contentWindow?.postMessage({ sift: 'mark', words: JSON.parse(marks) as unknown }, '*');
+  }, [sized, marks]);
   // A frame whose script never answered (a browser that refused it) still shows its message.
   useEffect(() => {
     const node = frame.current;

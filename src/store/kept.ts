@@ -1,12 +1,12 @@
 import { and, count, eq, inArray, isNull, lt, mailBodies, messages, notExists, or, preferences, readBodies, sql } from './query.ts';
 import type { Sql } from './sql.ts';
 import { openEnvelope, openPart, sealPart } from './content.ts';
-import { type Searched, searchIndex } from './search.ts';
+import { SEARCH_VERSION, type Searched, fileNames, searchIndex } from './search.ts';
 import { plain } from '../plain.ts';
 import { insertMessages } from './messages.ts';
 import type { ContentFacts } from '../triage/facts.ts';
 import { type Attachment, heldContent } from '../gmail/body.ts';
-import type { MessageFacts } from '../triage/types.ts';
+import type { Address, MessageFacts } from '../triage/types.ts';
 
 /**
  * Runs `write` only while Inbox is on, holding a share lock on the person's preferences: turning Inbox off waits for a write
@@ -34,7 +34,10 @@ const PREVIEW_CHARS = 400;
 /** The start of a message's text on one line, as a list shows it under the subject. */
 export const previewOf = (text: string): string => text.slice(0, PREVIEW_CHARS).replace(/\s+/g, ' ').trim();
 
-const bodyOf = (db: Sql, accountId: string, messageId: string, text: Text, envelope: Omit<Searched, 'text'>, now: number) => ({
+/** What a message's index is made from besides its text and its files. */
+type Envelope = Omit<Searched, 'text' | 'files'>;
+
+const bodyOf = (db: Sql, accountId: string, messageId: string, text: Text, envelope: Envelope, now: number) => ({
   accountId,
   messageId,
   bodyText: sealPart(db, accountId, messageId, 'text', text.text)!,
@@ -42,20 +45,29 @@ const bodyOf = (db: Sql, accountId: string, messageId: string, text: Text, envel
   attachments: text.attachments ? sealPart(db, accountId, messageId, 'attachments', JSON.stringify(text.attachments)) : null,
   picturesDue: drawsPictures(text.attachments ?? []),
   preview: sealPart(db, accountId, messageId, 'preview', previewOf(text.text)),
-  search: searchIndex(db, { ...envelope, text: text.text }),
+  search: searchIndex(db, { ...envelope, text: text.text, files: fileNames(text.attachments) }),
+  searchVersion: SEARCH_VERSION,
   fetchedAt: now,
 });
 
-/** What a recorded message's index is made from besides its text: its sender and subject, from its encrypted headers. */
-async function envelopeOf(db: Sql, accountId: string, messageId: string): Promise<Omit<Searched, 'text'>> {
+/** What a recorded message's index is made from besides its text: its sender, recipients and subject, from its encrypted headers. */
+async function envelopeOf(db: Sql, accountId: string, messageId: string): Promise<Envelope> {
   const [row] = await db
     .select({ headers: messages.headers })
     .from(messages)
     .where(and(eq(messages.accountId, accountId), eq(messages.id, messageId)));
   // Text is kept only of a recorded message (`mail_bodies` references it).
   const opened = openEnvelope(db, accountId, messageId, row!);
-  return { fromName: plain(opened.fromName), fromAddress: plain(opened.fromAddress), subject: plain(opened.subject) };
+  return envelopeFor(opened);
 }
+
+/** The parts of an opened record's headers its index is made from. */
+const envelopeFor = (opened: { fromName: unknown; fromAddress: unknown; subject: unknown; to: unknown; cc: unknown }): Envelope => {
+  const { fromName, fromAddress, subject, to, cc } = plain(
+    opened as { fromName: string | null; fromAddress: string; subject: string; to: Address[]; cc: Address[] },
+  );
+  return { fromName, fromAddress, subject, to: [...to, ...cc] };
+};
 
 /**
  * Record mail Inbox copies and Mild does not triage, with its text: mail from before Mild was connected, mail that never
@@ -68,7 +80,16 @@ export async function recordKept(db: Sql, accountId: string, mail: { facts: Mess
     await insertMessages(tx, accountId, [m], now, { decided: true, read: mail.text.read });
     await tx
       .insert(mailBodies)
-      .values(bodyOf(tx, accountId, m.messageId, mail.text, { fromName: m.from.name ?? null, fromAddress: m.from.address, subject: m.subject }, now))
+      .values(
+        bodyOf(
+          tx,
+          accountId,
+          m.messageId,
+          mail.text,
+          { fromName: m.from.name ?? null, fromAddress: m.from.address, subject: m.subject, to: [...m.to, ...m.cc] },
+          now,
+        ),
+      )
       .onConflictDoNothing();
     return true;
   });
@@ -214,7 +235,7 @@ export async function exampleText(db: Sql, accountId: string, messageId: string)
 const INDEX_BATCH = 100;
 
 /** Kept text with no search index or preview: what the pass fills in. */
-const unfinished = () => or(isNull(mailBodies.search), isNull(mailBodies.preview));
+const unfinished = () => or(isNull(mailBodies.search), lt(mailBodies.searchVersion, SEARCH_VERSION), isNull(mailBodies.preview));
 
 /** Whether kept text waits for a search index or a preview. */
 export async function searchDue(db: Sql, accountId: string): Promise<boolean> {
@@ -236,9 +257,10 @@ export async function indexKept(db: Sql, accountId: string, most: number, over: 
       .select({
         messageId: mailBodies.messageId,
         text: mailBodies.bodyText,
-        indexed: sql<boolean>`${mailBodies.search} IS NOT NULL`,
+        indexed: sql<boolean>`${mailBodies.search} IS NOT NULL AND ${mailBodies.searchVersion} >= ${SEARCH_VERSION}`,
         previewed: sql<boolean>`${mailBodies.preview} IS NOT NULL`,
         headers: messages.headers,
+        attachments: mailBodies.attachments,
       })
       .from(mailBodies)
       .innerJoin(messages, and(eq(messages.accountId, mailBodies.accountId), eq(messages.id, mailBodies.messageId)))
@@ -249,13 +271,14 @@ export async function indexKept(db: Sql, accountId: string, most: number, over: 
       for (const r of rows) {
         const text = plain(openPart(tx, accountId, r.messageId, 'text', r.text)) ?? '';
         const opened = r.indexed ? null : openEnvelope(tx, accountId, r.messageId, { headers: r.headers });
+        const files = opened ? plain(openPart(tx, accountId, r.messageId, 'attachments', r.attachments)) : null;
         const search = opened
-          ? searchIndex(tx, { text, fromName: plain(opened.fromName), fromAddress: plain(opened.fromAddress), subject: plain(opened.subject) })
+          ? searchIndex(tx, { ...envelopeFor(opened), text, files: fileNames(files === null ? null : (JSON.parse(files) as Attachment[])) })
           : undefined;
         const preview = r.previewed ? undefined : sealPart(tx, accountId, r.messageId, 'preview', previewOf(text));
         await tx
           .update(mailBodies)
-          .set({ ...(search ? { search } : {}), ...(preview ? { preview } : {}) })
+          .set({ ...(search ? { search, searchVersion: SEARCH_VERSION } : {}), ...(preview ? { preview } : {}) })
           .where(and(eq(mailBodies.accountId, accountId), eq(mailBodies.messageId, r.messageId), unfinished()));
       }
     });
@@ -281,11 +304,15 @@ export async function keptAttachments(db: Sql, accountId: string, messageId: str
 /** The files a reader is shown and a forward carries: not the pictures the message's HTML draws. */
 export const listed = (files: readonly Attachment[]) => files.filter((f) => f.cid === undefined);
 
-/** Keep the files a read of the message listed, with its text. */
+/** Keep the files a read of the message listed, with its text; the pass then indexes it again with their names. */
 export async function keepAttachments(db: Sql, accountId: string, messageId: string, attachments: readonly Attachment[]): Promise<void> {
   await db
     .update(mailBodies)
-    .set({ attachments: sealPart(db, accountId, messageId, 'attachments', JSON.stringify(attachments)), picturesDue: drawsPictures(attachments) })
+    .set({
+      attachments: sealPart(db, accountId, messageId, 'attachments', JSON.stringify(attachments)),
+      picturesDue: drawsPictures(attachments),
+      searchVersion: 1,
+    })
     .where(and(eq(mailBodies.accountId, accountId), eq(mailBodies.messageId, messageId)));
 }
 

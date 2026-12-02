@@ -1,0 +1,1 @@
+ALTER TABLE "mail_bodies" ADD COLUMN "search_version" integer DEFAULT 1 NOT NULL;

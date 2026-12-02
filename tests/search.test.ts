@@ -10,11 +10,11 @@ import { indexKept, keepText, recordKept, searchDue } from '../src/store/kept.ts
 import { recordLabels, recordSync } from '../src/store/messages.ts';
 import { setMail } from '../src/store/preferences.ts';
 import { mailBodies } from '../src/store/query.ts';
-import { searchedWords, indexTerms, matches, searchOf, wordsOf } from '../src/store/search.ts';
+import { foundWords, indexTerms, matches, messageTerms, readOf, searchOf, wordsOf } from '../src/store/search.ts';
 import type { Sql } from '../src/store/sql.ts';
 import { runOnce } from '../src/work/run.ts';
 import { connectGmail, fakeGoogle, freshStore, personWith, raw } from './fixtures.ts';
-import { ACCOUNT, facts } from './helpers.ts';
+import { ACCOUNT, email, facts } from './helpers.ts';
 
 const A = loadKeyring({ MILD_KEY: 'search-a' });
 const B_AFTER_A = loadKeyring({ MILD_KEY: 'search-b', MILD_OLD_KEYS: 'search-a' });
@@ -22,6 +22,7 @@ const ada = { address: 'ada@example.org', domain: 'example.org', name: 'Ada Love
 const scope = scopeFor([ACCOUNT], true);
 const read = { hasAttachments: false } as const;
 const fake = fakeGoogle();
+const file = (name: string) => ({ part: '2', name, type: 'application/pdf', size: 10, gmailId: name });
 
 describe('the words search reads', () => {
   it('are runs of letters and digits, lowercased, with accents taken off', () => {
@@ -34,8 +35,12 @@ describe('the words search reads', () => {
   });
 });
 
+/** A message with `text`, from Ada to Grace about `subject`, with the files named. */
+const message = (text: string, subject = '', files: string[] = []) =>
+  readOf({ text, subject, files, fromName: 'Ada Lovelace', fromAddress: 'ada@example.org', to: [{ name: 'Grace Hopper', address: 'grace@example.net' }] });
+
 describe('a search', () => {
-  const words = new Set(['the', 'roofing', 'invoice', 'from', 'march', 'cafe']);
+  const words = message('the roofing invoice from march cafe');
   const found = (typed: string) => matches(words, searchOf(typed)!);
 
   it('needs every word, in any order, the last also as the start of one, case and accents aside', () => {
@@ -161,6 +166,64 @@ describe('Inbox’s search', () => {
     expect(await indexKept(db, ACCOUNT, 10, () => false)).toBe(0);
   });
 
+  it('takes Gmail’s operators: who it is from and to, a phrase, either word, not one, where it is, when it came, its files and whether it is read', async () => {
+    const day = 86_400_000;
+    await recordSync(
+      db,
+      ACCOUNT,
+      [
+        facts({
+          messageId: 'plans',
+          threadId: 'plans',
+          subject: 'Floor plans',
+          from: email('grace@example.net'),
+          to: [ada],
+          receivedAt: 40 * day,
+          labelIds: ['SENT'],
+        }),
+        facts({ messageId: 'junk', threadId: 'junk', subject: 'Roof deals', receivedAt: 41 * day, labelIds: ['SPAM'] }),
+      ],
+      '3',
+    );
+    await keepText(
+      db,
+      ACCOUNT,
+      'plans',
+      { text: 'The roof plans, drawn up.', html: null, read: { hasAttachments: true }, attachments: [file('plans.pdf')] },
+      0,
+    );
+    await keepText(db, ACCOUNT, 'junk', { text: 'Cheap roof repair.', html: null, read }, 0);
+    const now = 42 * day;
+    const at = async (q: string) => (await found(q, { now })).map(([thread]) => thread);
+    expect(await at('roof')).toEqual(['plans', 'roof']);
+    expect(await at('from:ada roof')).toEqual(['roof']);
+    expect(await at('to:lovelace')).toEqual(['plans']);
+    expect(await at('subject:quote')).toEqual(['roof']);
+    expect(await at('filename:pdf')).toEqual(['plans']);
+    expect(await at('has:attachment')).toEqual(['plans']);
+    expect(await at('-has:attachment roof')).toEqual(['roof']);
+    expect(await at('"roof plans"')).toEqual(['plans']);
+    expect(await at('"plans roof"')).toEqual([]);
+    expect(await at('invoice OR drawn')).toEqual(['plans', 'roof']);
+    expect(await at('roof -drawn')).toEqual(['roof']);
+    expect(await at('in:sent')).toEqual(['plans']);
+    expect(await at('in:spam')).toEqual(['junk']);
+    expect(await at('in:anywhere roof')).toEqual(['junk', 'plans', 'roof']);
+    expect(await at('is:unread')).toEqual(['news']);
+    expect(await at('newer_than:3d')).toEqual(['plans']);
+    expect(await at('before:1970/01/02')).toEqual(['news', 'roof']);
+    expect(await at('label:nothing')).toEqual([]);
+  });
+
+  it('reads an index made before it had fields by its words alone, and the pass makes it again', async () => {
+    await db.update(mailBodies).set({ searchVersion: 1 });
+    expect(await found('from:ada invoice')).toEqual([['roof', 'inbox']]);
+    expect(await searchDue(db, ACCOUNT)).toBe(true);
+    expect(await indexKept(db, ACCOUNT, 10, () => false)).toBe(3);
+    expect(await raw(db).all('SELECT DISTINCT search_version FROM mail_bodies')).toEqual([{ search_version: 2 }]);
+    expect(await found('from:ada invoice')).toEqual([['roof', 'inbox']]);
+  });
+
   it('is made again under a new key, and the old one finds nothing in it', async () => {
     const before = await raw(db).all<{ search: Uint8Array }>("SELECT search FROM mail_bodies WHERE message_id = 'r'");
     db = await (await freshStore(B_AFTER_A)).user(db.person!);
@@ -172,13 +235,89 @@ describe('Inbox’s search', () => {
 });
 
 describe('what a message is found by', () => {
-  it('is its text, its sender’s name and address, and its subject', () => {
-    expect([...searchedWords({ text: 'Hi.', fromName: 'Ada', fromAddress: 'ada@example.org', subject: 'Lunch' })]).toEqual([
-      'ada',
-      'example',
-      'org',
-      'lunch',
-      'hi',
+  it('is its text, its sender’s name and address, its recipients’, its subject and its files’ names, each field also by its own name', () => {
+    const terms = messageTerms(message('Hi.', 'Lunch', ['menu.pdf']));
+    for (const word of ['hi', 'ada', 'lovelace', 'grace', 'hopper', 'net', 'lunch', 'menu', 'pdf']) expect(terms.has(`=${word}`)).toBe(true);
+    expect([...terms].filter((t) => /^[a-z]+=/.test(t)).toSorted()).toEqual(
+      [
+        'file=menu',
+        'file=pdf',
+        'from=ada',
+        'from=example',
+        'from=lovelace',
+        'from=org',
+        'subject=lunch',
+        'to=grace',
+        'to=hopper',
+        'to=example',
+        'to=net',
+      ].toSorted(),
+    );
+    expect(terms.has('from^lov')).toBe(true);
+    expect(terms.has('hi^')).toBe(false);
+  });
+});
+
+describe('Gmail’s operators', () => {
+  const lunch = message('Shall we get lunch on Thursday? The roof can wait.', 'Lunch plans', ['menu.pdf']);
+  const found = (typed: string) => matches(lunch, searchOf(typed)!);
+
+  it('narrow words to who sent it, whom it went to, its subject and its files’ names', () => {
+    expect(found('from:ada')).toBe(true);
+    expect(found('from:grace')).toBe(false);
+    expect(found('to:grace')).toBe(true);
+    expect(found('cc:hopper')).toBe(true);
+    expect(found('to:ada')).toBe(false);
+    expect(found('subject:lunch')).toBe(true);
+    expect(found('subject:roof')).toBe(false);
+    expect(found('filename:pdf')).toBe(true);
+    expect(found('filename:menu thursday')).toBe(true);
+    expect(found('from:"Ada Lovelace"')).toBe(true);
+    expect(found('from:ada@example.org')).toBe(true);
+  });
+
+  it('find a phrase in order, either of a choice, and not a word', () => {
+    expect(found('"lunch on thursday"')).toBe(true);
+    expect(found('"thursday on lunch"')).toBe(false);
+    expect(found('"roof can"')).toBe(true);
+    expect(found('march OR thursday')).toBe(true);
+    expect(found('{march april}')).toBe(false);
+    expect(found('{march roof}')).toBe(true);
+    expect(found('from:{grace ada}')).toBe(true);
+    expect(found('lunch -roof')).toBe(false);
+    expect(found('lunch -march')).toBe(true);
+    expect(found('-from:ada')).toBe(false);
+  });
+
+  it('take where it is, when it came and whether it has files to the record, and are words where Mild has no such operator', () => {
+    const now = Date.UTC(2026, 11, 2);
+    expect(searchOf('in:sent is:unread -in:inbox', now)).toMatchObject({
+      clauses: [],
+      labels: [
+        { id: 'SENT', not: false },
+        { id: 'UNREAD', not: false },
+        { id: 'INBOX', not: true },
+      ],
+      junk: false,
+    });
+    expect(searchOf('is:read', now)?.labels).toEqual([{ id: 'UNREAD', not: true }]);
+    expect(searchOf('in:spam', now)).toMatchObject({ junk: true, labels: [{ id: 'SPAM', not: false }] });
+    expect(searchOf('in:anywhere roof', now)).toMatchObject({ junk: true, labels: [] });
+    expect(searchOf('has:attachment', now)?.files).toBe(true);
+    expect(searchOf('-has:attachment', now)?.files).toBe(false);
+    expect(searchOf('after:2026/03/01 before:2026-04-01', now)).toMatchObject({ after: Date.UTC(2026, 2, 1), before: Date.UTC(2026, 3, 1) });
+    expect(searchOf('newer_than:2d', now)?.after).toBe(now - 2 * 86_400_000);
+    expect(searchOf('older_than:1y', now)?.before).toBe(now - 365 * 86_400_000);
+    expect(searchOf('label:"Cold outreach"', now)?.label).toEqual(['Cold outreach']);
+    expect(found('lunch:plans')).toBe(true);
+  });
+
+  it('mark the words found by, not those a search leaves out', () => {
+    expect(foundWords(searchOf('from:ada "roof can" -march inv')!)).toEqual([
+      { word: 'ada', start: false },
+      { word: 'roof', start: false },
+      { word: 'can', start: false },
+      { word: 'inv', start: true },
     ]);
   });
 });
