@@ -1,6 +1,6 @@
 'use client';
 import { useIsFetching } from '@tanstack/react-query';
-import { ActivityIcon, ContactRoundIcon, InboxIcon, ListChecksIcon, TagIcon, WorkflowIcon } from 'lucide-react';
+import { ActivityIcon, ArchiveIcon, ContactRoundIcon, InboxIcon, ListChecksIcon, SendIcon, ShieldAlertIcon, TagIcon, WorkflowIcon } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { Activity, type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -67,7 +67,16 @@ function MessageReader(props: ComponentProps<typeof ReaderModule.MessageReader>)
 const ProposalReader = dynamic(() => import('@/views/proposal.tsx').then((m) => m.ProposalReader), { ssr: false, loading: () => <Loading rows={6} /> });
 
 /** What the reader's Back says, by the section a list is in; a sender's or a domain's page by its address. */
-const LISTS: Record<string, string> = { '': 'For review', inbox: 'Inbox', activity: 'Activity', rules: 'Rules', labels: 'Labels' };
+const LISTS: Record<string, string> = {
+  '': 'For review',
+  inbox: 'Inbox',
+  sent: 'Sent',
+  archive: 'Archive',
+  spam: 'Spam',
+  activity: 'Activity',
+  rules: 'Rules',
+  labels: 'Labels',
+};
 const listName = (path: string) => {
   const [, section = '', item = ''] = path.split('/');
   return LISTS[section] ?? (decodeURIComponent(item) || 'Back');
@@ -92,11 +101,17 @@ function usePanelsAhead() {
 const SECTIONS = [
   { to: '', label: 'For review', icon: ListChecksIcon },
   { to: 'inbox', label: 'Inbox', icon: InboxIcon },
+  { to: 'sent', label: 'Sent', icon: SendIcon },
+  { to: 'archive', label: 'Archive', icon: ArchiveIcon },
+  { to: 'spam', label: 'Spam', icon: ShieldAlertIcon },
   { to: 'contacts', label: 'Contacts', icon: ContactRoundIcon },
   { to: 'activity', label: 'Activity', icon: ActivityIcon },
   { to: 'labels', label: 'Labels', icon: TagIcon },
   { to: 'rules', label: 'Rules', icon: WorkflowIcon },
 ] as const;
+
+/** Places mail is besides the inbox: sections only while Inbox is on, and on a phone in the menu, not the tab bar. */
+const FOLDERS = new Set<string>(['sent', 'archive', 'spam']);
 
 /** Settings opens over whatever is showing, setting up included, so nothing has to be finished to reach it. */
 const openSettings = () => setParams({ settings: '1' }, { state: { panel: true } });
@@ -364,9 +379,9 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const going = useGoing();
   const fetching = useIsFetching(firstLoad);
-  // Inbox is a section only while it is on, and For review only while it is off.
+  // Inbox and the places mail is besides it are sections only while it is on, and For review only while it is off.
   const count = inbox ? unread.shown : waiting;
-  const items = SECTIONS.filter((s) => (s.to === 'inbox' ? inbox : s.to === '' ? !inbox : true)).map((s) => ({
+  const items = SECTIONS.filter((s) => (s.to === 'inbox' || FOLDERS.has(s.to) ? inbox : s.to === '' ? !inbox : true)).map((s) => ({
     ...s,
     ...(s.to === (inbox ? 'inbox' : '') && count ? { count } : {}),
   }));
@@ -443,9 +458,13 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
                 </main>
               </BarSlot>
               <PageFoot />
-              {/* Labels is where Mild is set up, not where the day goes: it is in the menu, and Compose takes its place in the middle. */}
+              {/* Labels is where Mild is set up, and Sent, Archive and Spam are looked in now and then, not where the day goes: they are in the menu, and Compose takes Labels' place in the middle. */}
               {open ? null : (
-                <TabBar current={section ?? ''} items={items.filter((i) => i.to !== 'labels')} compose={composer ? () => composer() : undefined} />
+                <TabBar
+                  current={section ?? ''}
+                  items={items.filter((i) => i.to !== 'labels' && !FOLDERS.has(i.to))}
+                  compose={composer ? () => composer() : undefined}
+                />
               )}
             </div>
             {writingNew ? <Composer key={`${to}/${draftParam}`} to={to} draft={draftParam} onClose={closeComposer} /> : null}

@@ -698,6 +698,8 @@ export const mailBodies = pgTable(
     // What search finds it by: a keyed Bloom filter of its words, its sender's and its subject's (src/store/search.ts).
     // Null until the pass indexes text kept before there was one. Kept in the row (STORAGE MAIN), where a search scans it.
     search: bytes('search'),
+    // Which index `search` is (`SEARCH_VERSION`, src/store/search.ts): one older is made again by the pass.
+    searchVersion: integer('search_version').notNull().default(1),
     // Its attachments, `{ part, name, type, size, gmailId, cid? }[]` (src/gmail/body.ts), encrypted: their names come from mail.
     // Null when the text was kept before they were.
     attachments: text('attachments'),
@@ -705,6 +707,8 @@ export const mailBodies = pgTable(
     // by the pass after the text is kept (`keepPictures`, src/work/pictures.ts), while `pictures_due`.
     pictures: text('pictures'),
     picturesDue: boolean('pictures_due').notNull().default(false),
+    // When the person opened it from a search of Gmail beyond the window: kept, whatever the window, while Inbox is on.
+    openedAt: time('opened_at'),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.accountId, t.messageId] }),

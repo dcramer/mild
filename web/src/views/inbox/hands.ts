@@ -22,20 +22,23 @@ export function useHands({
   refs,
   press,
   block,
+  opened = () => {},
 }: {
   threads: readonly Listed[];
   refs: MessageRef[];
   press: (threads: readonly Listed[], what: Press) => void;
   block: (threads: readonly Listed[]) => void;
+  /** After a row is opened. */
+  opened?: () => void;
 }) {
   const onOpen = useOpenMessages();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // On a phone, once a row is held, a press on a row selects it or lets it go, as a phone's own mail app does.
   const phone = usePhone();
   const choosing = phone && selected.size > 0;
-  const drawn = useRef({ threads, refs, press, block, onOpen, choosing, selected });
+  const drawn = useRef({ threads, refs, press, block, onOpen, opened, choosing, selected });
   useLayoutEffect(() => {
-    drawn.current = { threads, refs, press, block, onOpen, choosing, selected };
+    drawn.current = { threads, refs, press, block, onOpen, opened, choosing, selected };
   });
   const [hands] = useState<Hands>(() => {
     const select = (thread: Listed, on: boolean) =>
@@ -49,12 +52,13 @@ export function useHands({
       select,
       hold: (thread) => select(thread, true),
       open: (thread) => {
-        const { threads, refs, onOpen, choosing, selected } = drawn.current;
+        const { threads, refs, onOpen, opened, choosing, selected } = drawn.current;
         if (choosing) return select(thread, !selected.has(threadKey(thread)));
         onOpen(
           refs,
           threads.findIndex((t) => threadKey(t) === threadKey(thread)),
         );
+        opened();
       },
       press: (threads, what) => drawn.current.press(threads, what),
       block: (threads) => drawn.current.block(threads),

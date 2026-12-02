@@ -36,6 +36,8 @@ import mailDraftsRead from './routes/mail/drafts/get.ts';
 import mailDraftsSaveWrite from './routes/mail/drafts/save/post.ts';
 import mailDraftsRemoveWrite from './routes/mail/drafts/remove/post.ts';
 import mailAttachmentsWrite from './routes/mail/attachments/post.ts';
+import mailKeepWrite from './routes/mail/keep/post.ts';
+import mailOlderWrite from './routes/mail/older/post.ts';
 import mailUploadWrite from './routes/mail/upload/post.ts';
 import mailUploadPieceWrite from './routes/mail/upload/piece/post.ts';
 import mailUploadRemoveWrite from './routes/mail/upload/remove/post.ts';
@@ -129,6 +131,8 @@ export const WRITES: readonly Write[] = [
   mailOnWrite,
   mailSendWrite,
   mailAttachmentsWrite,
+  mailKeepWrite,
+  mailOlderWrite,
   mailDraftsSaveWrite,
   mailDraftsRemoveWrite,
   mailUploadWrite,

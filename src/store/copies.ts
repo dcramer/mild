@@ -132,21 +132,24 @@ export async function moveWindow(db: Sql, from: MailWindow, to: MailWindow, now:
   await dropTextBefore(db, since);
 }
 
-/** Delete Inbox's text of mail received before `since` that is not in the inbox. */
+/** Delete Inbox's text of mail received before `since` that is not in the inbox, nor opened from a search of Gmail. */
 export async function dropTextBefore(db: Sql, since: number): Promise<void> {
   await db.delete(mailBodies).where(
-    exists(
-      db
-        .select({ one: sql`1` })
-        .from(messages)
-        .where(
-          and(
-            eq(messages.accountId, mailBodies.accountId),
-            eq(messages.id, mailBodies.messageId),
-            lt(messages.receivedAt, since),
-            not(sql`${messages.labelIds} @> '["INBOX"]'::jsonb`),
+    and(
+      isNull(mailBodies.openedAt),
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.accountId, mailBodies.accountId),
+              eq(messages.id, mailBodies.messageId),
+              lt(messages.receivedAt, since),
+              not(sql`${messages.labelIds} @> '["INBOX"]'::jsonb`),
+            ),
           ),
-        ),
+      ),
     ),
   );
 }

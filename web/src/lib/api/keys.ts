@@ -18,6 +18,7 @@ export const keys = {
   models: (signedIn: readonly string[]) => `${MODELS}${signedIn.join(' ')}`,
   inboxEstimate: (reach: string) => `inbox-${reach}`,
   message: (accountId: string, messageId: string) => `message/${accountId}/${messageId}`,
+  keepOpened: (accountId: string, messageId: string) => `keep/${accountId}/${messageId}`,
   thread: (accountId: string, threadId: string) => `thread/${accountId}/${threadId}`,
   suggestion: (sender: string) => `suggestion/${sender}`,
   ruleInbox: (id: string) => `rule-inbox ${id}`,
@@ -32,6 +33,8 @@ export const keys = {
   /** A sender's page narrowed to their mail under one name. */
   pageUnder: (address: string, name: string) => `sender-page-${address}-under-${name}`,
   mailThreads: (parts: readonly unknown[]) => [MAIL_THREADS, ...parts].join('-'),
+  /** Whom the search offers for a word typed. */
+  people: (typed: string) => `people-${typed}`,
 };
 
 const MODELS = 'models ';

@@ -3,13 +3,18 @@ import Link from 'next/link';
 import type { ComponentProps, MouseEvent } from 'react';
 import { useStale } from '@/lib/build.ts';
 import { goToQuery } from '@/lib/params.ts';
+import { afterPaint } from '@/lib/utils.ts';
 import { LinkPending } from './loading-bar.tsx';
 
 /** Paths Mild's server answers itself (the API, signing in); a link to one loads it. */
 const SERVER = /^\/(api|auth)(\/|$)/;
 
-/** A link to this page with another query (a name on its sender's page), which only narrows what it shows. */
-const samePath = (href: string) => typeof window !== 'undefined' && href.startsWith(`${window.location.pathname}?`);
+/**
+ * A link to this page: with another query (a name on its sender's page), which only narrows what it shows, or with none
+ * (a section pressed from under itself), which closes whatever is open over the page. Next.js would leave the query
+ * the page follows as it was, since the path does not change.
+ */
+const samePath = (href: string) => typeof window !== 'undefined' && href.split('?')[0] === window.location.pathname;
 
 const plainPress = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
@@ -31,7 +36,10 @@ export function Anchor({ href, onClick, replace, children, ...props }: Component
           onClick?.(event);
           if (event.defaultPrevented || !plainPress(event) || props.target) return;
           event.preventDefault();
-          goToQuery(href.slice(href.indexOf('?') + 1), { state: null });
+          const at = href.indexOf('?');
+          goToQuery(at === -1 ? '' : href.slice(at + 1), { state: null, ...(replace ? { replace } : {}) });
+          // The top of the page, as going there from elsewhere is; after the list under a closed message puts itself back.
+          if (at === -1) afterPaint(() => window.scrollTo(0, 0));
         }}
         {...props}
       >

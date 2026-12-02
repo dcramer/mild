@@ -4,14 +4,19 @@ import { type ReactNode, createContext, useContext, useState, useRef } from 'rea
 import { createPortal } from 'react-dom';
 import { count } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
-import { useBackCloses } from '@/lib/params.ts';
+import { onLayer, useBackCloses } from '@/lib/params.ts';
+import { useStarted } from '@/lib/started.ts';
 import { Button } from './button.tsx';
 import { useShortcut } from './keys.tsx';
 import { Menu } from './menu.tsx';
 import { Mailbox } from '@/lib/narrowed.ts';
 import { Narrowed } from './mailbox.tsx';
 import { BarSlot, ToBar } from './nav.tsx';
+import { SearchInput, type Suggestion } from './search-input.tsx';
 import { type Thumb, ThumbBar } from './thumbs.tsx';
+
+/** The phone's search screen's history entry (`useBackCloses`). */
+const SEARCHING = 'search';
 
 /** Where a list's views go on a phone; and the page's own action, which a desktop draws beside the list's search. */
 const Views = createContext<{ at: HTMLElement | null; actions?: ReactNode }>({ at: null });
@@ -136,8 +141,17 @@ export function ListView({
 }: {
   /** What the page shows between its bar and its list. */
   intro?: ReactNode;
-  /** `ask`: what is typed can also be put to the model (Inbox), by a press at the end of the box or Enter. */
-  search?: { value: string; onChange: (value: string) => void; placeholder: string; ask?: { onAsk: () => void; busy: boolean } };
+  /**
+   * `ask`: what is typed can also be put to the model (Inbox), by a press at the end of the box or Enter. `suggestions`:
+   * what to offer under the box for what is typed (`Suggestion`); on a phone's search screen, a list over what it finds.
+   */
+  search?: {
+    value: string;
+    onChange: (value: string) => void;
+    placeholder: string;
+    ask?: { onAsk: () => void; busy: boolean };
+    suggestions?: readonly Suggestion[];
+  };
   /** Which of a few ways to see the list, as segments at the end of the search bar: "Changed" or "Everything". */
   view?: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void };
   filters?: { panel: ReactNode; active: ActiveFilter[] };
@@ -153,13 +167,18 @@ export function ListView({
 }) {
   const [open, setOpen] = useState(false);
   const searchBox = useRef<HTMLInputElement>(null);
+  const barBox = useRef<HTMLLabelElement>(null);
+  const topBox = useRef<HTMLLabelElement>(null);
   const slash = useShortcut('/', 'Search', () => searchBox.current?.focus(), { enabled: search !== undefined && !(selected && selected.count > 0) });
   const on = filters?.active.length ?? 0;
   const bar = useContext(BarSlot);
   const { actions } = useContext(Views);
   // On a phone, the search once pressed is a screen of its own: the filters until something is typed, then what it finds.
-  const [searching, setSearching] = useState(false);
-  useBackCloses(searching, () => setSearching(false));
+  // Drawn again on its entry (Back from a message opened from it), it is still that screen.
+  const started = useStarted();
+  const [pressed, setSearching] = useState<boolean | null>(null);
+  const searching = pressed ?? (started && search !== undefined && onLayer(SEARCHING));
+  useBackCloses(searching, () => setSearching(false), SEARCHING);
   const panel = open || (searching && search?.value.trim() === '');
   const mailbox = useContext(Mailbox);
   // A desktop's only head: the mailbox and the page's action, at the top of the page, beside the search, or on a line of
@@ -229,15 +248,16 @@ export function ListView({
               </button>
             </>
           ) : null}
-          <label className="flex h-full min-w-0 flex-1 items-center gap-2.5 pr-1">
-            <input
-              type="search"
+          <label ref={topBox} className="flex h-full min-w-0 flex-1 items-center gap-2.5 pr-1">
+            <SearchInput
+              under={topBox}
+              {...(search.suggestions ? { suggestions: search.suggestions } : {})}
               onFocus={() => setSearching(true)}
               className="focus-within-shown min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-foreground"
               aria-label={search.placeholder}
               placeholder={search.placeholder}
               value={search.value}
-              onChange={(event) => search.onChange(event.target.value)}
+              onChange={search.onChange}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && search.ask && search.value.trim() !== '' && !search.ask.busy) search.ask.onAsk();
               }}
@@ -280,18 +300,19 @@ export function ListView({
                     </Button>
                   </div>
                 ) : search ? (
-                  <label className="flex h-9 min-w-0 flex-1 items-center gap-2.5 px-3">
+                  <label ref={barBox} className="flex h-9 min-w-0 flex-1 items-center gap-2.5 px-3">
                     <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                    <input
+                    <SearchInput
+                      under={barBox}
                       ref={searchBox}
-                      type="search"
+                      {...(search.suggestions ? { suggestions: search.suggestions } : {})}
                       className="focus-within-shown min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-foreground"
                       aria-label={search.placeholder}
                       aria-keyshortcuts="/"
                       placeholder={search.placeholder}
                       value={search.value}
-                      onChange={(event) => search.onChange(event.target.value)}
-                      // Escape hands the keys back to the list.
+                      onChange={search.onChange}
+                      // Escape puts the suggestions away, then hands the keys back to the list.
                       onKeyDown={(event) => {
                         if (event.key === 'Escape') event.currentTarget.blur();
                         else if (event.key === 'Enter' && search.ask && search.value.trim() !== '' && !search.ask.busy) search.ask.onAsk();

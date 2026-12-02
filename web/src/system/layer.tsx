@@ -1,7 +1,7 @@
 'use client';
 import { Dialog as Base } from '@base-ui/react/dialog';
 import { XIcon } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { whenSettled } from '@/lib/params.ts';
 import { cn } from '@/lib/utils.ts';
 
@@ -47,6 +47,17 @@ if (typeof window !== 'undefined')
 
 const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 
+/** The section's link (`Rail`, `TabBar`) a press outside a layer landed on, under the dimming that took it. */
+function sectionUnder(details: Base.Root.ChangeEventDetails | undefined): HTMLElement | null {
+  const event = details?.event;
+  if (details?.reason !== 'outside-press' || !(event instanceof MouseEvent)) return null;
+  for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
+    const link = element.closest('nav[aria-label="Sections"] a[href]');
+    if (link instanceof HTMLElement) return link;
+  }
+  return null;
+}
+
 /**
  * The Root's open state for a layer that is drawn already open. Base UI does not animate a popup that
  * mounts open, so it opens on the next frame; and a layer the reader dismisses (Escape, a press outside,
@@ -55,6 +66,8 @@ const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => 
  *
  * `still`: drawn open by nothing the person just did (the address, as the page loads), it is in place at once, as the
  * rest of the page is, rather than sliding in a beat after it. It still slides away: `still` ends as it begins to close.
+ *
+ * A press outside on a section in the rail closes the layer and then goes to that section, as it would with nothing open.
  */
 export function useLayerOpen(open: boolean, onClose: () => void, onClosing?: () => void) {
   const [shown, setShown] = useState(false);
@@ -72,6 +85,7 @@ export function useLayerOpen(open: boolean, onClose: () => void, onClosing?: () 
       drawn = false;
     };
   }, []);
+  const going = useRef<HTMLElement | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
@@ -82,8 +96,9 @@ export function useLayerOpen(open: boolean, onClose: () => void, onClosing?: () 
     still,
     root: {
       open: open && shown && !leaving,
-      onOpenChange: (next: boolean) => {
+      onOpenChange: (next: boolean, details?: Base.Root.ChangeEventDetails) => {
         if (next) return;
+        going.current = sectionUnder(details);
         setStill(false);
         setLeaving(true);
         onClosing?.();
@@ -93,7 +108,12 @@ export function useLayerOpen(open: boolean, onClose: () => void, onClosing?: () 
         onClose();
         // Still drawn once the page has followed `onClose`, it is still wanted (Back went to an entry that has it too): open
         // again. Not before: a close that goes Back is followed a moment later, and would slide in again until then.
-        whenSettled(() => setLeaving(false));
+        whenSettled(() => {
+          setLeaving(false);
+          const section = going.current;
+          going.current = null;
+          section?.click();
+        });
       },
     },
   };

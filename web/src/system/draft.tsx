@@ -1,6 +1,10 @@
 'use client';
 import { Trash2Icon } from 'lucide-react';
-import { type ComponentProps, type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { Party } from '@/lib/addresses.ts';
+import { caretRect } from '@/lib/caret.ts';
+import { mentionAt, named } from '@/lib/mentions.ts';
+import { MentionList } from './mention-list.tsx';
 import { Button } from './button.tsx';
 import { TextArea } from './field.tsx';
 import { Tooltip } from './tooltip.tsx';
@@ -90,9 +94,143 @@ export function DraftLine({ label, error, children }: { label: string; error?: s
   );
 }
 
-/** What is being written, under its lines: at reading size with no outline of its own, since the draft's frame or panel is its edge. */
-export function DraftText(props: Omit<ComponentProps<typeof TextArea>, 'bare'>) {
-  return <TextArea bare {...props} />;
+/** A pause in typing before people are asked for, as `Recipients` pauses. */
+const PAUSE_MS = 120;
+
+/**
+ * What is being written, under its lines: at reading size with no outline of its own, since the draft's frame or panel is
+ * its edge. With `mentions`, @ or + at the start of a word and the start of a name lists who it may be under the cursor,
+ * as Gmail's do: ↑ and ↓ move through them, Enter or Tab picks one, Escape or a space closes them, and a pick (by the
+ * keys or the pointer) is `onName`, given the text with their name after the sign. On a phone the list is the same,
+ * flipped above the line where the keyboard leaves no room under it.
+ */
+export function DraftText({
+  mentions,
+  ref,
+  onKeyDown,
+  onSelect,
+  onChange,
+  ...props
+}: Omit<ComponentProps<typeof TextArea>, 'bare' | 'value'> & {
+  value: string;
+  mentions?: {
+    suggest: (typed: string, signal: AbortSignal) => Promise<Party[]>;
+    onName: (text: string, who: Party) => void;
+  };
+}) {
+  const own = useRef<HTMLTextAreaElement | null>(null);
+  const list = useId();
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [found, setFound] = useState<{ words: string; parties: Party[] }>({ words: '', parties: [] });
+  const [highlighted, setHighlighted] = useState(0);
+  // The mention Escape or a press elsewhere closed, by where its sign is, so it stays closed while it is typed on.
+  const [closed, setClosed] = useState<number | null>(null);
+  // Where the cursor goes once a pick is in the text.
+  const placed = useRef<number | null>(null);
+
+  const mention = mentions && cursor !== null ? mentionAt(props.value, cursor) : null;
+  const words = mention?.words ?? '';
+  const suggest = mentions?.suggest;
+  useEffect(() => {
+    if (!suggest || words === '') return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      suggest(words, controller.signal).then(
+        (parties) => {
+          setFound({ words, parties });
+          setHighlighted(0);
+        },
+        () => {},
+      );
+    }, PAUSE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [words, suggest]);
+
+  useLayoutEffect(() => {
+    if (placed.current === null || !own.current) return;
+    own.current.setSelectionRange(placed.current, placed.current);
+    placed.current = null;
+  });
+
+  // What was found for an earlier word stays up while the next is asked for, as `Recipients` keeps its list.
+  const parties = mention && closed !== mention.at ? found.parties : [];
+  const open = parties.length > 0;
+  const pick = (who: Party) => {
+    if (!mention || !mentions) return;
+    const next = named(props.value, mention, who);
+    placed.current = next.cursor;
+    setCursor(next.cursor);
+    setFound({ words: '', parties: [] });
+    mentions.onName(next.text, who);
+  };
+  const read = (area: HTMLTextAreaElement) => setCursor(area.selectionStart === area.selectionEnd ? area.selectionStart : null);
+  const at = mention?.at;
+
+  return (
+    <>
+      <TextArea
+        bare
+        ref={(area) => {
+          own.current = area;
+          if (typeof ref === 'function') return ref(area);
+          if (ref) ref.current = area;
+        }}
+        {...(mentions
+          ? {
+              // A textbox still, as a combobox is one line: what it suggests is said by the option it points at.
+              'aria-controls': list,
+              'aria-autocomplete': 'list' as const,
+              ...(open ? { 'aria-activedescendant': `${list}-${highlighted}` } : {}),
+            }
+          : {})}
+        onSelect={(event) => {
+          read(event.currentTarget);
+          onSelect?.(event);
+        }}
+        onChange={(event) => {
+          read(event.currentTarget);
+          onChange?.(event);
+        }}
+        onKeyDown={(event) => {
+          if (open && !event.nativeEvent.isComposing) {
+            const moves: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+            if (event.key in moves) {
+              event.preventDefault();
+              setHighlighted((was) => (was + (moves[event.key] ?? 0) + parties.length) % parties.length);
+              return;
+            }
+            if ((event.key === 'Enter' && !(event.metaKey || event.ctrlKey)) || event.key === 'Tab') {
+              event.preventDefault();
+              const who = parties[highlighted];
+              if (who) pick(who);
+              return;
+            }
+            if (event.key === 'Escape') {
+              // Only the list closes, not the composer around it.
+              event.preventDefault();
+              event.stopPropagation();
+              setClosed(at ?? null);
+              return;
+            }
+          }
+          onKeyDown?.(event);
+        }}
+        {...props}
+      />
+      <MentionList
+        list={list}
+        parties={parties}
+        highlighted={highlighted}
+        onHighlight={setHighlighted}
+        onPick={pick}
+        onClose={() => setClosed(at ?? null)}
+        anchor={() => (own.current && at !== undefined ? caretRect(own.current, at) : new DOMRect())}
+      />
+    </>
+  );
 }
 
 /**

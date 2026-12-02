@@ -40,6 +40,8 @@ import { credentials } from '../store/credentials.ts';
 import { recordedInboxSize } from '../store/messages.ts';
 import { copied } from '../store/copies.ts';
 import { preferences } from '../store/preferences.ts';
+import { findOlder, keepOpened } from '../work/older.ts';
+import { windowStart } from '../mail-window.ts';
 import type { Sql } from '../store/sql.ts';
 import { Refusal } from '../refusal.ts';
 import type { StandIns } from './sift.ts';
@@ -306,6 +308,26 @@ export async function buildControls(
       return sent;
     },
     dropDraft: async (db, draft) => await dropGmailDraft(db, (await gmail(db, draft.accountId)).mailbox, draft, Date.now()),
+    findOlder: async (db, mailboxes, q, next) => {
+      const { mail, mailWindow } = await preferences(db);
+      if (!mail) throw new Refusal('Turn Inbox on to search Gmail from here.');
+      const now = Date.now();
+      const before = windowStart(mailWindow, now);
+      if (before === null) return { found: [], next: null };
+      const found: { accountId: string; messageId: string }[] = [];
+      const going: Record<string, string> = {};
+      for (const accountId of next ? mailboxes.filter((m) => next[m] !== undefined) : mailboxes) {
+        const page = await findOlder({ db, api: (await gmail(db, accountId)).api, now }, accountId, {
+          q,
+          before,
+          ...(next?.[accountId] ? { pageToken: next[accountId] } : {}),
+        });
+        found.push(...page.ids.map((messageId) => ({ accountId, messageId })));
+        if (page.next) going[accountId] = page.next;
+      }
+      return { found, next: Object.keys(going).length > 0 ? going : null };
+    },
+    keepOpened: async (db, { accountId, messageId }) => await keepOpened(db, (await gmail(db, accountId)).api, accountId, messageId, Date.now()),
     attachments: async (db, { accountId, messageId }) =>
       listed(await attachmentsOf(db, (await gmail(db, accountId)).api, accountId, messageId)).map(({ part, name, type, size }) => ({
         part,

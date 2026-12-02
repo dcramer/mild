@@ -5,6 +5,7 @@ import { api } from '@/lib/api/endpoints.ts';
 import { useSession } from '@/lib/api/reads.ts';
 import { type From, quoteOf, resigned, trimmedOf, withTrimmed } from '@/lib/answering.ts';
 import { useAutosave } from '@/lib/autosave.ts';
+import { addedTo } from '@/lib/mentions.ts';
 import type { Draft, Writing } from '@/lib/compose.ts';
 import { blank } from '@/lib/draft-checks.ts';
 import { dateTime } from '@/lib/format.ts';
@@ -82,6 +83,15 @@ export function Writer({
   const [typing, setTyping] = useState({ to: '', cc: '', bcc: '' });
   const { uploading, attach, carried, shown, detach } = useDraftFiles(what, draft, change, answered);
   const { toInput, entered, textField, first, askFor } = useFocus(what, draft, inline);
+
+  // Someone named in the text goes on To, as Gmail adds them, unless they are on To, Cc or Bcc already.
+  const mentions = {
+    suggest,
+    onName: (text: string, who: Party) => {
+      const to = addedTo(draft, who);
+      change(to ? { text, to } : { text });
+    },
+  };
 
   const from = choices.find((c) => c.address === draft.from) ?? choices[0];
   const quote = what.kind === 'reply' && answered ? quoteOf(answered) : null;
@@ -236,6 +246,7 @@ export function Writer({
         className={inline ? 'min-h-48' : 'min-h-72'}
         value={draft.text}
         onChange={(event) => change({ text: event.target.value })}
+        mentions={mentions}
       />
       {!trimmed || draft.quoted ? null : what.kind === 'reply' ? <Trimmed onShow={unfold} /> : <DraftSignature text={from.signature} onEdit={unfold} />}
     </div>

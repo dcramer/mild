@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { type ManageState, type MailReach, api } from '@/lib/api/endpoints.ts';
 import { useAction } from './action.ts';
 import { duration, roughly, size } from '@/lib/format.ts';
-import { Button, ChoiceGroup, DeleteButton, Dialog, Failure } from '@/system';
+import { Button, Callout, ChoiceGroup, DeleteButton, Dialog, Failure } from '@/system';
 import { useMailReach } from '@/lib/api/reads.ts';
 
 type Window = ManageState['mailWindow'];
@@ -92,5 +92,17 @@ export function TurnInboxOn({ label }: { label: string }) {
       <Button onClick={() => setAsking(true)}>{label}</Button>
       {asking ? <MailWindowDialog current={null} onClose={() => setAsking(false)} /> : null}
     </>
+  );
+}
+
+/** Inbox, Archive, Sent and Spam while Inbox is off: what turning it on gives. */
+export function InboxOff() {
+  return (
+    <Callout title="Inbox is off" action={<TurnInboxOn label="Turn Inbox on" />}>
+      <p>
+        Read and handle your mail here, with what Mild thinks of each message beside it. Mild keeps a copy of the mail in your inbox to show it; turning Inbox
+        off deletes that copy.
+      </p>
+    </Callout>
   );
 }

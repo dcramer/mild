@@ -1,12 +1,13 @@
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStarted } from './started.ts';
 import { isStale } from './build.ts';
 
-/** The marks this page puts on a history entry: a panel opened over a list, or a layer over the page, which Back closes. */
+/** The marks this page puts on a history entry: a panel opened over a list, a layer over the page, or a search begun, which Back closes. */
 interface Marks {
   panel?: boolean;
   layer?: string;
+  search?: boolean;
 }
 
 const layerOn = () => ((window.history.state ?? {}) as Marks).layer;
@@ -64,17 +65,18 @@ export function whenSettled(then: () => void) {
 
 /**
  * Go to `query` on this path, through the History API, which Next.js follows (`useSearchParams`) without asking the
- * server for anything. With `push` it adds a history entry, so Back undoes it, marked with `push.state`; otherwise it
- * rewrites the current one and keeps its marks.
+ * server for anything. With `push` it adds a history entry, so Back undoes it, marked with `push.state`, or with
+ * `push.replace` takes the current one's place with those marks; otherwise it rewrites the current one and keeps its marks.
  */
-export function goToQuery(query: string, push?: { state: Marks | null }, path = window.location.pathname) {
+export function goToQuery(query: string, push?: { state: Marks | null; replace?: boolean }, path = window.location.pathname) {
   const to = path + (query ? `?${query}` : '');
   // Only this page's own marks: Next.js adds its own to whatever it is given, and does not follow a write that already carries them.
   // A layer's entry rewritten for another path is that path's now, and closing the layer leaves it; a query written
   // to it is carried down as the layer closes (`leaveLayer`).
-  const { panel, layer } = (window.history.state ?? {}) as Marks;
-  const kept = { ...(panel ? { panel } : {}), ...(layer && path === window.location.pathname ? { layer } : {}) };
-  const take = push !== undefined && layer !== undefined && handed.delete(layer);
+  const { panel, layer, search } = (window.history.state ?? {}) as Marks;
+  const here = path === window.location.pathname;
+  const kept = { ...(panel ? { panel } : {}), ...(layer && here ? { layer } : {}), ...(search && here ? { search } : {}) };
+  const take = push !== undefined && ((layer !== undefined && handed.delete(layer)) || push.replace === true);
   wrote = { path, query };
   try {
     if (push && !take) window.history.pushState(push.state, '', to);
@@ -135,12 +137,16 @@ export function useOpenRule(): (id: string, apply?: boolean) => void {
 /** One value in the address's query now, for code that runs after a press, outside rendering. */
 export const paramNow = (name: string) => new URLSearchParams(current()).get(name) ?? '';
 
+/** Whether the entry the page is on is the layer `useBackCloses` was given this `name` for. */
+export const onLayer = (name: string) => layerOn() === name;
+
 /**
  * While `open`, a history entry of its own for a layer over the page (a dialog, the phone's menu), so Back (Android's,
  * the browser's) closes it, through `close`, instead of leaving the page. Closed any other way its entry is taken off
- * again, unless a press handed it on (`handOver`).
+ * again, unless a press handed it on (`handOver`). With a `name`, a layer drawn again on the entry it left (Back from a
+ * message opened over it) takes that entry back rather than adding another.
  */
-export function useBackCloses(open: boolean, close: () => void) {
+export function useBackCloses(open: boolean, close: () => void, name?: string) {
   const latest = useRef(close);
   useEffect(() => {
     latest.current = close;
@@ -149,7 +155,7 @@ export function useBackCloses(open: boolean, close: () => void) {
     if (!open) return;
     // A layer that opens as another closes, in the same draw (a dialog's next step, or the same one drawn again by
     // React's StrictMode), takes over its entry: going back and adding another would race, and Back could take the new one.
-    const id = releasing !== null && layerOn() === releasing ? releasing : `layer-${++layers}`;
+    const id = releasing !== null && layerOn() === releasing ? releasing : (name ?? `layer-${++layers}`);
     releasing = null;
     if (layerOn() !== id) window.history.pushState({ ...window.history.state, layer: id }, '', window.location.href);
     let popped = false;
@@ -169,7 +175,7 @@ export function useBackCloses(open: boolean, close: () => void) {
         if (layerOn() === id && !handed.delete(id)) leaveLayer();
       });
     };
-  }, [open]);
+  }, [open, name]);
 }
 
 /**
@@ -219,6 +225,49 @@ export function useParam<T extends string = string>(name: string, options?: read
   const raw = new URLSearchParams(query).get(name) ?? '';
   const value = !options || options.some(([key]) => key === raw) ? (raw as T) : ('' as T);
   return [value, (next) => setParams({ [name]: next })];
+}
+
+/**
+ * A list's search, `?q=`: what its box shows, and what to call as the reader types. The first word typed adds a history
+ * entry, as a search in Gmail does, so Back leaves the search for the list as it was; what is typed after rewrites it.
+ * On the phone's search screen, the screen's own entry holds it (`ListView`). With `delay`, the address is written once
+ * typing pauses (`also` with it), and until then the box shows what was typed, unless the address has since moved
+ * under it (Back, a section pressed).
+ */
+export function useSearch(delay = 0, also: Record<string, string> = {}): [string, (typed: string) => void] {
+  const [q] = useParam('q');
+  const query = useSyncExternalStore(subscribe, current, () => '');
+  // What was typed, over the address as it was then: any move of the address since (Back, a section, Ask) drops it.
+  const [typed, setTyped] = useState<{ text: string; over: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  if (delay === 0) return [q, (text) => searchFor(text, also)];
+  return [
+    typed !== null && typed.over === query ? typed.text : q,
+    (text) => {
+      clearTimeout(timer.current);
+      // Emptied, it is left at once.
+      if (text.trim() === '') {
+        searchFor('', also);
+        setTyped(null);
+        return;
+      }
+      const over = current();
+      setTyped({ text, over });
+      timer.current = setTimeout(() => {
+        const trimmed = text.trim();
+        if (current() !== over || trimmed === paramNow('q')) return;
+        searchFor(trimmed, also);
+        setTyped({ text, over: current() });
+      }, delay);
+    },
+  ];
+}
+
+function searchFor(text: string, also: Record<string, string>) {
+  const { layer, search } = (window.history.state ?? {}) as Marks;
+  const begins = text.trim() !== '' && paramNow('q') === '' && !layer && !search;
+  setParams({ q: text, ...also }, begins ? { state: { search: true } } : undefined);
 }
 
 /** The path and query the page is on, for a sign-in to come back to: `/` on the server, which draws no query. */

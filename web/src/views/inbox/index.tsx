@@ -6,7 +6,7 @@ import { standingStart } from '@/lib/rule-start.ts';
 import type { AnswerLabel } from '@/components/answer.tsx';
 import { ErrorNote } from '@/components/bits.tsx';
 import { useAsk } from '@/components/ask.tsx';
-import { TurnInboxOn } from '@/components/inbox-switch.tsx';
+import { InboxOff } from '@/components/inbox-switch.tsx';
 import { DraftList, useAnswersBegun } from '@/components/drafts.tsx';
 import { useMailPress } from '@/components/mail.tsx';
 import type { MailView } from '@/lib/api/endpoints.ts';
@@ -14,12 +14,12 @@ import { useShown } from '@/lib/telemetry.ts';
 import { Mailbox } from '@/lib/narrowed.ts';
 import { useHidden } from '@/components/action.ts';
 import { inboxFirst } from '@/lib/words.ts';
-import { period } from '@/lib/format.ts';
 import { proposalKey, threadKey } from '@/lib/rows.ts';
-import { useParam } from '@/lib/params.ts';
+import { useParam, useSearch } from '@/lib/params.ts';
+import { keepFound } from '@/components/found.ts';
+import { rememberSearch, useSearchSuggestions } from '@/components/search-suggestions.tsx';
 import {
   Ago,
-  Callout,
   Check,
   Empty,
   PullToRefresh,
@@ -43,8 +43,9 @@ import { useLate } from '@/components/status.tsx';
 import { checkGmail, lastChecked } from '@/lib/check.ts';
 import { useConversations } from './conversations.ts';
 import { useHands } from './hands.ts';
-import { type Listed, newest, useRows } from './listed.ts';
+import { type Listed, byPeriod, newest, useRows } from './listed.ts';
 import { ProposalRow } from './proposal-row.tsx';
+import { OlderMail } from './older.tsx';
 import { ThreadRow } from './thread-row.tsx';
 
 /** What Inbox shows: its conversations, narrowed or not, or the mail begun and not sent. */
@@ -59,22 +60,12 @@ const VIEWS = [
 
 const NO_LABELS: readonly AnswerLabel[] = [];
 
-/** The conversations under the heading of when they came, Today and so on; none until the page knows the time. */
-function byPeriod(threads: readonly Listed[], now: number | null) {
-  const periods: { title: string | null; rows: Listed[] }[] = [];
-  for (const thread of threads) {
-    const title = now === null ? null : period(thread.newestAt, now);
-    const last = periods.at(-1);
-    if (last?.title === title) last.rows.push(thread);
-    else periods.push({ title, rows: [thread] });
-  }
-  return periods;
-}
-
 /** Inbox: the conversations in the inbox, as a mail app lists them, with what Mild thinks of each; a search looks through all the mail Mild keeps. */
 export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const manage = useManage();
-  const [search, setSearch] = useParam('q');
+  // The list follows the address, which follows the box once typing pauses.
+  const [typed, setTyped] = useSearch(250);
+  const [search] = useParam('q');
   const [label, setLabel] = useParam('label');
   // Everything is the list unnarrowed, with nothing in the address.
   const [asked, setView] = useParam<Shown | ''>('view', VIEWS);
@@ -110,7 +101,9 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const periods = byPeriod(threads, now);
   const refs = threads.map((t) => ({ ...newest(t), subject: t.subject, threadId: t.threadId }));
   useEffect(() => readTopAhead(refs));
-  const { selected, setSelected, hands } = useHands({ threads, refs, press, block });
+  useEffect(() => keepFound(q, list.found), [q, list.found]);
+  const offered = useSearchSuggestions(typed);
+  const { selected, setSelected, hands } = useHands({ threads, refs, press, block, opened: () => rememberSearch(q) });
   const chosen = threads.filter((t) => selected.has(threadKey(t)));
   const act = (what: 'archive' | 'spam' | 'read' | 'unread') => press(chosen, what, () => setSelected(new Set()));
 
@@ -119,15 +112,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const waiting = list.waiting || !manage.data;
   useShown('Inbox rows', !waiting, { rows: threads.length, from: local ? 'copy' : 'server' });
 
-  if (manage.data && !on)
-    return (
-      <Callout title="Inbox is off" action={<TurnInboxOn label="Turn Inbox on" />}>
-        <p>
-          Read and handle your mail here, with what Mild thinks of each message beside it. Mild keeps a copy of the mail in your inbox to show it; turning Inbox
-          off deletes that copy.
-        </p>
-      </Callout>
-    );
+  if (manage.data && !on) return <InboxOff />;
 
   const narrowed = q !== '' || label !== '' || unread === '1' || view !== 'all' || ask.narrowed;
   return (
@@ -146,7 +131,13 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
       }
     >
       <ListView
-        search={{ value: search, onChange: setSearch, placeholder: 'Search mail', ask: { onAsk: () => ask.ask(search.trim()), busy: ask.busy } }}
+        search={{
+          value: typed,
+          onChange: setTyped,
+          placeholder: 'Search mail',
+          ask: { onAsk: () => ask.ask(typed.trim()), busy: ask.busy },
+          suggestions: offered,
+        }}
         view={{ label: 'Show', value: shown, options: VIEWS, onChange: (next) => setView(next === 'all' ? '' : (next as Shown)) }}
         filters={{
           active: [
@@ -207,8 +198,8 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
                 <Th phone="hide">Subject</Th>
                 <Th phone="hide">Received</Th>
               </Heads>
-              {proposals.length > 0 ? (
-                // Not something the search found.
+              {/* Not something the search found. */}
+              {proposals.length > 0 && q === '' && !ask.narrowed ? (
                 <tbody className="phone:[html:has([data-searching])_&]:hidden">
                   {proposals.map((p) => (
                     <ProposalRow key={p.id} proposal={p} labels={labels} />
@@ -226,6 +217,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
                       selected={selected.has(threadKey(thread))}
                       begun={thread.messageIds.some((id) => begun?.has(id))}
                       hands={hands}
+                      found={list.found}
                     />
                   ))}
                 </tbody>
@@ -234,6 +226,10 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
             {list.more ? <More onReach={list.next} /> : null}
           </>
         )}
+        {/* What Inbox keeps the text of is searched first; Gmail is asked for what is older only once that has run out. */}
+        {q !== '' && !drafting && !waiting && !list.more && manage.data?.mailWindow !== 'all' ? (
+          <OlderMail key={q} q={q} words={list.found} rowOf={rowOf} />
+        ) : null}
       </ListView>
     </PullToRefresh>
   );

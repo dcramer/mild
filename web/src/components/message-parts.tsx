@@ -1,10 +1,12 @@
 'use client';
 import { useState } from 'react';
 import { type MessageDetail, api } from '@/lib/api/endpoints.ts';
+import { useKeepOpened, useManage } from '@/lib/api/reads.ts';
 import { FACTS, type FactAnswer, factWords } from '@/lib/words.ts';
 import { capitalised } from '@/lib/format.ts';
 import { type RuleStart, factStart, listStart } from '@/lib/rule-start.ts';
-import { Button, Heads, MailFrame, Quoted, RowActions, Section, Sub, Table, Td, TextPress, Th, Tr } from '@/system';
+import { Button, Failure, type Found, Heads, MailFrame, Marked, Quoted, RowActions, Section, Sub, Table, Td, TextPress, Th, Tr } from '@/system';
+import { useFound } from './found.ts';
 import { splitQuoted, splitSignature } from '@/lib/quoted.ts';
 import { reveal } from '@/lib/reveal.ts';
 
@@ -20,19 +22,31 @@ function storedView(): Shown {
   }
 }
 
+const NO_WORDS: readonly Found[] = [];
+
 const TEXT = 'text-reading leading-relaxed break-words whitespace-pre-wrap';
 
-/** A message's text, its signature faint as Gmail draws one, and the history it quotes folded. */
-export function Letter({ text }: { text: string }) {
+/** A message's text, its signature faint as Gmail draws one, and the history it quotes folded; `words`, a search's, marked. */
+export function Letter({ text, words = NO_WORDS }: { text: string; words?: readonly Found[] }) {
   const { own: written, quoted } = splitQuoted(text);
   const { own, signature } = splitSignature(written);
   return (
     <div className="flex flex-col gap-2">
-      {own.trim() === '' ? null : <div className={TEXT}>{own}</div>}
-      {signature ? <div className={`${TEXT} text-muted-foreground`}>{signature}</div> : null}
+      {own.trim() === '' ? null : (
+        <div className={TEXT}>
+          <Marked text={own} words={words} />
+        </div>
+      )}
+      {signature ? (
+        <div className={`${TEXT} text-muted-foreground`}>
+          <Marked text={signature} words={words} />
+        </div>
+      ) : null}
       {quoted ? (
         <Quoted>
-          <div className={TEXT}>{quoted}</div>
+          <div className={TEXT}>
+            <Marked text={quoted} words={words} />
+          </div>
         </Quoted>
       ) : null}
     </div>
@@ -82,6 +96,7 @@ export function useMessageView(detail: MessageDetail): View {
  */
 export function MessageBody({ detail, view }: { detail: MessageDetail; view: Pick<View, 'html' | 'original' | 'onPaper'> }) {
   const { html, original, onPaper } = view;
+  const words = useFound();
   const [blocked, setBlocked] = useState(false);
   const [images, setImages] = useState(false);
   return (
@@ -97,18 +112,34 @@ export function MessageBody({ detail, view }: { detail: MessageDetail; view: Pic
           title={reveal(detail.subject) || '(no subject)'}
           onBlocked={() => setBlocked(true)}
           onPaper={onPaper}
+          words={words}
         />
       ) : detail.body === null ? (
-        <p className="text-muted-foreground">
-          Mild does not hold this message’s text. It keeps it only while the message waits on you, and for good once you have answered for it.
-        </p>
+        <NoText detail={detail} />
       ) : reveal(detail.body) === '' ? (
         <p className="text-muted-foreground">This message has no readable text, or is no longer in Gmail.</p>
       ) : (
-        <Letter text={reveal(detail.body)} />
+        <Letter text={reveal(detail.body)} words={words} />
       )}
     </div>
   );
+}
+
+/**
+ * A message whose text Mild holds none of. With Inbox on it is read from Gmail once and kept: mail a search of Gmail found
+ * beyond the window, or inbox mail not read yet.
+ */
+function NoText({ detail }: { detail: MessageDetail }) {
+  const inbox = useManage().data?.mail === true;
+  const keeping = useKeepOpened(detail.accountId, detail.messageId, inbox);
+  if (!inbox || keeping.data === false)
+    return (
+      <p className="text-muted-foreground">
+        Mild does not hold this message’s text. It keeps it only while the message waits on you, and for good once you have answered for it.
+      </p>
+    );
+  if (keeping.error) return <Failure>{keeping.error.message}</Failure>;
+  return <p className="text-muted-foreground">Reading it from Gmail…</p>;
 }
 
 const UNSUBSCRIBE = {

@@ -17,6 +17,7 @@ export { Figure, Figures } from './figures.tsx';
 export { HoverCard } from './hover-card.tsx';
 export { setShortcutsOn, useShortcutsOn } from './keys.tsx';
 export { FilterGroup, ListView, Pager } from './list-view.tsx';
+export type { Suggestion } from './search-input.tsx';
 export { MailFrame } from './mail-frame.tsx';
 export { Quoted } from './quoted.tsx';
 export { MailboxSwitch } from './mailbox.tsx';
@@ -52,7 +53,7 @@ export { Heads, OnPhone, RowActions, RowCheck, RowPresses, Sub, Table, Td, Th, T
 export { Timeline, TimelineEvent } from './timeline.tsx';
 export { type Did, Toaster, useToast } from './toast.tsx';
 export { Tooltip } from './tooltip.tsx';
-export { Code, DraftWord, Emblem, Highlight, Hint, Kbd, Look, Marked, TextLink, TextPress, Wordmark } from './type.tsx';
+export { Code, DraftWord, Emblem, Highlight, Hint, Kbd, Look, Marked, TextLink, TextPress, Wordmark, type Found } from './type.tsx';
 export { LabelSheet } from './label-sheet.tsx';
 export { Swipe, type SwipePress } from './swipe.tsx';
 export { usePhone } from './phone.ts';

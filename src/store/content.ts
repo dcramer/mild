@@ -31,7 +31,7 @@ import {
   readBodies,
 } from './query.ts';
 import { type RuleMatch, tidyMatch } from '../triage/rule.ts';
-import { searchIndex } from './search.ts';
+import { SEARCH_VERSION, fileNames, searchIndex } from './search.ts';
 import type { Sql } from './sql.ts';
 
 /** What Mild holds of a message that came from the message: its body, and the headers its record keeps. */
@@ -463,14 +463,16 @@ async function rekeyMail(db: Sql, prefix: string, write: boolean): Promise<numbe
       .map((r) => {
         const text = forRekey(db, r.accountId, r.messageId, 'text', r.text)!;
         const envelope = envelopeFrom(forRekey(db, r.accountId, r.messageId, 'headers', r.headers)) as Envelope;
+        const attachments = forRekey(db, r.accountId, r.messageId, 'attachments', r.attachments);
+        const files = attachments === null ? null : (JSON.parse(attachments) as { name: string; cid?: string }[]);
         return {
           ...r,
           text: sealPart(db, r.accountId, r.messageId, 'text', text)!,
           html: sealPart(db, r.accountId, r.messageId, 'html', forRekey(db, r.accountId, r.messageId, 'html', r.html)),
           preview: sealPart(db, r.accountId, r.messageId, 'preview', forRekey(db, r.accountId, r.messageId, 'preview', r.preview)),
-          attachments: sealPart(db, r.accountId, r.messageId, 'attachments', forRekey(db, r.accountId, r.messageId, 'attachments', r.attachments)),
+          attachments: sealPart(db, r.accountId, r.messageId, 'attachments', attachments),
           pictures: sealPart(db, r.accountId, r.messageId, 'pictures', forRekey(db, r.accountId, r.messageId, 'pictures', r.pictures)),
-          search: r.indexed ? searchIndex(db, { text, fromName: envelope.fromName, fromAddress: envelope.fromAddress, subject: envelope.subject }) : null,
+          search: r.indexed ? searchIndex(db, { ...envelope, to: [...envelope.to, ...envelope.cc], text, files: fileNames(files) }) : null,
         };
       });
     for (const r of resealed) touched.add(`${r.accountId}\n${r.messageId}`);
@@ -479,7 +481,15 @@ async function rekeyMail(db: Sql, prefix: string, write: boolean): Promise<numbe
         for (const r of resealed)
           await tx
             .update(mailBodies)
-            .set({ bodyText: r.text, bodyHtml: r.html, preview: r.preview, attachments: r.attachments, pictures: r.pictures, search: r.search })
+            .set({
+              bodyText: r.text,
+              bodyHtml: r.html,
+              preview: r.preview,
+              attachments: r.attachments,
+              pictures: r.pictures,
+              search: r.search,
+              ...(r.search ? { searchVersion: SEARCH_VERSION } : {}),
+            })
             .where(and(eq(mailBodies.accountId, r.accountId), eq(mailBodies.messageId, r.messageId)));
       });
     const last: { accountId: string; messageId: string } = rows.at(-1)!;

@@ -13,6 +13,7 @@ import {
   feedback,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   mailBodies,
@@ -48,8 +49,9 @@ export const PRUNE_PER_RUN = 5000;
  *   undone. A suggestion still waiting on the user is spared this long, and no longer.
  *
  * While Inbox is on, it keeps the person's mail: what is in the inbox however old, and what was received within its window,
- * whole, with everything Mild recorded about it. What falls outside goes as above. Mail Inbox recorded and Mild never
- * triaged (`recordKept`) goes by when it was received alone, since nothing of triage depends on it.
+ * whole, with everything Mild recorded about it, and what the person opened from a search of Gmail beyond the window. What
+ * falls outside goes as above. Mail Inbox recorded and Mild never triaged (`recordKept`, `recordFound`) goes by when it was
+ * received alone, since nothing of triage depends on it: what a search of Gmail found and nobody opened, at the next upkeep.
  *
  * Returns how many messages went. `PRUNE_PER_RUN` means there may be more.
  */
@@ -73,6 +75,16 @@ export async function pruneOld(db: Sql, now: number = Date.now()): Promise<numbe
       and(
         lt(messages.receivedAt, Math.min(kept, cutoff)),
         mail ? not(sql`${messages.labelIds} @> '["INBOX"]'::jsonb`) : undefined,
+        mail
+          ? not(
+              exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(mailBodies)
+                  .where(and(eq(mailBodies.accountId, messages.accountId), eq(mailBodies.messageId, messages.id), isNotNull(mailBodies.openedAt))),
+              ),
+            )
+          : undefined,
         or(
           and(lt(messages.syncedAt, cutoff), or(anyDecision, outOfTries(db, messages.accountId, messages.id))),
           and(eq(messages.decided, true), not(anyDecision)),

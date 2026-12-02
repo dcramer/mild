@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ContactQuery, type Days, type DecisionQuery, type FactFilter, type MailThreadsQuery, api } from './endpoints.ts';
 import { keys } from './keys.ts';
 import { queryClientFor, readAhead, readAheadOnRest, useLoaded, usePages } from './query.ts';
@@ -41,6 +42,25 @@ export const useMessage = (accountId: string, messageId: string | null) =>
     30_000,
     '',
   );
+
+/**
+ * The text of a message opened that Inbox holds none of, read from Gmail once and kept (`/api/mail/keep`), then the message
+ * read again. Its data is whether it was kept.
+ */
+export function useKeepOpened(accountId: string, messageId: string, wanted: boolean) {
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: [keys.keepOpened(accountId, messageId)],
+    enabled: wanted,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const { kept } = await api.keepOpened(accountId, messageId);
+      if (kept) await client.invalidateQueries({ queryKey: [keys.message(accountId, messageId)] });
+      return kept;
+    },
+  });
+}
 
 /** A message read ahead of a press that opens it: at once, or once the pointer or the keys rest on its row. */
 export const readMessageAhead = (accountId: string, messageId: string, onRest = false) =>
@@ -126,8 +146,12 @@ export const useWhoPage = (who: Who) => useLoaded(keys.page(kindOf(who), named(w
 export const useSenderUnder = (who: Who, name: string) =>
   useLoaded(keys.pageUnder(named(who), name), (signal) => ('address' in who && name !== '' ? api.sender(who.address, signal, name) : Promise.resolve(null)));
 
+/** Whom the address book has for `typed`, as the search offers them; nothing under two letters. */
+export const usePeople = (typed: string) =>
+  useLoaded(keys.people(typed), (signal) => (typed.length < 2 ? Promise.resolve({ addresses: [] }) : api.addresses(typed, signal)), 300_000);
+
 /** Inbox's conversations from Mild, a page at a time; `on` false reads none. `asked`: what Ask made of the search. */
 export const useMailThreads = (on: boolean, query: MailThreadsQuery, asked: object) =>
-  usePages(keys.mailThreads([on, query.view, query.label, query.unread, query.q, JSON.stringify(asked)]), (before, signal) =>
-    on ? api.mailThreads(query, before, signal) : Promise.resolve({ threads: [], next: null }),
+  usePages(keys.mailThreads([on, query.folder ?? 'inbox', query.view, query.label, query.unread, query.q, JSON.stringify(asked)]), (before, signal) =>
+    on ? api.mailThreads(query, before, signal) : Promise.resolve({ threads: [], next: null, found: [] }),
   );

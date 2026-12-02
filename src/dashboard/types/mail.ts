@@ -7,6 +7,14 @@ import { Thinks } from './suggestions.ts';
 export const MAIL_VIEWS = ['all', 'needs', 'sorted'] as const;
 export type MailView = (typeof MAIL_VIEWS)[number];
 
+/**
+ * The places mail is listed besides the inbox, as Gmail's: Archive is what has left the inbox, but for conversations
+ * that are only the person's own (Sent's); Sent, conversations with a message they sent; Spam, the recorded mail now in
+ * spam. Mild records no mail that arrived in spam (`NOT_MAIL`, src/gmail/sync.ts), so Spam has only what was marked.
+ */
+export const MAIL_FOLDERS = ['archived', 'sent', 'spam'] as const;
+export type MailFolder = (typeof MAIL_FOLDERS)[number];
+
 /** What Mild thinks of a conversation: of its newest message in the inbox, the one keeping it there, or its newest where none is. */
 const ThreadThinks = Thinks.extend({ messageId: z.string() });
 
@@ -26,8 +34,8 @@ export const MailThread = z.object({
   /** One of its messages has a file to list (`hasAttachments`), as Gmail marks a conversation with a paperclip. */
   files: z.boolean(),
   newestAt: z.number(),
-  /** Where it is, for a search that looks past the inbox: in it, out of it, or only what the person sent. */
-  place: z.enum(['inbox', 'archived', 'sent']),
+  /** Where it is, for a search that looks past the inbox: in it, out of it, only what the person sent, or in spam. */
+  place: z.enum(['inbox', ...MAIL_FOLDERS]),
   /** The start of its newest message's text, on one line, where Mild holds it. */
   preview: held.nullable(),
   /** Null when Mild has not decided it. */
@@ -40,8 +48,18 @@ export const MailThreads = z.object({
   threads: z.array(MailThread),
   /** Where the next page starts, for `before`; null at the end. A search may give fewer than a page and still have more. */
   next: z.string().nullable(),
+  /** The words a search found by, each whole or as the start of one (`start`), to mark where they are; none without one. */
+  found: z.array(z.object({ word: z.string(), start: z.boolean() })),
 });
 export type MailThreads = z.infer<typeof MailThreads>;
+
+/** POST /api/mail/older: the conversations of what a page of Gmail's search found beyond Inbox's window. */
+export const MailOlder = z.object({
+  threads: z.array(MailThread),
+  /** Where each mailbox's next page starts, to send back as `next`; null when Gmail has no more. */
+  next: z.record(z.string(), z.string()).nullable(),
+});
+export type MailOlder = z.infer<typeof MailOlder>;
 
 /** GET /api/mail/thread: the messages Mild has of one conversation, oldest first, each as its folded row shows it. A message's text is `/api/message`'s. */
 export const MailConversation = z.object({

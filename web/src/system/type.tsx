@@ -38,8 +38,38 @@ export function Emblem() {
   );
 }
 
-/** `text` with every occurrence of `term` highlighted, as a search result would be marked by hand. */
-export function Marked({ text, term }: { text: string; term?: string }) {
+/** A word a search found by, whole or as the start of one, as Inbox's search gives them back. */
+export interface Found {
+  word: string;
+  start: boolean;
+}
+
+/** A word as search reads it: lowercased, accents taken off. */
+const plainWord = (word: string) => word.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * `text` with every occurrence of `term` highlighted, as a search result would be marked by hand; or, given `words`, each
+ * word of it that a search found by, whole, case and accents aside, as Gmail marks what it found.
+ */
+export function Marked({ text, term, words }: { text: string; term?: string; words?: readonly Found[] }) {
+  if (words) {
+    if (words.length === 0) return <>{text}</>;
+    const parts: ReactNode[] = [];
+    let from = 0;
+    for (const run of text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)) {
+      const word = plainWord(run[0]);
+      if (!words.some((w) => word === w.word || (w.start && word.startsWith(w.word)))) continue;
+      if (run.index > from) parts.push(text.slice(from, run.index));
+      parts.push(
+        <mark key={run.index} className="hl mx-0 px-0">
+          {run[0]}
+        </mark>,
+      );
+      from = run.index + run[0].length;
+    }
+    parts.push(text.slice(from));
+    return <>{parts}</>;
+  }
   const needle = term?.trim().toLowerCase();
   if (!needle) return <>{text}</>;
   const parts: ReactNode[] = [];
