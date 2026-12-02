@@ -1,4 +1,5 @@
 'use client';
+import { addedTo } from '@/lib/mentions.ts';
 import { ArchiveIcon, MailIcon, ReplyIcon } from 'lucide-react';
 import { useState } from 'react';
 import { type Recipient, wrongAddresses } from '@/lib/addresses.ts';
@@ -372,7 +373,20 @@ function SpecimenDraft({ to: start, quote, folded }: { to: Recipient[]; quote: b
           <Recipients label="Bcc" value={bcc} onChange={setBcc} {...typed('bcc')} suggest={suggestPeople} />
         </DraftLine>
       ) : null}
-      <DraftText aria-label="Message" className="min-h-48" value={text} onChange={(event) => setText(event.target.value)} />
+      {/* @ or + and the start of a name lists whom to name; a pick puts them on To. */}
+      <DraftText
+        aria-label="Message"
+        className="min-h-48"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        mentions={{
+          suggest: suggestPeople,
+          onName: (next, who) => {
+            setText(next);
+            setTo((was) => addedTo({ to: was, cc: cc ?? [], bcc: bcc ?? [] }, who) ?? was);
+          },
+        }}
+      />
       {quoted ? null : quote ? (
         <Trimmed
           onShow={() => {
