@@ -11,6 +11,7 @@ With Inbox on, Inbox takes For review's place (`/` is `/inbox`): every conversat
 - `inbox-archive`: `Archive` or E: the toast names the subject under `Archived`, with `Undo Z`; from the reader, it goes on to the next conversation. `Spam` is the same under `Marked spam`. `Block sender` gives the sender the Blocked standing (rule-shortcuts.md): `Blocked <address>` under `Rule added`, with Undo.
 - `inbox-select`: X on a row, or its check: a toolbar `Selected rows` (`2 selected`) with `Archive` (Shift+E), `Spam`, `Block sender`, `Mark read` (Shift+I), `Mark unread` (Shift+U), `Select none`.
 - `inbox-search`: `Search mail` (/), a searchbox that searches the text Inbox keeps as it is typed (`?q=`). Enter, or `Ask`, asks the model instead: its filter shows as `Clear From: …` (SKILL.md says what the stand-in finds).
+- `inbox-folders`: `Sent`, `Archive` and `Spam` in the rail (on a phone, the menu) while Inbox is on: `/sent`, `/archive`, `/spam`, each with its own search (`Search sent`, `Search archive`, `Search spam`). Rows have no check and no presses; a press opens the conversation, `Back to Archive`. The seed's Sent is empty (`s1` is older than any copy); Archive and Spam fill as rows are archived or marked spam from Inbox.
 - `inbox-phone`: a short swipe stops on Archive (left) or Label (right), one to the edge does it (Label opens a sheet of every label), and a finger held on a row selects it. Not drivable here (SKILL.md, Drive).
 
 ## How to get to it (user POV)

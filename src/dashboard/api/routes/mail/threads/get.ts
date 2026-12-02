@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { listThreads } from '../../../../queries/mail.ts';
-import { MAIL_VIEWS, MailThreads } from '../../../../types.ts';
+import { MAIL_FOLDERS, MAIL_VIEWS, MailThreads } from '../../../../types.ts';
 import { flag, ok, read } from '../../../route.ts';
 
 /** Values that hold no comma (an address, a domain, a word), as a comma-separated list. */
@@ -14,6 +14,7 @@ export default read({
   path: '/api/mail/threads',
   query: z.object({
     view: z.enum(MAIL_VIEWS).default('all'),
+    folder: z.enum(MAIL_FOLDERS).optional(),
     label: z.string().max(40).optional(),
     q: z.string().max(200).optional(),
     unread: flag,

@@ -4,6 +4,7 @@ import type { AnswerLabel } from '@/components/answer.tsx';
 import type { Writer } from '@/components/mail.tsx';
 import type { MailThread } from '@/lib/api/endpoints.ts';
 import type { Copied } from '@/lib/copy.ts';
+import { period } from '@/lib/format.ts';
 import { reveal } from '@/lib/reveal.ts';
 
 /** A conversation as a row lists it: who wrote, revealed. */
@@ -57,4 +58,16 @@ export function useRows(manage: { labels: readonly AnswerLabel[]; accounts: read
     };
     return { names, rowOf };
   }, [manage?.labels, manage?.accounts]);
+}
+
+/** The conversations under the heading of when they came, Today and so on; none until the page knows the time. */
+export function byPeriod(threads: readonly Listed[], now: number | null) {
+  const periods: { title: string | null; rows: Listed[] }[] = [];
+  for (const thread of threads) {
+    const title = now === null ? null : period(thread.newestAt, now);
+    const last = periods.at(-1);
+    if (last?.title === title) last.rows.push(thread);
+    else periods.push({ title, rows: [thread] });
+  }
+  return periods;
 }

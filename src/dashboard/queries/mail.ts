@@ -28,7 +28,7 @@ import { mayMatch, searchedWords, type Search, matches, searchOf } from '../../s
 import { previewOf } from '../../store/kept.ts';
 import { type Scope, within } from '../scope.ts';
 import { Refusal } from '../../refusal.ts';
-import type { MailConversation, MailThread, MailThreads, MailView } from '../types.ts';
+import type { MailConversation, MailFolder, MailThread, MailThreads, MailView } from '../types.ts';
 import { plain, held } from '../../plain.ts';
 import type { Confidential } from '../../confidential.ts';
 import type { Facts } from '../../triage/facts.ts';
@@ -49,6 +49,8 @@ const CURSOR = /^(\d+)\.([\w-]+)$/;
 
 export interface ThreadQuery {
   view: MailView;
+  /** A place other than the inbox to list; a search there looks through it alone. */
+  folder?: MailFolder | undefined;
   label?: string | undefined;
   q?: string | undefined;
   unread?: boolean;
@@ -63,14 +65,19 @@ export interface ThreadQuery {
 /** Spam and Trash are not looked through, as Gmail's search does not. */
 const junk = (labelIds: AnyColumn) => or(has(labelIds, 'SPAM'), has(labelIds, 'TRASH'))!;
 
+/** The messages a list reads: in Spam, those in spam alone; anywhere else, none in spam or the trash. */
+const among = (labelIds: AnyColumn, folder: MailFolder | undefined) =>
+  folder === 'spam' ? and(has(labelIds, 'SPAM'), not(has(labelIds, 'TRASH'))) : not(junk(labelIds));
+
 /**
- * Conversations, newest first, a page at a time: those with mail in the inbox now, or, for a search or what Ask made of
- * one, all the mail Mild keeps. A search (`q`) is words one message has in its text, its sender or its subject, all of
+ * Conversations, newest first, a page at a time: those with mail in the inbox now, or in `folder`, or, for a search or
+ * what Ask made of one in the inbox, all the mail Mild keeps. A search (`q`) is words one message has in its text, its sender or its subject, all of
  * them, the last as the start of one.
  */
 export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Promise<MailThreads> {
   const search = searchOf(query.q ?? '');
-  const everywhere = search !== null || (query.from ?? []).length > 0 || (query.domain ?? []).length > 0 || query.since !== undefined;
+  const { folder } = query;
+  const everywhere = folder !== undefined || search !== null || (query.from ?? []).length > 0 || (query.domain ?? []).length > 0 || query.since !== undefined;
   const inInbox = alias(messages, 'in_inbox');
   const hit = alias(messages, 'hit');
   const threads = db
@@ -87,6 +94,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
       unread: sql<boolean>`bool_or(${has(messages.labelIds, 'UNREAD')})`.as('unread'),
       inInbox: sql<boolean>`bool_or(${has(messages.labelIds, 'INBOX')})`.as('in_inbox'),
       sent: sql<boolean>`bool_and(${has(messages.labelIds, 'SENT')})`.as('sent'),
+      wrote: sql<boolean>`bool_or(${has(messages.labelIds, 'SENT')})`.as('wrote'),
     })
     .from(messages)
     .where(
@@ -94,7 +102,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
         within(scope, messages.accountId),
         isNull(messages.goneAt),
         everywhere
-          ? not(junk(messages.labelIds))
+          ? among(messages.labelIds, folder)
           : exists(
               db
                 .select({ one: sql`1` })
@@ -111,7 +119,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
                   and(
                     eq(hit.accountId, messages.accountId),
                     eq(hit.threadId, messages.threadId),
-                    not(junk(hit.labelIds)),
+                    among(hit.labelIds, folder),
                     mayMatch(db, mailBodies.search, search),
                   ),
                 ),
@@ -162,6 +170,8 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
         query.label ? sql`${labelId} = ${query.label}` : undefined,
         query.view === 'needs' ? or(isNull(decisions.id), sql`${disposition} IN ('keep', 'review')`) : undefined,
         query.view === 'sorted' ? sql`${disposition} IN ('archive', 'spam')` : undefined,
+        folder === 'archived' ? and(eq(threads.inInbox, false), eq(threads.sent, false)) : undefined,
+        folder === 'sent' ? eq(threads.wrote, true) : undefined,
         query.unread ? eq(threads.unread, true) : undefined,
         query.since === undefined ? undefined : gte(threads.newestAt, query.since),
         senders.length > 0
@@ -184,7 +194,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
     .limit((search ? SEARCH_REACH : PAGE) + 1);
 
   const scanned = rows.slice(0, search ? SEARCH_REACH : PAGE);
-  const matches = search ? await confirmed(db, scope, scanned, search) : scanned;
+  const matches = search ? await confirmed(db, scope, scanned, search, folder) : scanned;
   const shown = matches.slice(0, PAGE);
   const last = matches.length > PAGE ? shown.at(-1) : rows.length > scanned.length ? scanned.at(-1) : undefined;
   const inThreads = await threadMessages(
@@ -220,7 +230,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
         unread: r.unread,
         files: all.some((m) => m.files),
         newestAt: r.newestAt,
-        place: r.inInbox ? 'inbox' : r.sent ? 'sent' : 'archived',
+        place: folder === 'spam' ? 'spam' : r.inInbox ? 'inbox' : r.sent ? 'sent' : 'archived',
         preview: previews.get(`${r.accountId}\n${r.newestId}`) ?? null,
         thinks:
           r.decisionId === null
@@ -244,7 +254,13 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
  * The conversations of `rows`, in order, one of whose messages has every word of `search`: the messages the index lets
  * through are opened and their words read, a page and one at a time, until more than a page match.
  */
-async function confirmed<R extends { accountId: string; threadId: string }>(db: Sql, scope: Scope, rows: readonly R[], search: Search): Promise<R[]> {
+async function confirmed<R extends { accountId: string; threadId: string }>(
+  db: Sql,
+  scope: Scope,
+  rows: readonly R[],
+  search: Search,
+  folder: MailFolder | undefined,
+): Promise<R[]> {
   const found: R[] = [];
   for (let start = 0; start < rows.length && found.length <= PAGE; start += PAGE + 1) {
     const batch = rows.slice(start, start + PAGE + 1);
@@ -257,7 +273,7 @@ async function confirmed<R extends { accountId: string; threadId: string }>(db: 
         and(
           within(scope, messages.accountId),
           inArray(messages.threadId, [...new Set(batch.map((r) => r.threadId))]),
-          not(junk(messages.labelIds)),
+          among(messages.labelIds, folder),
           mayMatch(db, mailBodies.search, search),
         ),
       );
