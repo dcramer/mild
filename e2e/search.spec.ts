@@ -1,0 +1,86 @@
+import type { Page } from '@playwright/test';
+import { expect, test, PHONE } from './fixture.ts';
+import { param, path, query } from './wait.ts';
+import { reader, readerHeading } from './reader.ts';
+import { sections } from './navigation.ts';
+import { inboxRow, inboxRows, inboxSearch, proposedRule } from './inbox.ts';
+
+/** The search a page shows: on a phone, the one in its top bar. */
+const searchBox = (page: Page) => page.getByRole('searchbox').filter({ visible: true });
+
+// A search is a place of its own, as in Gmail: Back from what it found returns to it, and Back again to the list as it was.
+test.describe('Leaving a search', () => {
+  test.describe('in Inbox', () => {
+    test.use({ variant: 'inbox' });
+
+    test('Back from a conversation found returns to the search, and Back again to the inbox, not the page before', async ({ page }) => {
+      await page.goto('/activity');
+      await page.goto('/inbox');
+      await expect(inboxRows(page)).toHaveCount(19);
+      await expect(proposedRule(page, 'Keep Receipts from')).toBeVisible();
+
+      await inboxSearch(page).fill('utility');
+      await expect(inboxRows(page)).toHaveCount(1);
+      // A rule Mild proposes is not something the search found.
+      await expect(proposedRule(page, 'Keep Receipts from')).toHaveCount(0);
+      await inboxRow(page, 'Your March bill').getByRole('cell').nth(2).click();
+      await expect(readerHeading(page, 'Your March bill')).toBeVisible();
+
+      await page.goBack();
+      await expect(reader(page)).toHaveCount(0);
+      await param(page, 'q').toBe('utility');
+      await expect(inboxSearch(page)).toHaveValue('utility');
+
+      await page.goBack();
+      await path(page).toBe('/inbox');
+      await query(page).toBe('');
+      await expect(inboxSearch(page)).toHaveValue('');
+      await expect(inboxRows(page)).toHaveCount(19);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: PHONE });
+
+      test('Back from a conversation found returns to the search screen, and Back again leaves it', async ({ page }) => {
+        await page.goto('/inbox');
+        const search = page.getByRole('banner').getByRole('searchbox', { name: 'Search mail' });
+        const leave = page.getByRole('banner').getByRole('button', { name: 'Back' });
+        await search.click();
+        await search.fill('utility');
+        await page.getByRole('row').filter({ hasText: 'Your March bill' }).click();
+        await expect(readerHeading(page, 'Your March bill')).toBeVisible();
+
+        await page.goBack();
+        await expect(reader(page)).toHaveCount(0);
+        await expect(search).toHaveValue('utility');
+        await expect(leave).toBeVisible();
+        await expect(sections(page)).toBeHidden();
+
+        await page.goBack();
+        await path(page).toBe('/inbox');
+        await query(page).toBe('');
+        await expect(search).toHaveValue('');
+        await expect(page.getByRole('banner').getByRole('button', { name: 'Menu' })).toBeVisible();
+        await expect(sections(page)).toBeVisible();
+      });
+    });
+  });
+
+  test('a search that waits for typing to pause shows the address’s once a section or Back changed it', async ({ page }) => {
+    await page.goto('/activity');
+    await searchBox(page).fill('widgets');
+    await param(page, 'q').toBe('widgets');
+
+    await sections(page).getByRole('link', { name: 'Activity' }).click();
+    await query(page).toBe('');
+    await expect(searchBox(page)).toHaveValue('');
+
+    await page.goBack();
+    await param(page, 'q').toBe('widgets');
+    await expect(searchBox(page)).toHaveValue('widgets');
+    await page.goBack();
+    await path(page).toBe('/activity');
+    await query(page).toBe('');
+    await expect(searchBox(page)).toHaveValue('');
+  });
+});

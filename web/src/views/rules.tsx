@@ -3,7 +3,7 @@ import { ArrowRightIcon, FunnelIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { ErrorNote, NamedLabel } from '@/components/bits.tsx';
 import { type RuleSummary } from '@/lib/api/endpoints.ts';
-import { useOpened, useParam } from '@/lib/params.ts';
+import { useOpened, useParam, useSearch } from '@/lib/params.ts';
 import { filterStanding } from '@/components/gmail-filter.tsx';
 import { RuleDialog } from '@/components/rule-dialog.tsx';
 import { RemoveRule, RulePanel, Who, checked, whoText } from '@/views/rule-panel.tsx';
@@ -72,7 +72,7 @@ export function Rules({ loading: loadingRows }: { loading: ReactNode }) {
   const plan = usePlan();
   const { data, error, loading } = useRules();
   const manage = useManage();
-  const [search, setSearch] = useParam('q');
+  const [search, setSearch] = useSearch();
   const [label, setLabel] = useParam('label');
   const [source, setSource] = useParam('by', SOURCES);
   const [gmail, setGmail] = useParam('gmail', GMAIL);

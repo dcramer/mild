@@ -1,11 +1,11 @@
 'use client';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ErrorNote, Verdict } from '@/components/bits.tsx';
 import { SenderCell, senderHref, SenderCellLoading } from '@/components/sender.tsx';
 import { type ContactPage } from '@/lib/api/endpoints.ts';
 import { CONTACT_FILTER, STANDINGS } from '@/lib/words.ts';
 import { count, dateTime, plural } from '@/lib/format.ts';
-import { paramNow, setParams, useGo, useParam } from '@/lib/params.ts';
+import { setParams, useGo, useParam, useSearch } from '@/lib/params.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { Ago, Empty, FilterGroup, Heads, ListView, OnPhone, Pager, Table, Td, Th, Tr, Loading, Blank } from '@/system';
 import { useContacts } from '@/lib/api/reads.ts';
@@ -42,15 +42,7 @@ export function ContactsView({ loading: loadingRows }: { loading: ReactNode }) {
   const [know] = useParam('know', CONTACT_FILTER);
   const [page, setPage] = useParam('page');
   const offset = (Math.max(1, Math.floor(Number(page)) || 1) - 1) * PAGE;
-  // What the viewer typed, until it is in the address; the address's, before they type.
-  const [typed, setTyped] = useState<string | null>(null);
-  useEffect(() => {
-    if (typed === null) return;
-    const timer = setTimeout(() => {
-      if (typed.trim() !== paramNow('q')) narrow('q')(typed.trim());
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [typed]);
+  const [typed, setTyped] = useSearch(250, { page: '' });
 
   const query = { q: search, standing, know, limit: PAGE, offset };
   const { data, error, loading } = useContacts(query);
@@ -58,7 +50,7 @@ export function ContactsView({ loading: loadingRows }: { loading: ReactNode }) {
 
   return (
     <ListView
-      search={{ value: typed ?? search, onChange: setTyped, placeholder: 'Search contacts' }}
+      search={{ value: typed, onChange: setTyped, placeholder: 'Search contacts' }}
       filters={{
         active: [
           ...(standing === '' ? [] : [{ label: STANDING_FILTER.find(([k]) => k === standing)?.[1] ?? standing, clear: () => narrow('standing')('') }]),
