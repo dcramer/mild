@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   Button,
   DeleteButton,
+  CopiesAddress,
   Copyable,
   Dialog,
   Disclosure,
@@ -68,9 +69,12 @@ export function Overlays({ panel, setPanel }: { panel: boolean; setPanel: (open:
         </div>
       </Section>
 
-      <Section title="Copyable and disclosure">
+      <Section title="Copyable and disclosure" meta="the copy press after an address shows on hover or focus, always on a touch screen">
         <div className="grid gap-6 sm:grid-cols-2">
           <Copyable value="sudo tailscale serve --bg 8787" label="command" />
+          <p className="text-muted-foreground">
+            <CopiesAddress value="ada@example.org">ada@example.org</CopiesAddress>
+          </p>
           <Disclosure summary="What Mild saw in it">
             <p>Shown only to the reader who went looking.</p>
           </Disclosure>

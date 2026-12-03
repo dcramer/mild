@@ -4,7 +4,7 @@ export { Button, Finish } from './button.tsx';
 export { StackedBars, Swatch } from './chart.tsx';
 export { ChoiceGroup } from './choice.tsx';
 export { Ask, ConfirmButton } from './confirm.tsx';
-export { Copyable } from './copyable.tsx';
+export { CopiesAddress, Copyable } from './copyable.tsx';
 export { DeleteButton } from './delete.tsx';
 export { Dialog } from './dialog.tsx';
 export { Disclosure } from './disclosure.tsx';

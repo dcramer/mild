@@ -6,7 +6,7 @@ import { useCompose } from '@/lib/compose.ts';
 import { count } from '@/lib/format.ts';
 import { useOpenMessages } from '@/lib/open-messages.ts';
 import { reveal } from '@/lib/reveal.ts';
-import { Button, PageHeader } from '@/system';
+import { Button, CopiesAddress, PageHeader } from '@/system';
 import { type Who, keyOf } from '@/lib/who.ts';
 
 /** Up to the list of everyone, which this page is one of. */
@@ -37,7 +37,7 @@ export function SenderHeader({
   const items = waiting.map((r) => ({ accountId: r.accountId, messageId: r.messageId, subject: r.subject }));
   const domain = profile.domain ? reveal(profile.domain.name) : null;
   const naming = [
-    ...(title ? [<span key="address">{key}</span>] : []),
+    ...(title ? [<span key="address">{'address' in who ? <CopiesAddress value={key}>{key}</CopiesAddress> : key}</span>] : []),
     ...(domain
       ? [
           // On a phone the domain takes a line of its own, as how they know each other does below.
@@ -75,7 +75,7 @@ export function SenderHeader({
     <div className="flex flex-col gap-3">
       <ToContacts />
       <PageHeader
-        title={title ?? key}
+        title={title ?? ('address' in who ? <CopiesAddress value={key}>{key}</CopiesAddress> : key)}
         meta={meta}
         actions={
           (compose && 'address' in who) || waiting.length > 0 ? (
