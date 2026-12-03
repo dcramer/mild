@@ -132,6 +132,17 @@ test.describe('On a phone', () => {
       });
   });
 
+  test("the current section's fill covers its whole cell, the icon and its name, as a press does, and every cell is as wide", async ({ page }) => {
+    await page.goto('/inbox');
+    const cells = sections(page).locator('> *');
+    const here = sections(page).getByRole('link', { name: 'Inbox' });
+    const [cell, fill] = [await boxOf(here), await boxOf(here.locator('> span').first())];
+    expect(fill.width).toBeGreaterThan(cell.width - 10);
+    expect(fill.height).toBeGreaterThan(cell.height - 10);
+    const widths = await Promise.all((await cells.all()).map(async (each) => Math.round((await boxOf(each)).width)));
+    expect(new Set(widths).size).toBe(1);
+  });
+
   test('a phone on its side keeps the layout of a phone', async ({ page }) => {
     await page.setViewportSize({ width: PHONE.height, height: PHONE.width });
     await page.goto('/inbox');

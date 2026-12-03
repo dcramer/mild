@@ -274,8 +274,8 @@ export function Masthead({
 }
 
 /**
- * The sections along the bottom of a phone, where the thumb is: each its icon over its name, the current one's icon on a
- * fill as the rail's is, and a count on the icon's corner; `compose` in the middle, its icon in ink, as the rail has it at
+ * The sections along the bottom of a phone, where the thumb is: each its icon over its name, the current one's whole cell on a
+ * fill as the rail's row is, and a count on the icon's corner; `compose` in the middle, its icon in ink, as the rail has it at
  * its top. Nothing floats over the list, so a toast sits on the bar with nothing to move. The menu (`Masthead`) still
  * holds everything, the sections among it. It holds its own height at the end of the page, so nothing ends under it; a
  * `ThumbBar` covers it while it shows.
@@ -306,10 +306,12 @@ export function TabBar({ items, current, compose }: { items: readonly NavItem[];
               key={to}
               href={`/${to}`}
               aria-current={to === current ? 'page' : undefined}
-              className="group flex flex-col items-center justify-center gap-1 text-label font-medium text-muted-foreground select-none aria-[current=page]:text-foreground"
+              className="group relative isolate flex flex-col items-center justify-center gap-1 text-label font-medium text-muted-foreground select-none aria-[current=page]:text-foreground"
               replace
             >
-              <span className="relative flex h-8 w-14 items-center justify-center rounded-[8px] group-aria-[current=page]:bg-(--fill-strong)">
+              {/* The whole cell, which is what a press takes, inset so neighbours never meet. */}
+              <span aria-hidden className="absolute inset-1 -z-10 rounded-[8px] group-aria-[current=page]:bg-(--fill-strong)" />
+              <span className="relative flex h-8 w-14 items-center justify-center">
                 <Icon aria-hidden className="size-5" strokeWidth={1.75} />
                 {count ? (
                   <span
