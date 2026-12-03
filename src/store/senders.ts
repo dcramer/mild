@@ -112,6 +112,8 @@ export interface SenderFacts {
    * model's guess: what the model is shown of a sender's history, so an early guess is not handed back to it as fact.
    */
   answered: { id: string; messages: number }[];
+  /** How many of their messages the owner answered for, and of those, how many under each label they moved out of the inbox. */
+  moved: { answers: number; labels: { id: string; messages: number }[] };
   /** Share of the mail the owner labelled that got the commonest label. Null with fewer than three labelled. */
   consistency: number | null;
   /** The owner's answers about their mail: Mild right, Mild wrong. */
@@ -162,6 +164,25 @@ async function facts(db: Sql, accounts: readonly string[], who: { address: strin
       ),
     ),
   );
+  // The owner's answers for this sender's messages, where each said the mail should go.
+  const theirAnswers = and(inArray(feedback.accountId, [...accounts]), eq(column, hash));
+  const [all] = await db
+    .select({ messages: countDistinct(messages.id) })
+    .from(feedback)
+    .innerJoin(decisions, eq(decisions.id, feedback.decisionId))
+    .innerJoin(messages, ofMessage)
+    .where(theirAnswers);
+  const moved = {
+    answers: all?.messages ?? 0,
+    labels: (await db
+      .select({ id: feedback.labelId, messages: countDistinct(messages.id) })
+      .from(feedback)
+      .innerJoin(decisions, eq(decisions.id, feedback.decisionId))
+      .innerJoin(messages, ofMessage)
+      .where(and(theirAnswers, isNotNull(feedback.labelId), inArray(feedback.disposition, ['archive', 'spam'])))
+      .groupBy(feedback.labelId)
+      .orderBy(desc(countDistinct(messages.id)), asc(feedback.labelId))) as SenderFacts['labels'],
+  };
   const [answers] = (await db
     .select({
       right: sql<number>`count(*) FILTER (WHERE ${feedback.verdict} = 'right')`.mapWith(Number),
@@ -200,6 +221,7 @@ async function facts(db: Sql, accounts: readonly string[], who: { address: strin
     senders: seen.senders,
     labels,
     answered,
+    moved,
     consistency,
     answers,
     userHasWritten,

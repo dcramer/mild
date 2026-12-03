@@ -61,6 +61,33 @@ describe('model stage', () => {
     });
   });
 
+  it("hides mail from someone the user has written to once the owner's own answers move that sender's mail of the label out", async () => {
+    const moved = (answers: number, marketing: number) =>
+      evidence({ userHasWritten: true, ownerMoved: { answers, labels: [{ id: 'marketing', messages: marketing }] } });
+    const sure = { label: 'marketing', reason: 'a wine sale', confidence: 0.95 };
+    expect(await stage(sure, moved(12, 11)).decide(facts())).toMatchObject({
+      disposition: 'archive',
+      labelId: 'marketing',
+      reason: 'Marketing, as you moved 11 of their Marketing out of your inbox: a wine sale',
+    });
+    expect(await stage(sure, { ...moved(3, 3), sender: { ...moved(3, 3).sender, userHasWritten: null } }).decide(facts())).toMatchObject({
+      disposition: 'archive',
+    });
+    // Too few answers, too many kept, or a label the owner never moved: still held.
+    for (const ev of [moved(2, 2), moved(10, 7), evidence({ userHasWritten: true, ownerMoved: { answers: 5, labels: [{ id: 'newsletter', messages: 5 }] } })])
+      expect(await stage(sure, ev).decide(facts())).toMatchObject({
+        disposition: 'review',
+        reason: expect.stringContaining('you have written to this sender'),
+      });
+    // The bar still applies, and so does the thread the owner wrote in.
+    expect(await stage({ ...sure, confidence: 0.6 }, moved(12, 11)).decide(facts())).toMatchObject({ disposition: 'review' });
+    const thread = moved(12, 11);
+    expect(await stage(sure, { ...thread, known: { ...thread.known, ownerInThread: true } }).decide(facts())).toMatchObject({
+      disposition: 'review',
+      reason: expect.stringContaining('you have written in this thread'),
+    });
+  });
+
   it('acts on its word only when sure, and otherwise asks with its label', async () => {
     const unsure = await stage({ label: 'phishing', reason: 'an unexpected order confirmation', confidence: 0.82 }).decide(facts());
     expect(unsure).toMatchObject({ disposition: 'review', labelId: 'phishing', reason: expect.stringContaining('not sure enough to act on it') });
@@ -521,6 +548,24 @@ describe('standing', () => {
       { id: 'newsletter', messages: 1 },
       { id: 'transactional', messages: 1 },
     ]);
+  });
+
+  it('counts the messages the owner answered for, and those they moved out of the inbox under each label', async () => {
+    const d = await db();
+    const answer = async (id: string, disposition: string, labelId: string) =>
+      await raw(d).run(
+        `INSERT INTO feedback (account_id, decision_id, verdict, disposition, label_id, via, created_at) VALUES (?, ?, 'right', ?, ?, 'gmail', 1)`,
+        ACCOUNT,
+        await mail(d, id, 'deals@example.com', 'marketing'),
+        disposition,
+        labelId,
+      );
+    await answer('a', 'archive', 'marketing');
+    await answer('b', 'archive', 'marketing');
+    await answer('c', 'keep', 'marketing');
+    await answer('d', 'keep', 'everything_else');
+    await mail(d, 'e', 'deals@example.com', 'marketing');
+    expect((await senderFacts(d, [ACCOUNT], 'deals@example.com')).moved).toEqual({ answers: 4, labels: [{ id: 'marketing', messages: 2 }] });
   });
 
   it('takes trust only from a rule of the owner: having written to someone makes them known, not trusted', async () => {
