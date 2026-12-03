@@ -92,9 +92,15 @@ export function Table({ keys = false, dense = false, children }: { keys?: boolea
       const index = [...root.querySelectorAll<HTMLElement>('tbody > tr[tabindex="0"]')].indexOf(row);
       if (index !== -1) cursor.current = index;
       setAim((was) => (was.nav === 'pointer' && was.row === row ? was : { nav: 'pointer', row }));
-      // Keys had left focus on another stop: take it with the pointer so paint and Enter agree. Never from search.
-      const at = document.activeElement;
-      if (at instanceof Element && root.contains(at) && at !== row && !row.contains(at)) row.focus({ preventScroll: true });
+    };
+    // Keys had left focus on another stop: the mouse moving over this one takes it, so paint and Enter agree. Never from
+    // search, and never on pointerover alone, which the page moving under a still pointer (a reader closing) sends too.
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return;
+      const row = (event.target as Element | null)?.closest?.('tbody > tr[tabindex="0"]');
+      if (!(row instanceof HTMLElement) || !root.contains(row)) return;
+      const focused = document.activeElement;
+      if (focused instanceof Element && root.contains(focused) && focused !== row && !row.contains(focused)) row.focus({ preventScroll: true });
     };
     const focus = (event: FocusEvent) => {
       const row = (event.target as Element | null)?.closest?.('tbody > tr[tabindex="0"]');
@@ -103,9 +109,11 @@ export function Table({ keys = false, dense = false, children }: { keys?: boolea
       if (at !== -1) cursor.current = at;
     };
     root.addEventListener('pointerover', over);
+    root.addEventListener('pointermove', move);
     root.addEventListener('focusin', focus);
     return () => {
       root.removeEventListener('pointerover', over);
+      root.removeEventListener('pointermove', move);
       root.removeEventListener('focusin', focus);
     };
   }, [keys]);
