@@ -3,7 +3,7 @@ import { standing } from './rule.ts';
 import { expect, test, PHONE } from './fixture.ts';
 import { boxOf, pointAt, param, path, sideScroll } from './wait.ts';
 import { row, section, senderCard } from './parts.ts';
-import { reader } from './reader.ts';
+import { openMessage, reader } from './reader.ts';
 import { domainPage, senderPage, sections } from './navigation.ts';
 import { toast } from './toast.ts';
 import { composer, recipients } from './composer.ts';
@@ -142,6 +142,29 @@ test.describe('Contacts', () => {
     await expect(page.getByRole('button', { name: 'Write to them' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Answer 1 waiting' }).click();
     await expect(reader(page)).toContainText('Lunch on Thursday?');
+  });
+
+  test.describe('copying an address', () => {
+    test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+    test('a press after the address on their page copies it, shown when the pointer is on the address', async ({ page }) => {
+      await page.goto(senderPage('ada@example.org'));
+      const copy = page.getByRole('main').getByRole('button', { name: 'Copy ada@example.org' });
+      await expect(copy).toHaveCSS('opacity', '0');
+      await pointAt(page.getByRole('main').getByText('ada@example.org', { exact: true }));
+      await expect(copy).toHaveCSS('opacity', '1');
+      await copy.click();
+      await expect(page.getByRole('main').getByRole('button', { name: 'Copied' })).toBeVisible();
+      expect(await page.evaluate('navigator.clipboard.readText()')).toBe('ada@example.org');
+    });
+
+    test('the reader copies the sender’s address from the message and from beside it', async ({ page }) => {
+      await page.goto('/');
+      const open = await openMessage(page, 'Lunch on Thursday?');
+      await expect(open.getByRole('button', { name: 'Copy ada@example.org' })).toHaveCount(2);
+      await open.getByRole('complementary').getByRole('button', { name: 'Copy ada@example.org' }).click();
+      expect(await page.evaluate('navigator.clipboard.readText()')).toBe('ada@example.org');
+    });
   });
 
   test.describe('with Inbox on', () => {

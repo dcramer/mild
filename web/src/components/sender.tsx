@@ -6,7 +6,7 @@ import { type Contact, type RuleMatch, type SenderProfile } from '@/lib/api/endp
 import { CONTACT_SAYS, INBOX, MATCH_WORDS, type Said, describeMatch, doesName, factAnswers, factWords, outcomeName, saidOf } from '@/lib/words.ts';
 import { count, duration, plural, shortDate } from '@/lib/format.ts';
 import { rulePath } from '@/lib/params.ts';
-import { Ago, Blank, Fact, Facts, Failure, Hint, HoverCard, Marked, Sub, Td, TextLink, LabelName } from '@/system';
+import { Ago, Blank, CopiesAddress, Fact, Facts, Failure, Hint, HoverCard, Marked, Sub, Td, TextLink, LabelName } from '@/system';
 import { reveal } from '@/lib/reveal.ts';
 import { cn } from '@/lib/utils.ts';
 import { useWhoCard } from '@/lib/api/reads.ts';
@@ -179,7 +179,17 @@ function Preview({ who, name }: { who: Who; name?: string | null }) {
         <TextLink href={href} className="name block truncate">
           {shown ?? key}
         </TextLink>
-        {shown ? <p className="truncate text-muted-foreground">{key}</p> : null}
+        {shown ? (
+          <p className="text-muted-foreground">
+            {'address' in who ? (
+              <CopiesAddress value={key} truncate>
+                {key}
+              </CopiesAddress>
+            ) : (
+              <span className="block truncate">{key}</span>
+            )}
+          </p>
+        ) : null}
       </div>
       <ul className="flex flex-col gap-1">
         <li>
@@ -247,7 +257,9 @@ export function SenderTitle({ address, name }: { address: string; name: string |
 export function SenderAddress({ address }: { address: string }) {
   return (
     <p className="-mt-2 text-muted-foreground wrap-anywhere">
-      <SenderLink address={address} />
+      <CopiesAddress value={address}>
+        <SenderLink address={address} />
+      </CopiesAddress>
     </p>
   );
 }

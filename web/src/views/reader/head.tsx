@@ -4,7 +4,7 @@ import { ContactHint, SenderLink } from '@/components/sender.tsx';
 import type { MessageDetail } from '@/lib/api/endpoints.ts';
 import { useManage } from '@/lib/api/reads.ts';
 import { reveal } from '@/lib/reveal.ts';
-import { MessageHead, SomeOf } from '@/system';
+import { CopiesAddress, MessageHead, SomeOf } from '@/system';
 
 /** A message's head, its sender a link to their page, or "me" for the account's own. `contact` follows the name where it is known. */
 export function SenderHead({
@@ -27,14 +27,26 @@ export function SenderHead({
           'me'
         ) : (
           <>
-            <SenderLink address={address} name={name}>
-              {name ?? address}
-            </SenderLink>
+            {name ? (
+              <SenderLink address={address} name={name} />
+            ) : (
+              <CopiesAddress value={address} truncate>
+                <SenderLink address={address} />
+              </CopiesAddress>
+            )}
             {contact === undefined ? null : <ContactHint contact={contact} />}
           </>
         )
       }
-      {...(name && !mine ? { address: <SenderLink address={address} /> } : {})}
+      {...(name && !mine
+        ? {
+            address: (
+              <CopiesAddress value={address} truncate>
+                <SenderLink address={address} />
+              </CopiesAddress>
+            ),
+          }
+        : {})}
     />
   );
 }

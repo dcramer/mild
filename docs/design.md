@@ -98,7 +98,7 @@ Tokens and role classes are in `web/src/index.css`.
 | `Facts`, `Fact`, `Timeline`, `TimelineEvent` | What's known about one thing; what happened to it, oldest first. |
 | `Sheet`, `SettingRow`, `SettingsGroup` | Settings, framed. Not for lists. |
 | `Highlight`, `Marked`, `Look` | A stroke of highlighter; a search match; a yellow word in a line. |
-| `TextLink`, `Code`, `Kbd`, `Copyable`, `Disclosure`, `SomeOf` | A link; something typed; a keycap; a value to copy; something folded away; "the first three and 38 more". |
+| `TextLink`, `Code`, `Kbd`, `Copyable`, `CopiesAddress`, `Disclosure`, `SomeOf` | A link; something typed; a keycap; a value to copy; an address said once with a copy press after it (a sender's page, the reader, a card; never down a list); something folded away; "the first three and 38 more". |
 
 **Pages outside the dashboard**
 
