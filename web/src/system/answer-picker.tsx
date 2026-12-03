@@ -163,7 +163,8 @@ export function LabelPick({
   }
   const all = groups.flat();
   const current = all.find((p) => p.id === chosen);
-  const openList = useShortcut('l', 'Choose what it is', () => setOpen(true));
+  // Bound, but its cap is not drawn: labelling is not the work of Inbox's list, where this picker sits (AGENTS.md).
+  void useShortcut('l', 'Choose what it is', () => setOpen(true));
   return (
     <Base.Root
       items={all.map((p) => ({ value: p.id, label: p.label }))}
@@ -201,7 +202,6 @@ export function LabelPick({
             'Unlabelled'
           )}
         </span>
-        {size === 'toolbar' ? null : openList}
         <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       </Base.Trigger>
       <Choices groups={groups} ending={ending} />
