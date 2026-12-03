@@ -724,6 +724,10 @@ test.describe('with Inbox on', () => {
     await expect(reader(page).getByText('Thursday works.')).toBeVisible();
     await expect(reader(page).getByRole('button', { expanded: false }).filter({ hasText: 'Thursday works.' })).toHaveCount(0);
     await expect(reader(page).getByRole('button', { name: /^Ada/, expanded: false })).toHaveCount(1);
+
+    // Answering the person's own reply goes to whom it went, as Gmail answers it, not back to them.
+    await page.keyboard.press('r');
+    await expect(composer(page, 'Reply').getByRole('button', { name: /^To Ada Lovelace: / })).toBeVisible();
   });
 
   test('a reply is in its conversation as Send is pressed, sending until Gmail has it, to whom it went, and Undo takes it out', async ({ page, sift }) => {

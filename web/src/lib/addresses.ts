@@ -73,3 +73,23 @@ export function wrongAddresses(wrong: readonly string[]): string | null {
 
 /** A party as it is typed back into a field. */
 export const typed = ({ address, name }: Party) => (name ? `${name.includes(',') ? `"${name}"` : name} <${address}>` : address);
+
+/**
+ * Whom a reply goes to, as Gmail addresses one: the sender, or their Reply-To; to all, also whom else it was To and Cc,
+ * each on the line it was on. Mail the person sent (`isOwn`) is answered as if sent again, to whom it went.
+ */
+export function replyingTo(
+  message: { sender: Party; replyTo: readonly Party[]; to: readonly Party[]; cc: readonly Party[] },
+  isOwn: (p: Party) => boolean,
+  all: boolean,
+): { to: Party[]; cc: Party[] } {
+  const theirs = isOwn(message.sender) ? message.to : message.replyTo.length > 0 ? message.replyTo : [message.sender];
+  const seen = new Set<string>();
+  const once = (p: Party) => {
+    const key = p.address.toLowerCase();
+    if (isOwn(p) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
+  return { to: [...theirs, ...(all ? message.to : [])].filter(once), cc: all ? message.cc.filter(once) : [] };
+}

@@ -1,4 +1,4 @@
-import { type Party, readAddresses, typed } from './addresses.ts';
+import { type Party, readAddresses, replyingTo, typed } from './addresses.ts';
 import type { ManageState, MessageDetail } from './api/endpoints.ts';
 import { type Draft, type Writing, emptyDraft } from './compose.ts';
 import { dateTime } from './format.ts';
@@ -88,19 +88,16 @@ const answeredFrom = (message: MessageDetail, choices: readonly From[]) =>
   [...shown(message.to), ...shown(message.cc)].find(owns(choices))?.address ?? choices[0].address;
 
 function replyDraft(message: MessageDetail, choices: readonly From[], all: boolean): Draft {
-  const isOwn = owns(choices);
-  const sender = senderOf(message);
-  const asked = message.headers['reply-to'] ? readAddresses(reveal(message.headers['reply-to'])).parties : [];
-  const recipients = [...shown(message.to), ...shown(message.cc)];
-  // Mail the person sent themselves is answered as Gmail does: to whoever it went to.
-  const to = isOwn(sender) ? shown(message.to).filter((p) => !isOwn(p)) : asked.length > 0 ? asked : [sender];
-  const answered = new Set(to.map((p) => p.address.toLowerCase()));
-  const cc = all ? recipients.filter((p) => !isOwn(p) && !answered.has(p.address.toLowerCase())) : [];
+  const replyTo = message.headers['reply-to'] ? readAddresses(reveal(message.headers['reply-to'])).parties : [];
+  const { to, cc } = replyingTo({ sender: senderOf(message), replyTo, to: shown(message.to), cc: shown(message.cc) }, owns(choices), all);
   return emptyDraft(answeredFrom(message, choices), { to, cc, showCc: cc.length > 0 });
 }
 
 /** Whether Reply all would go to anyone Reply would not. */
-export const repliesAll = (message: MessageDetail, choices: readonly From[]) => replyDraft(message, choices, true).cc.length > 0;
+export function repliesAll(message: MessageDetail, choices: readonly From[]) {
+  const all = replyDraft(message, choices, true);
+  return all.to.length + all.cc.length > replyDraft(message, choices, false).to.length;
+}
 
 /** How a reply or forward of `message` starts. */
 export const startOf = (message: MessageDetail, choices: readonly From[], what: Exclude<Writing, { kind: 'new' }>) =>
