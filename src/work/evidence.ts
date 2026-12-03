@@ -60,6 +60,7 @@ export async function gatherEvidence(sources: EvidenceSources, facts: MessageFac
       userHasWritten,
       standing: { standing: sender.standing, why: sender.why },
       ownerLabels: sender.answered,
+      ownerMoved: sender.moved,
       underName,
       firstSeenAt: sender.firstSeenAt,
     },
