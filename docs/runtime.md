@@ -1,6 +1,6 @@
 # Runtime
 
-One core that runs as `mild run` on a machine and as functions on Vercel. Decided 2026-11-16.
+One codebase runs as `mild run` on a machine and as functions on Vercel. Decided 2026-11-16.
 
 ## The rule
 
@@ -8,141 +8,124 @@ Every request and every piece of work starts with nothing in memory and keeps no
 
 | Kind | Where | Lost when |
 | --- | --- | --- |
-| The record: mail, decisions, actions, rules, credentials, preferences, test runs | Postgres | Never, short of retention |
-| Brief: locks, sign-ins in progress, quota, pass status | `Ephemeral`, every key with a TTL | Expiry or restart; nothing breaks but a retry |
+| The record: mail, decisions, actions, rules, credentials, preferences | Postgres | Never, short of retention |
+| Brief: locks, sign-ins in progress, quota, pass status | `Ephemeral`, every key with a TTL | Expiry or restart; a retry fixes it |
 
-Postgres holds nothing brief; `Ephemeral` holds nothing that cannot be lost. Nothing is queued but Workflow runs: what is due is found in those two places, and each tick begins a run for each piece of it.
+Postgres holds nothing brief; `Ephemeral` holds nothing that can't be lost. Nothing is queued but Workflow runs.
 
 ## The core
 
-`createSift(host)` (`src/sift/sift.ts`) returns:
+`createSift(host)` (`src/sift/sift.ts`) gives each host three things: `respond(Request)` for the API and sign-ins, `work(piece)` to do one piece of work from its ids, and `tick()` to find what's due and start a Workflow run for each piece.
 
-| | Does |
-| --- | --- |
-| `respond(Request)` | The API and sign-ins; the page is Next.js's (`app/`) |
-| `work(piece)` | One piece, opening everything it touches from its ids, starting nothing after the host's limit. A run's step calls it |
-| `tick(people?)` | What is due (`dueWork`, `src/work/run.ts`), as pieces of ids only, then a Workflow run begun for each (`begin`, `src/sift/flow.ts`) |
-
-What is due:
-
-| Work | Found from | Its run's key |
+| Work | Due when | Run key |
 | --- | --- | --- |
-| A pass per mailbox | every mailbox with a label of its own: at the timed tick only when a look finds something for it (`passWanted`, `src/work/due.ts`), whenever its person asks, and when their press to check Gmail now finds something (`lookWork`, `src/work/run.ts`) | `pass:<mailbox's number>` |
-| Upkeep per person | `upkeep:<person>:<day>` in `Ephemeral`, claimed when it starts and let go if it fails | `upkeep:<person>` |
-| Going through an inbox, or applying a rule to it, its next slice | `inbox_runs` not finished: at the timed tick only while the mailbox's sign-in has not expired, and, going through the inbox, while the person has a model | `inbox:<mailbox's number>:<run>` |
-| Copying a mailbox for Inbox, its next pages | `mail_copies` not finished, while Inbox is on: at the timed tick only while the mailbox's sign-in has not expired | `copy:<mailbox's number>` |
-| A test run's next slice | runs marked running: at the timed tick only while the person has a model | `eval:<person>:<run>` |
-| A person's digests | while Mild is on: a label that digests whose last digest ended before their digest hour, five minutes on, with mail in its window; or a digest written but not yet in Gmail (`digestsWanted`, `src/work/digest.ts`) | `digest:<person>` |
+| A pass per mailbox | a cheap look finds something, or the person asks | `pass:<mailbox number>` |
+| Upkeep per person | once a day | `upkeep:<person>` |
+| Going through an inbox, or applying a rule to it | a run isn't finished (going through needs a model) | `inbox:<mailbox number>:<run>` |
+| Copying a mailbox for Inbox | a copy isn't finished and Inbox is on | `copy:<mailbox number>` |
+| A test run | it's running and there's a model | `eval:<person>:<run>` |
+| Digests | Mild is on and a digest label's hour has passed with mail to list | `digest:<person>` |
 
-The look reads the record first: a change to confirm, a decision to carry out, text of waiting mail to keep or let go, an example to store, a Gmail filter check due (one that failed counts as a check, so it is tried again 15 minutes on, not every minute), mail waiting while there is a model to decide it, the day's first sync, and a last pass that failed, ran out of time or is not in `Ephemeral`. Only if none, and only once the mailbox's look gap has passed, it reads Gmail's history from the cursor sync keeps (`syncWants`, `src/work/sync.ts`: `history.list`, 2 quota units a page) and begins the pass for mail new to the inbox or a change the person made to a message. History does not say who made a change, so Mild's own since the last sync, which the `actions` record holds, are taken out of it as sync takes them out (`userChanges`, `src/learn/gmail.ts`): archiving or labelling mail begins no second pass, while the person moving that mail back still does. A change Mild cannot match to its record counts as the person's.
+Timed work is skipped while a mailbox's sign-in has expired.
 
-The gap (`lookGap`, `src/work/gap.ts`) is a tenth of how long ago the mailbox's latest recorded mail reached Gmail, between the minute's tick and a ceiling of 10 minutes: mail in the last 10 minutes means a look every tick, and busy mail lands in a batch per pass; after 100 quiet minutes, a look every 10. The first mail after a quiet spell waits up to 10 minutes, and once a pass records it the gap is a minute again. It counts from when the last look or pass began (`at`, `src/work/status.ts`), so a long pass does not stretch it, and a look is made once the next tick would be past it. Mail dated later than now (imported, or inserted through the API) is not taken as recent. Only Gmail waits: the record is read every tick.
+### The look
 
-A look that cannot tell begins the pass, except when Google says the sign-in has expired: that fails every pass alike, so the look records it for the dashboard's notice and begins nothing until Gmail answers again. One that finds nothing records the mailbox's status as a pass that found nothing would, so "Last checked" stays true. A person's press (Check now, an answer, applying a rule, a model saved, going through the inbox) begins their passes without looking. With no model, a rule added since decides waiting mail only at the next pass begun for something else.
+Before a pass, the tick checks whether there's anything to do. It reads the record first (changes to confirm, decisions to carry out, mail waiting for a model, the day's first sync, a failed last pass). Only if that's empty, and the mailbox's gap has passed, it reads Gmail's history from the cursor (2 units a page). Mild's own changes are taken out first, so archiving mail doesn't start a second pass.
 
-The person can have Mild look now (`POST /api/look`, `lookWork`): the rail's time pressed, or Inbox pulled down on a phone. The page never asks by itself: the tick looks every few minutes whether it is open or not, and a look as it opened would begin passes under whatever the person was about to do. It is the look above, whatever the gap, at most once a minute for each mailbox (`look:<number>` in `Ephemeral`; pressed again within it, nothing is asked of Gmail), and begins only the pass the look finds something for. Each look and pass that reads Gmail without an error writes when it did (`PassStatus.checked`, `src/work/status.ts`), kept through a pass that fails; Settings' data carries it for each mailbox (`checkedAt`), which the page shows as "Checked 3m ago", the oldest of the mailboxes shown, yellow past 15 minutes (`LATE_MS`, `web/src/lib/check.ts`): the gap's ceiling, a tick and a pass, so later than that means something is holding Mild up. The page waits on a pass the press began until the `checkedAt` of its mailbox is past the press, asking Settings' data every 1.5 seconds for at most 30.
+- **The gap** (`lookGap`, `src/work/gap.ts`) is a tenth of how long ago the latest mail arrived, between one minute and ten. Busy mailboxes are looked at every tick; quiet ones every ten minutes. Only Gmail waits; the record is read every tick.
+- **An expired sign-in** starts nothing until Gmail answers again.
+- **A press** (Check now, an answer, applying a rule) starts the person's passes without looking. Check now (`POST /api/look`) looks at most once a minute per mailbox. The page never asks on its own.
+- **"Checked 3m ago"** turns yellow past 15 minutes: the gap's ceiling plus a tick and a pass, so later means something is stuck.
 
-Going through an inbox and a test run do nothing without a model, and an inbox run's slice fails like a pass while the sign-in has expired, so the timed tick begins them only when neither holds; the look above finds when Gmail answers again. Applying a rule needs no model, so its slices are begun with or without one, and what it decides is carried out by the pass the look then begins (`tests/look.test.ts`). A press begins them regardless.
+### Runs
 
-Work left unfinished is due again at the next tick. Ticks may overlap: a run holds its key from when it is begun until it ends (Workflow's `experimental_hook`), and beginning the piece again meanwhile is refused and skipped, on every host and instance alike. Workflow keeps keys and pieces unencrypted on a machine, so a mailbox is named in both by its number (`mailboxes.number`), never its address (`runKey`, `src/sift/sift.ts`). A hash of the address would not do: addresses are guessable. A mailbox removed and connected again has a new number, so a run of its old one does not hold back the new. A run whose step fails is retried by Workflow; one that never finishes holds its key, so its piece is never begun again. A tick refused by a run begun more than 30 minutes ago, longer than any run lasts (four tries of a step, each within the host's limit), logs it and reports it to Sentry, every minute until the run ends (`STUCK_MS`, `src/sift/sift.ts`); nothing ends it for Mild.
-
-Each run is started with `experimental_retention: 0`: once it ends, Workflow deletes its input (the piece, which names the mailbox) and its step's, keeping only the record that it ran (ids, times, status) and its attributes, which are the piece's ids in plain text so a run can be found by its person or mailbox. Each kind of piece is a workflow of its own (`mailboxPass`, `inboxRun`, `mailboxCopy`, `testRun`, `upkeep`), since Workflow's dashboards list a run by its workflow's name. The Local World does this in the home's `workflow/` (`tests/flow.workflow.test.ts`); on Vercel it also keeps what is billed for retained data down. Not yet seen on Vercel. A ChatGPT device code is asked about when the page reloads while the person enters it, at most once per OpenAI's interval.
+- **One run per key at a time.** A run holds its key until it ends; starting the same piece meanwhile is skipped. Unfinished work is due at the next tick.
+- **Keys name a mailbox by number, never address.** Workflow stores keys unencrypted on a machine, and a hash of an address can be guessed.
+- **A stuck run** (begun over 30 minutes ago) is logged and sent to Sentry every minute. Nothing ends it for Mild.
+- **Nothing is kept after a run** (`experimental_retention: 0`) but its ids and status.
+- Each kind of piece is its own workflow, so Workflow's dashboard names them.
 
 ## Hosts
 
-One Next.js app is the whole server on both hosts: the page, `/api/` and `/auth/` (route handlers that call `respond`), `/api/cron` and Workflow's flow route. Each process builds its host inside the app once, the first time anything asks (`src/sift/instance.ts`): Vercel's from its environment (`vercelHost`, `src/vercel/host.ts`), or, anywhere else, `mild run`'s from the home directory and its settings, opening PGlite there (`localHost`, `src/cli/host.ts`). Next.js may load that module once for each bundle that imports it, so the host is kept on `globalThis` for the process, and Mild is put together over it again by each copy, so a change `next dev` reloads is in the next request.
+One Next.js app is the whole server on both hosts. Each process builds its host once (`src/sift/instance.ts`), kept on `globalThis` since Next.js may load the module once per bundle.
 
-| | `mild run` (`src/cli/`) | Vercel (`src/vercel/`, `app/`, `vercel.json`) |
+| | `mild run` | Vercel |
 | --- | --- | --- |
-| Before serving | The command line migrates the database, brings every secret under the current key and says what is set up, then lets the database go, since PGlite is one process's alone; then builds the page from a checkout (`buildPage`, `src/cli/next.ts`) | the deploy's build migrates and rekeys (`src/vercel/migrate.ts`) |
-| The server | `next start` from a checkout, the standalone server in the image, or under `mild dev` `next dev`, which reloads what changes under `src/` and `app/` (`startNext`, `src/cli/next.ts`), on one address | Vercel's functions |
-| Each minute | `mild run` calls `/api/cron` as Vercel Cron would, not waiting for the last, with a secret made from the session secret the home keeps (`cronSecret`, `src/cli/session.ts`) | Vercel Cron calls `/api/cron` with `CRON_SECRET` |
-| A piece of work | a run in Workflow's Local World, kept in the home's `workflow/` and delivered to this server's flow route; 5-minute limit | a run in Workflow's Vercel World, its step a call of Workflow's flow route; 300 seconds less a minute |
-| Started by a person | `tick([person])`, in the request | the same |
-| `Ephemeral` | memory, or Redis when `REDIS_URL` is set | Redis |
-| Database | PGlite, or Postgres; migrated when opened | Postgres (Neon); migrated by the deploy's build, and checked again when opened |
-| Settings, keys | the environment, the home's `.env` and files, and `.env` in the directory Mild started from (where `init` puts `MILD_KEY`) | the environment |
+| Before serving | migrates, re-encrypts, builds the page | the build migrates and re-encrypts (`src/vercel/migrate.ts`) |
+| Server | `next start` (`next dev` under `mild dev`) | functions |
+| Each minute | `mild run` calls `/api/cron` with a secret from the home | Vercel Cron with `CRON_SECRET` |
+| A piece of work | Workflow's Local World, in the home's `workflow/`; 5-minute limit | Workflow's Vercel World; 300 seconds less a minute |
+| `Ephemeral` | memory, or Redis with `REDIS_URL` | Redis |
+| Database | PGlite or Postgres | Postgres (Neon) |
+| Settings | environment, the home's `.env`, and `.env` where Mild started | environment |
 
-Memory is right for one `mild run` process only. Two processes, or any host with instances, need Redis.
+Memory is fine for one `mild run`. Two processes, or any host with instances, need Redis.
 
-Next.js also reads the checkout's own `.env` files (`.env`, `.env.local`, `.env.production`) into the server, as it does for any app, and a variable already set wins. `vercel env pull` writes production's values into `.env.local`: in a checkout that runs `mild run`, that file points it at production.
+Next.js also reads the checkout's `.env` files. `vercel env pull` writes production's values into `.env.local`, so a checkout with one points `mild run` at production.
 
-**Listening.** Next.js's server takes one address, so Mild listens on one: `127.0.0.1`, or `--host`'s. The launcher hands it to the server as `HOSTNAME` and `PORT`, as the standalone server takes them. Next.js builds a request's URL from `X-Forwarded-Proto`, whoever sent it, so the scheme is believed only while Mild listens on loopback, where every peer is this machine, `tailscale serve` among them (`Host.forwarded`); listening anywhere else, every request is taken as plain HTTP, and Google signs someone in only at `localhost`. Reaching it over Tailscale is `tailscale serve`, with `MILD_URL` set to its address.
+**Listening.** Mild listens on one address: `127.0.0.1`, or `--host`'s. The forwarded scheme is believed only on loopback, where every peer is this machine (`tailscale serve` included). Anywhere else every request is plain HTTP, and Google won't sign anyone in.
 
-**Runs across a restart.** The Local World keeps its queue in memory, so a run cut off by a stop or a crash would hold its key for good. As the server starts, `instrumentation.ts` opens the host, which says where the World keeps its runs and where to deliver them (`WORKFLOW_LOCAL_DATA_DIR`, `WORKFLOW_LOCAL_BASE_URL`), then starts the World (`takeUpRuns`, `src/sift/instance.ts`), which sends every unfinished run again and hands back the step that was under way, so it runs again (`tests/restart.workflow.test.ts`), as Workflow's documentation has it. On Vercel the platform's queue does this. Stopping is Next.js's own: no new requests, the ones under way finished, a run's step among them, then exit, which waits for the store to close (`closeOnStop`, `src/sift/instance.ts`), so PGlite is left shut down and a copy of it opens ([deploy.md](deploy.md)) (`tests/stop.test.ts`); what a crash cuts off waits for the next start. `mild reset-db` moves `workflow/` aside with the database, since its runs name the old one's people and mailboxes.
+**Restarts.** The Local World keeps its queue in memory, so on start `instrumentation.ts` sends every unfinished run again. Stopping finishes requests under way, then closes the store so PGlite shuts down cleanly. `mild reset-db` moves `workflow/` aside with the database.
 
-**Tests.** The browser tests and verify-sift run this same app (verify-sift's `serve.ts`, on `startNext`), with the fake Google the unit tests use (`tests/google.ts`) and a stand-in model preloaded into the server's process (`stand-ins.ts`, `NODE_OPTIONS=--import`). The fake answers Google's own addresses inside that process (MSW), so Mild's Gmail client and sign-in run as they do against Google, with no setting only tests use; it starts from what the seed's passes left in Gmail and is written back to a file after each change, where a test reads it. The local host takes the model from `globalThis` (`StandIns`, `src/sift/sift.ts`), the one seam a test reaches, and nothing else sets it: a fake model endpoint would need a base URL as a setting only tests use. A run's step takes its Mild from `globalThis` too where a test offers one (`offerSift`), since `@workflow/vitest` runs the steps from a bundle of its own.
+**Tests.** The browser tests and verify-sift run this same app with the fake Google (`tests/google.ts`, through MSW at Google's real addresses) and a stand-in model on `globalThis`, the one seam a test reaches. There's no setting only tests use.
 
 ### On Vercel
 
-Setting it up, and every variable it needs: [vercel.md](vercel.md). Next.js bundles the route handlers, except the packages in `serverExternalPackages` (`next.config.js`), loaded from `node_modules` as they are because some read files beside their own modules. It copies `src/store/migrations` into the functions (`outputFileTracingIncludes`), and `src/store/db.ts` finds it from its own path, not with `new URL('./migrations/', import.meta.url)`, which the bundler would take for one file to bundle. Each route handler of Mild's own sets `maxDuration` to the limit the code assumes (`MAX_DURATION_S`, held by `tests/vercel.test.ts`). Workflow writes its routes into `app/.well-known/workflow/` at build, with a flow route that Vercel's queue calls and whose limit is the plan's longest, and a webhook route that `next.config.js` rewrites to a page that is not there, since Mild makes no webhooks; a piece still starts nothing after 300 seconds less a minute, the shortest of those limits (Hobby's).
+Setup is in [vercel.md](vercel.md). Packages that read files beside themselves are in `serverExternalPackages`; migrations are copied in with `outputFileTracingIncludes`. Each route sets `maxDuration` to `MAX_DURATION_S`. Workflow writes its routes into `app/.well-known/workflow/`; its webhook route is rewritten away, since Mild makes no webhooks.
 
-A run's piece names a person and their mailbox by id; Mild opens that person's database and finds the mailbox among their own. `/api/cron` takes only Vercel Cron's call, with `CRON_SECRET`. Every other `/api/` path, and `/auth/`, goes to `respond`, which keeps the dashboard's own checks: a session for every `/api/` route, the Host one of the deployment's names, writes only from the page.
-
-Mild runs in production on Vercel. Not yet seen there: a Workflow run.
-
-## Many mailboxes on Vercel
-
-Each piece of work is a run of its own, its step a call of its own, so mailboxes do not wait on each other and none shares a function's memory or time with another. Each step starts nothing after its limit less a minute (a model call gives up after 60 seconds), so it never runs into the limit; what it leaves is due at the next tick. More mailboxes cost more runs, at most one for each message they get or change their person makes in Gmail, and no latency.
+Every mailbox's work is its own run and function call, so mailboxes never wait on each other. More mailboxes cost more runs, not more latency. A Workflow run hasn't been seen on Vercel yet.
 
 ## What it costs
 
-The rule is in [AGENTS.md](../AGENTS.md#cheap-to-run): cost follows mail, not time. Figures are for one mailbox getting a few hundred messages a day, on Vercel Pro, whose $20 monthly credit covers all of a project's usage before anything is billed.
+Cost follows mail, not time ([AGENTS.md](../AGENTS.md#cheap-to-run)). Figures are for one mailbox getting about 300 messages a day, on Vercel Pro (its $20 credit covers usage first). None is measured against a real mailbox yet.
 
-| | Each month | Follows |
+| | A month | Follows |
 | --- | --- | --- |
-| The minute tick (`api/cron`), with a look at each mailbox: queries every tick, and Gmail's history once the gap has passed | 43,200 calls; history read about 4,300 times a mailbox when idle, every tick while mail keeps coming, which Google does not bill | time |
-| A pass, begun by a look that found something | idle: 30 (the day's first sync), 2,900 while a rule is a Gmail filter (a check every 15 minutes); 300 messages a day arriving spread out: about 8,100, one a message, few sharing a minute; in 6 bursts of 50: about 330, a burst taken in one or two | mail; the filter check, time |
-| Workflow events: 6 a pass or upkeep (3 for its run, 3 for its one step; the start hook that holds its key adds none, since `run_created` stands for its creation and the run's end releases it) | idle: (30 + 30 upkeep) × 6 ≈ 360, or 17,600 with a filter; spread out: (8,100 + 30) × 6 ≈ 49,000 (about $1 at $0.02 per 1,000); in bursts: (330 + 30) × 6 ≈ 2,200. Before Mild's own changes were told apart, each pass that changed mail began a second, up to twice those; before the look, 260,000 whatever came | mail |
-| Model calls | one per message no rule or sender answers, with the cost recorded in `model_runs` | mail |
-| Inbox on, 300 messages a day | 9,000 whole reads a month (60 Gmail quota units each, 540,000 units, 18,000 a day), each in place of the 20-unit read of its headers that Inbox off makes, so 360,000 units a month more than Inbox off and 180,000 fewer than reading headers and then text; the model reads the text from what sync kept. No pass or Workflow event of its own, since the mail is read by the pass its arrival begins. Each tick reads the record once more for each mailbox of a person with it on | mail |
-| Inbox on: mail outside the inbox, and what the person sends | with 100 a day besides the 300 (sent from Gmail or a phone, filtered past the inbox, archived as it came): 3,000 whole reads a month, 180,000 units, 5 minutes of the mailbox's quota a day with the inbox's; each begins a pass as new mail does, at most 3,000 more passes and 18,000 Workflow events (about $0.36), fewer where one arrives with other mail, as a reply often does. History is read unnarrowed already, so it adds no history page. Off, none of it | mail |
-| Inbox: what it keeps | each message's text and HTML, at a guessed 30 KB a message (the estimate uses the person's own average once they hold 20), and its record, about 2 KB. At 400 a day: the last year about 4.7 GB, three years 14 GB, all of it growing by 390 MB a month; the most Inbox costs where the database bills by size. Off, the text goes at once and the records after a year | mail kept |
-| Inbox: the pictures its letters draw | each `cid:` picture (a signature's logo, a photo pasted in) fetched from Gmail once after its text is kept, 20 units each, 50 messages a pass, and kept sealed beside it (`mail_bodies.pictures`); one over 1 MB, or past 5 MB in a message, is listed as a file instead. Guessing a third of 300 messages a day carry one logo of 20 KB: 3,000 fetches a month (60,000 units) and about 60 MB a month kept, 80 MB once base64 and sealed. No pass of its own: the pass the mail began fetches them | mail kept |
-| Drafts | The composer saves to Mild at each pause in writing, a function call each, ten to thirty for a message; Gmail is given a draft once it has been left alone two minutes, a pass begun by the minute's look and one write (15 units), so one or two a message. A scheduled one is sent by the pass of its minute, with a look (5 units) that Gmail's Drafts still hold it | presses |
-| The composer | Each pause in typing an address is one request (`GET /api/mail/addresses`): a query over the person's address book, a few hundred rows' filters read and the best 200 opened, a few milliseconds; ten messages a day at three pauses an address is 900 function calls a month. A file attached is a request per 3 MB, held in Postgres until Send removes it; a forward's files are 20 Gmail units each, fetched as it is sent, and so is a file saved from the reader, as it is pressed: one function call, streamed. The address book is a row per person known, about 300 bytes, filled as mail is recorded, which adds one upsert to each batch recorded | presses |
-| Inbox's search | Each message whose text is kept gets its index as the text is written: about 1,000 keyed hashes, some 3 ms of CPU, so 300 a day is a second a day. It takes 128 bytes to 4 KB, a power of two at 12 bits for each word and start of a word: on 160 English texts of a median 300 different words, 1,000 terms and 2 KB. 100,000 messages: about 100 to 200 MB, beside the 3.2 GB of their text. A search is one query that reads every index of the mailboxes shown (100,000 rows, 216 MB, scanned in 70 ms by PGlite on a laptop; Postgres from its cache about as fast, from Neon's storage when cold longer) and then opens the text of the newest conversations it lets through until a page and one match, about 51 decrypts, plus the false matches newer than those: per word between one in 300 and one in 15,000 messages, so at most a few hundred in 100,000 and with two words a handful. Each keystroke in the search is one such call, the page dropping the answer to the one before. Text kept before there was an index: 1,000 a pass, about 3 seconds, begun by the look while any is left, so 100,000 take 100 passes, about 1 hour 40 minutes and 600 Workflow events ($0.01), with no Gmail read but each pass's history page. A new key makes every index again in the rekey: 3 ms a message more, about 5 minutes for 100,000 | mail kept; searches |
-| Copying a mailbox for Inbox, once | 100,000 messages: 200 pages listed at 5 units to count them, then 1,000 pages listed at 5 and 100,000 whole reads at 60, 6,006,000 units (7.5% of a project's daily 80,000,000), which is 1,251 minutes, about 21 hours, of the mailbox's 4,800 a minute at the least; about 26 hours on Vercel, where each step stops at 4 minutes and the next begins at the next minute's tick. A step reads about 320 messages, so about 313 runs: 1,900 Workflow events (about $0.04) and 313 function calls. No model call. Stored: about 3.2 GB. Each mailbox copies under its own quota, side by side. A pass that begins meanwhile waits its turn under the same quota, about a second a call. Opening the choice reads Gmail's counts: 11 units a mailbox, kept 5 minutes in `Ephemeral` | once, and again for what widening adds |
-| Checking Gmail now, from the page | on a press or a pull: one function call and an `Ephemeral` claim a mailbox, and a history page (2 quota units) where none was read by a press in the last minute; a pass only where Gmail changed, which the tick would have begun within the gap anyway. A few presses a day is about 100 to 300 calls a month. Settings' data, already read every minute while the page is open, reads each mailbox's status from `Ephemeral` as it did | presses |
-| The page's copy ([sync.md](sync.md)) | each change to a conversation updates the person's counter and that conversation's row: two small writes in the same transaction, about 300 a day for 300 messages. A browser's first copy reads the inbox's conversations 200 a page, about 600 bytes a message; after that, one `/api/sync` call every 30 seconds while the page is visible, which with nothing new is the session and one indexed read, in place of the list, settings and usage each read every minute | mail; visits |
-| The top of a list, read ahead | one `/api/messages` call when Inbox or For review draws, in its top 10, a message it has not asked for in the last minute: the top 10 at an opening, then each new one as it arrives while the page is visible; For review's top changes as it is answered, one call an answer. Opened 20 times a day with 300 messages arriving, about 600 calls of 10 messages and up to 9,000 of one a month; each message is about a dozen indexed reads of the record, no Gmail. The reader's own read of a message opened after that still comes, as a refresh behind what is drawn | visits; mail |
-| Inbox's search, in Gmail | nothing until pressed, under a search whose kept results ran out, and never with all of the mail kept: each press is one search a mailbox (5 units) and a headers read of each of its 20 it had never recorded (at most 400 units), which then lists from the record and is never read again; opening one is a whole read (60) kept like the window's. Ten presses a day of new mail: at most 120,000 units a month, a few seconds of the mailbox's quota a day. Unopened, what it recorded goes at the next upkeep | presses |
-| Ask, in Inbox | nothing until pressed: each press is a few turns of one model call while it looks senders up, never begun by a tick, a pass or a page opening, recorded with its cost in `mail_asks`. At about 3,000 tokens in and 100 out, about $0.003 a press on a small model (Claude Haiku 4.5's prices): ten a day is about $1 a month | presses |
-| Digests, with two labels that digest | 30 runs (one a day for both) × 6 events = 180 Workflow events; 60 model calls of about 4,000 tokens in and 100 out for a day of 100 messages each, about $0.30 on a small model's prices (Claude Haiku 4.5: $1 in, $5 out per million), recorded on each `digests` row; 60 inserts at 25 Gmail quota units. No pass: sync passes over a digest by its Gmail id, arriving and read alike. Each tick reads the record a few times more for each person with such a label, and once more for each of those labels after an empty day until mail comes | a day |
-| Contacts | one `/api/contacts` call each time it is opened, searched, narrowed or paged, and one every 2 minutes while it is open: opened 5 times a day for a few minutes, about 300 calls a month. Each reads the sender hash and date of every message in the mailboxes shown, in one grouped query (after a year at 300 a day, about 110,000 rows), and opens the headers of the 50 newest senders on the page; a search opens the newest message of every sender instead, a few thousand after a year. A sender's page adds one grouped query over their own mail. Nothing on a timer or per message | presses |
-| The page | every page is built once and served as files, which Vercel serves without a function, and the service worker from the device once it has kept them. Going to another screen fetches it ahead from the same files. Opening the page asks `/api/` for the session, Settings' data and usage, three calls, though it draws at once from what the device kept of them, and For review's count among the sections comes with Settings' data, which ended a `/api/suggestions` call on every screen and each half minute while it is open. Opened 20 times a day, that is 1,800 `/api/` calls a month, and 86,400 fewer for a tab left open all month on any screen but For review. From 2026-11-18 to 2026-11-21 the frame was drawn on the server, one call an opening that read all three, 900 a month; the device's copy is worth the 900 more | presses |
+| The minute tick | 43,200 calls; Gmail history about 4,300 times when idle | time |
+| Passes | idle: 30 (2,900 while a rule is a Gmail filter); mail spread out: about 8,100; in 6 bursts of 50: about 330 | mail |
+| Workflow events, 6 a pass | idle: about 360; spread out: about 49,000 (about $1); bursts: about 2,200 | mail |
+| Model calls | one per message no rule answers | mail |
+| Inbox on | every new message read whole (60 units) instead of headers (20). Mail outside the inbox and what the person sends adds about 3,000 reads and passes | mail |
+| Inbox storage | about 30 KB a message: a year at 400 a day is about 4.7 GB | mail kept |
+| Inbox pictures | `cid:` images fetched once, 20 units each, up to 1 MB | mail kept |
+| Drafts | saved at each pause; given to Gmail once left two minutes | presses |
+| The composer | one request per pause while typing an address; files streamed, never kept | presses |
+| Inbox search index | about 3 ms and 2 KB a message. A search reads every index (70 ms for 100,000 on a laptop) then decrypts about 50 messages | mail kept; searches |
+| Copying a mailbox, once | 100,000 messages: about 6 million units, about 21 hours (26 on Vercel), about 3.2 GB stored, no model | once |
+| Check now | one call and a history page per press | presses |
+| The page's copy | two small writes per change; one `/api/sync` call every 30 seconds while visible | mail; visits |
+| Reading ahead | one `/api/messages` call for new messages in a list's top 10 | visits |
+| Search beyond the window | 5 units a search, up to 400 for headers; nothing unless pressed | presses |
+| Ask | about $0.003 a press on a small model | presses |
+| Digests, two labels | 180 Workflow events, 60 model calls (about $0.30), 60 inserts | a day |
+| Contacts | one call when opened or searched, then every 2 minutes | presses |
+| The page | built once and served as files; three `/api/` calls on opening | presses |
 
-The pass and look counts are a month of minute ticks simulated under the gap, counting arrivals only, with mail arriving at random times (spread out) or 50 within 5 minutes six times a day (bursts). Spread-out mail comes about every 5 minutes, so the gap stays at a minute and each message gets its pass; bursts wait for the first look after a quiet spell (3.8 minutes on average, 7 at most) and arrive in one batch.
-
-Keeping each recorded message's labels current reads nothing more from Gmail: they come from the history every sync reads already, and are written only for messages Mild has a row for.
-
-What still follows time: the tick itself, and the filter check while a rule is a filter. "Idle" means no mail and no change by the person. Mail read, moved or labelled in Gmail begins a pass too: while mail keeps coming the gap is a minute, so about one for each, which can double the spread-out figures; changes made while the mailbox is quiet wait for the gap and share one. Whether sending a draft, or Gmail's own importance and category marks, show in history as label changes, which would begin passes too, is not yet checked ([TODO.md](../TODO.md)). Not yet measured against a real mailbox.
+Mail read, moved or labelled in Gmail starts a pass too, which can double the spread-out figures. Whether sending a draft or Gmail's own marks show up in history is not yet checked ([TODO.md](../TODO.md)).
 
 ## Expectations
 
-What a mailbox getting a few hundred messages a day should see. Each message is read from Gmail at most once of each kind ([AGENTS.md](../AGENTS.md#read-gmail-once), `tests/read-once.test.ts`):
+Each message is read from Gmail at most once of each kind ([AGENTS.md](../AGENTS.md#read-gmail-once), `tests/read-once.test.ts`):
 
 | Gmail, per message | Units | When |
 | --- | --- | --- |
-| Its headers (`messages.get`, metadata) | 20 | New inbox mail with Inbox off; inbox mail Mild had never seen that going through the inbox or a rule's look reads |
-| Its whole (`messages.get`, full) | 60 | Inbox off: mail no rule placed (for the model), waiting mail a rule placed that Mild would move, an example of mail it never read. Inbox on: every new message, in place of its headers, and each one the copy reaches |
-| Its thread's labels (`threads.get`) | 40 | A reply the model judges, while Inbox has not copied the mailbox |
-| A change (`messages.get` minimal, then `messages.modify`) | 25 | Each change Mild carries out or the person presses |
-| Whether the owner wrote to the sender (`messages.list`) | 5 | Once a sender, cached |
-| History | 2 a page | Each look once the gap has passed: every minute while mail comes, every 10 when it is quiet |
+| Headers | 20 | new inbox mail with Inbox off |
+| Whole message | 60 | the model needs the text; every new message with Inbox on |
+| Thread labels | 40 | a reply the model judges, before Inbox has copied the mailbox |
+| A change | 25 | each change Mild makes |
+| Has the owner written to them | 5 | once per sender, cached |
+| History | 2 a page | each look |
 
-**The quota.** 300 messages a day, half placed by a rule and half by the model, a fifth of those replies, and 200 changed: about 6,000 units of headers, 9,000 of text, 1,200 of threads, 5,000 of changes, 250 of searches of sent mail and up to 2,900 of history, about 24,000 a day: 0.3% of the 8,640,000 a day the per-user quota of 6,000 a minute allows. With Inbox on, about 32,000: each new message read whole instead of its headers, threads from the record, and 100 more a day from outside the inbox. A burst of 50 in one minute is about 3,100 units, half that minute's. Only copying a mailbox for Inbox uses the whole quota (above).
+**Quota.** 300 messages a day is about 24,000 units (32,000 with Inbox on), 0.3% of the daily allowance. Only copying a mailbox for Inbox uses the whole quota.
 
-**The page.** Every `/api/` read answers from the database alone but three, which ask Gmail for a count only it knows when a press opens them, each kept 5 minutes in `Ephemeral` (`counted`, `src/sift/controls.ts`) since Settings, setting up and a reload with a dialog open ask again: what going through the inbox would take (`GET /api/inbox`, 1 unit a mailbox), how much there is to copy (`GET /api/mail/reach`, 11), and a rule's look at the inbox (`GET /api/rules/inbox`, 5, and 20 for each of the newest 20 Mild had never seen, once).
+**The page.** Every `/api/` read answers from the database, except three counts only Gmail knows, kept 5 minutes: going through the inbox, how much there is to copy, and a rule's look at the inbox.
 
-**Time, at 15,000 messages.** `pnpm scale` (`scripts/scale.ts`) seeds verify-sift's home with 5,000 messages for the signed-in person from about 200 senders and 20 other people with 500 each, and times every read the page makes, on PGlite on a laptop. Analyzed, as the tick keeps it, every route but Gmail's counts answers in under 125 ms at p95, For review's list and Activity's summary the slowest; unanalyzed, the summary took 20 s and a sender's page 4. Not yet measured on Neon, whose autovacuum analyzes as tables change.
-
-**Time, at 100,000 messages.** Measured on PGlite on a laptop: 100,000 messages with their text kept by Inbox, a fifth of them in the inbox, in 33,000 conversations. Inbox's list: p95 430 ms for its first page (p50 270), 430 ms for a later one; a conversation: p95 6 ms (p50 2). Not yet measured on Neon. A search adds the 70 ms of reading every index (above); the list's time is in [TODO.md](../TODO.md).
+**Speed.** `pnpm scale` (`scripts/scale.ts`) times every read on a seed of 15,000 messages: under 125 ms at p95 once analyzed (unanalyzed, Activity's summary took 20 s). At 100,000 messages, Inbox's first page is 430 ms at p95 and a conversation 6 ms. Not yet measured on Neon.
 
 ## Code
 
-- `src/sift/`: what every host shares. `createSift(host)` (`sift.ts`), the process's one host and the route handlers' entry points (`instance.ts`), the Workflow run each piece is (`flow.ts`, the only file Workflow transforms), the controls the dashboard is given, the sign-ins. Not src/app: Vercel's Next.js builder would take it for the page's `app/`, miss Workflow's flow route, and deploy it with no queue to deliver runs (`tests/vercel.test.ts`).
-- `app/`, `next.config.js`, `instrumentation.ts`: the page (built once for everyone), its headers, the route handlers, how Next.js builds them for each host with Workflow's routes, and the World started as the server starts.
-- `src/cli/`: the commands, `mild run`'s host (`host.ts`: `localHost`), how it starts Next.js (`next.ts`), and the secrets it and the server share (`session.ts`). The command line never loads the app's own modules, which are Next.js's to bundle.
-- `src/vercel/host.ts`, `vercel.json`: the Vercel host. `src/vercel/migrate.ts` runs in its build, after `next build`.
-- `tests/runtime.test.ts`: no module state outside the hosts, and flows whose steps reach different instances. `tests/vercel.test.ts`: `vercel.json` and the route handlers against the code, and who may call `/api/cron`. `tests/network.test.ts`: `mild run`'s host, where it listens and when it believes a forwarded scheme. `tests/look.test.ts`: when the timed tick begins a pass (Mild's own changes and the gap between looks among it), an inbox run's slice (applying a rule among them) or a test run's. `tests/flow.workflow.test.ts`: a piece done by a run, one run per key, nothing kept once it ends but its name and ids, in Workflow's own test world (`@workflow/vitest`, `vitest.config.ts`). `tests/restart.workflow.test.ts`: a run cut off mid-step finished by a World started again on its data. `e2e/settings.spec.ts` (Check now): a run begun from the page, delivered to the flow route, its step passing the mailboxes; `e2e/rules.spec.ts` (Apply to your inbox, with what is due begun): applying a rule, begun by its press, going on in a run of its own until it finishes.
+- `src/sift/`: what every host shares; `flow.ts` is the only file Workflow transforms. It isn't src/app, which Vercel's builder would mistake for the page's and deploy without a queue (`tests/vercel.test.ts`).
+- `app/`, `next.config.js`, `instrumentation.ts`: the page, headers, route handlers, and the World started with the server.
+- `src/cli/`: the commands and `mild run`'s host. The command line never loads the app's own modules.
+- `src/vercel/`, `vercel.json`: the Vercel host.
+- Tests: `tests/runtime.test.ts` (no module state outside the hosts), `tests/look.test.ts` (when a tick starts work), `tests/flow.workflow.test.ts` and `tests/restart.workflow.test.ts` (runs), `tests/network.test.ts` (listening), `tests/vercel.test.ts`.

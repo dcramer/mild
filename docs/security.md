@@ -1,70 +1,66 @@
 # Security
 
-How Mild keeps one person's mail from anyone else. Decided 2026-11-15 for Mild on Postgres, hosted (Vercel) or run locally, and changed 2026-11-16 (below: not end to end). Every change is held to it. Where the code does not do something yet, this says so; the plan is in TODO.md.
+How Mild keeps one person's mail from anyone else. Decided 2026-11-15, changed 2026-11-16 (see Not end to end). Where the code doesn't do something yet, this says so; the plan is in TODO.md.
 
 ## Hold as little as possible
 
-Everything stored or sent anywhere (a column, a log line, telemetry, what the model provider is sent) has a reason, a lifetime and a form from the table below; anything without a reason goes. Message text and HTML are kept in three places only: mail the person answered for, until they delete it or for a year; what Mild read of a message, for 30 days from reading, so it is not read from Gmail again; and, while they have Inbox on, their mail within the window they chose.
+Everything stored or sent (a column, a log line, telemetry, what the model is sent) needs a reason, a lifetime and a form from the table below. Message text and HTML are kept in three places only: mail the person answered for (a year, or until deleted), what Mild read (30 days), and, with Inbox on, their mail within the chosen window.
 
 ## What is stored, and how
 
 | What | Stored as | Who can read it |
 | --- | --- | --- |
-| Message text and HTML, and its headers (sender, recipients, subject, list id) | Encrypted with the install's key, bound to the person, the mailbox, the message and the part | The server |
-| Credentials: Gmail refresh tokens, model sign-ins | Encrypted with the install's key, bound to the person and what each is for | The server, which uses them while the person is away |
-| The words of the mail Inbox keeps, for its search | A keyed Bloom filter per message, beside its text ([below](#the-search-index)) | The server; the database shows how alike two of one person's messages are, and nothing of which words |
-| Sender addresses and domains, in mail records and cached correspondents | A keyed hash per person, which finds and groups them. A record shows its sender from its encrypted headers; a cached correspondent is only its hash | The hash: nobody |
-| Rule and proposal conditions, a rule's name, a change's details (an unsubscribe's host, a filter's criteria), the filter written for a rule, a decision's reason, the person's words to the label and rule models and what those suggested, the reasons the model gave for what a digest says is worth a look | Encrypted; conditions are found by the keyed hash of them | The server |
-| The copy of a person's mail summaries in a browser, and the dashboard's frame (who is signed in, Settings' data, usage) ([sync.md](sync.md)) | Encrypted with AES-256-GCM in the browser under a key per browser, made by the server, kept among the person's sign-ins and in that browser as a key no script can read out; ids, times and Gmail's label ids are plain | That browser, and anyone with its files, until it signs out, its session ends or Mild forgets the device, when the page wipes it and the server deletes the key |
-| What the person writes or Mild decides: labels, a rule's condition in their own words, actions, decisions and outcomes, times, costs | Plain | The server. Conditions and label descriptions are read on every pass, to be given to the model |
+| Message text, HTML and headers | Encrypted, bound to person, mailbox, message and part | The server |
+| Gmail tokens, model sign-ins | Encrypted, bound to person and purpose | The server, which uses them while the person is away |
+| Inbox's search index | A keyed Bloom filter per message ([below](#the-search-index)) | The server; the database shows how alike two of one person's messages are, not which words |
+| Sender addresses and domains | A keyed hash per person | Nobody, from the hash |
+| Rule conditions and names, proposals, a change's details, a decision's reason, the person's words to the models and what they suggested, digest reasons | Encrypted; conditions found by keyed hash | The server |
+| The browser's copy and frame ([sync.md](sync.md)) | AES-256-GCM under a key per browser; ids, times and label ids plain | That browser until sign-out |
+| Labels, conditions in the person's own words, actions, decisions, times, costs | Plain | The server, which gives them to the model |
 
-**Encrypted** is AES-256-GCM under the install's key, through `src/secrets.ts` ([secrets.md](secrets.md)). What a value is for is its associated data: for a message's parts, the person, the mailbox, the message and the part; for a rule's, the person and the rule; for anything else (a proposal, a change, a label suggestion, a rule draft), the person and the mailbox. So a value moved to another message, rule or mailbox, or read through another person's handle, does not open.
-
-**The install's key** is `MILD_KEY`, in the environment, locally and on Vercel alike. It is never in the database or the repository.
-
-**Keyed hash** means an HMAC with a key derived for the person from the install's key (HKDF of the key and the person's id; `keyedHash` in `src/secrets.ts`). Addresses are lowercased first. A plain hash would not do: addresses are guessable, and a list of them could be hashed and matched. With a key per person the same sender hashes differently for each person, so the database does not show that two people hear from the same sender. The database can only ask whether two are equal: a sender's page, "all mail from this sender" and "the rule with exactly these conditions" look up by hash, and anything else (search, sorting by address) decrypts in Mild. A new key changes every hash, so Mild hashes again what it encrypts again: at start under `mild run`, and in the build on Vercel. Without a key, the hash is the value itself.
+- **Encrypted** means AES-256-GCM under the install's key through `src/secrets.ts` ([secrets.md](secrets.md)). What a value is for is its associated data, so a value moved to another message, rule, mailbox or person doesn't open.
+- **The install's key** is `MILD_KEY`, in the environment, never in the database or repository.
+- **Keyed hash** is an HMAC with a key derived per person (`keyedHash`). A plain hash wouldn't do: addresses are guessable. Per person, the database can't show that two people hear from the same sender. It only answers "are these equal"; search and sorting decrypt in Mild. A new key re-hashes everything Mild re-encrypts. Without a key, the hash is the value.
 
 ## The search index
 
-Inbox's search cannot ask Postgres about text it holds encrypted, so each message whose text Inbox keeps also has a Bloom filter of its words, its sender's, its recipients', its subject's and its files' names, and their starts, each field's also under its name ([inbox.md](inbox.md#search)): a few hundred bytes to 4 KB in which each term sets 7 bits named by an HMAC under a key derived for search alone (HKDF of the install's key and the person's id, `sift-search:v1`; `searchHash` in `src/secrets.ts`), apart from the keyed hash's. It is chosen over a table of keyed hashes of each word, which would be about 30 times larger (a row for each word and start of a word of each message, some 50 million for 100,000 messages) and would show which messages share each word, so that how often each one comes up (the commonest are "the" and "to") names it.
+Postgres can't search encrypted text, so each message Inbox keeps has a Bloom filter of its words and word starts, per field ([inbox.md](inbox.md#search)): a few hundred bytes to 4 KB, each term setting 7 bits chosen by an HMAC under a search-only key per person (`searchHash`). A table of hashed words was rejected: about 30 times larger, and it would show which messages share each word, so common words could be named by frequency.
 
-What someone holding the database without the key learns from it:
+What someone with the database but not the key learns:
 
-- **How many different words a message has**, roughly, from its size (a power of two) and how many of its bits are set. Its encrypted text's length says as much already.
-- **How alike two of one person's messages are.** A word sets the same bits in all of that person's mail, so two messages that share many words share many bits: mail from the same newsletter, or a thread's replies, can be grouped. Which bits are which word cannot be worked out without the key, and each bit is set by thousands of words.
-- **Which of their messages may hold a word they planted.** Someone who can both send the person mail and read the database can send a message of a single unusual word, find its index, and look for its bits in the rest, with about one in a few hundred false matches per word. This is the index's real cost: the same person could not tell that from the text, which no key opens to them. Each message's own salt would end it, but then a search would have to read every message's index into Mild and hash each word for each one, seconds a search for a large mailbox, instead of one query in Postgres.
-- **Nothing across people.** The key is the person's, so the same word sets different bits in someone else's mail.
+- **Roughly how many different words a message has.** Its encrypted length says as much.
+- **How alike two of one person's messages are**, since a word sets the same bits across their mail. Which bits are which word needs the key.
+- **Whether their messages may hold a word they planted.** Someone who can both mail the person and read the database can send a one-word message, find its bits, and look for them elsewhere, with about one false match in a few hundred. This is the real cost. A salt per message would end it, but then every search would read every index into Mild: seconds for a large mailbox instead of one query.
+- **Nothing across people,** since the key is per person.
 
-Who can search: only the server with the key, through the person's own handle, like every other read of their mail. A new key moves every bit, so an index read before a rotation tells nothing about the one after it.
+A new key moves every bit.
 
 ## Not end to end
 
-Decided 2026-11-16: mail is not sealed to a key only the person's browser holds (a key pair unlocked by a passkey was considered). Mild reads stored mail while the person is away: the model is shown their earlier answers when it judges new mail, test runs replay them, and search reads subjects and names. Sealing would end all of that. It would also protect less than it seems, because the server holds a Gmail token that reads the whole mailbox.
+Decided 2026-11-16: mail isn't sealed to a key only the browser holds. Mild reads stored mail while the person is away (examples for the model, test runs, search), and sealing would end that. It would also protect less than it seems: the server holds a Gmail token that reads the whole mailbox anyway.
 
 ## Keeping people apart
 
-1. **The application's own checks** are the guard. Every query runs through the per-person handle (`store.user(id)`, through the signed-in person's `open(id)`), and every table of a person's data carries the person's id in its keys and foreign keys, so no row can point at another person's. A test runs every dashboard route as two people.
-2. **Row-level security** is defence in depth: the one check the database enforces itself. Every such table is `FORCE ROW LEVEL SECURITY` with a policy on the person's id, set per transaction by the handle. Mild connects as a role that owns no table and cannot bypass the policies; migrations run as another (`DATABASE_MIGRATION_URL`). With that set, Mild refuses to run as a role that is or can become a superuser, a role with BYPASSRLS or a table's owner; without it, Mild runs as the owner and warns at start. PGlite, locally, runs as its superuser inside Mild's own process, where there is no other role to connect as and anyone who could run a statement could read its folder. A test fails when a table has no policy.
-3. **Encryption** limits what a leaked database or backup reveals without the key to labels, conditions in the person's own words, and what was decided and done, when: no sender, message content or credential. A row that reaches another person's handle does not decrypt there.
-4. **The host's own** encryption at rest and TLS on every connection.
+1. **Mild's own checks** are the guard. Every query goes through the person's handle, which adds them to every read and write, and every table keys on the person so no row can point at another's. A test runs every route as two people.
+2. **Row-level security** is the second line: forced on every person's table, with Mild connected as a role that owns nothing and can't bypass it. Migrations run as another role (`DATABASE_MIGRATION_URL`). With that set, Mild refuses to run as a superuser, a BYPASSRLS role or an owner; without it, it runs as the owner and warns. PGlite runs as its superuser inside Mild's own process, where anyone who could run a statement could read the folder anyway.
+3. **Encryption** means a leaked database without the key shows labels, the person's own condition words, and what was decided and done, but no sender, content or credential.
+4. **The host's** encryption at rest and TLS.
 
-## What it does not cover
+## What it doesn't cover
 
-- **A leak with the key.** The database and `MILD_KEY` together open everything stored, including the Gmail token.
-- **A server under someone else's control.** It holds the key and the credentials, and a Gmail token reads the whole mailbox.
-- **Mail while it is being classified.** Mild reads it from Gmail, and the model provider is sent what the model needs: to judge a message, the message; for a digest, the sender and subject of each message in it.
-- **A digest once it is in Gmail.** It lists the senders and subjects of mail Mild archived, in the person's own mailbox, as Gmail holds any other mail.
-- **A browser's files while it is signed in.** The key to its copy is kept beside it, so a lost, stolen or copied disk reads the copy of the inbox and the frame with no session, until the person signs out there or Mild forgets the device ([sync.md](sync.md#on-the-device)).
-- **Mail being read in the dashboard.** A message shown as its HTML passes through the server on its way to the browser, like the rest of the page's data. The browser shows it in a sandboxed frame that runs none of the mail's script and loads nothing from anywhere, so opening it tells no sender it was read. The one script the frame runs is Mild's, allowed by its hash: it folds quoted history, fits wide mail to the column and tells the page how tall the message is. The frame has no origin of its own and no network, so a script that got past the cleaner and the policy both could reach neither the dashboard nor anywhere else.
+- **A leak with the key.** The database plus `MILD_KEY` opens everything, Gmail tokens included.
+- **A server under someone else's control.**
+- **Mail while it's classified.** The model provider is sent what it needs: the message to judge it; sender and subject for a digest.
+- **A digest in Gmail**, which lists senders and subjects like any mail.
+- **A browser's files while signed in.** The key sits beside the copy ([sync.md](sync.md#on-the-device)).
+- **Mail being read.** HTML passes through the server to a sandboxed frame that runs only Mild's one script (allowed by hash) and loads nothing, so opening mail tells no sender. The frame has no origin and no network.
 
 ## What follows from it
 
-- What is stored encrypted is never drawn into HTML on the server. It is `Confidential` from `src/store/content.ts` to the page, which draws it only in the browser (`reveal`, `web/src/lib/reveal.ts`); the type checker, `next build` and the linter refuse anything else (docs/architecture.md, "The page").
-- The server's own logs may name a mailbox, never a sender.
+- What's stored encrypted is never drawn into HTML on the server: it's `Confidential` to the page and shown only through `reveal`.
+- Server logs may name a mailbox, never a sender.
 - Nobody running Mild reads a person's mail, and no tool is built that would show it (Google's Limited Use).
-- Deleting a person is one statement that takes every row of theirs, and removing a mailbox one more after its token is deleted, by cascading keys a test holds every table to; their Gmail access is revoked at Google first. Backups keep them no longer than the stated retention.
-- A session names the person as well as the mailbox, so a session for an address that was removed and connected again by someone else opens nothing.
-
-## Now
-
-Done: one Postgres database (PGlite locally); every person's table carries `user_id` in its keys and foreign keys and has a forced row-level security policy; every query is built on the session's `open(id)` handle, whose builder adds the person to every read, join, change and delete and sets them on every insert, and runs as `sift_app` with the person set; tests check each table's policy, that people cannot reach each other's rows, and that the builder keeps them apart with row-level security switched off. Credentials, message content and everything else that names a sender are encrypted with `MILD_KEY` ([secrets.md](secrets.md)), and once it is set a plain one is refused, so none can be planted in a person's place; senders, domains and rule conditions are found by keyed hash. A model provider's error is recorded as its status and kind, never its text, which can quote the request.
+- Deleting a person is one statement, after their Gmail access is revoked. Backups keep data no longer than stated retention.
+- A session names the person and the mailbox, so a removed address reconnected by someone else opens nothing.
+- Once `MILD_KEY` is set, a plain credential is refused, so none can be planted.
+- A model provider's error is recorded as its status and kind, never its text, which can quote the request.

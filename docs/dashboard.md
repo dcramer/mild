@@ -1,41 +1,41 @@
 # Dashboard
 
-`mild run` serves it and prints its addresses. It is where Mild is watched, taught and managed.
+`mild run` serves it and prints its addresses. It's where Mild is watched, taught and managed.
 
 ## Reaching it
 
 - `http://localhost:8787` on the machine running Mild.
 - `https://<machine>.<tailnet>.ts.net` from your other devices, once `tailscale serve --bg 8787` is on.
 
-A plain `http://hostname:8787` address shows the page but cannot sign you in: Google returns a browser only to `localhost` or an HTTPS address.
+A plain `http://hostname:8787` shows the page but can't sign you in: Google only returns a browser to `localhost` or HTTPS.
 
-Signing in with Google is what connects a Gmail account, and only someone signed in as a connected account sees anything. Connect a second account from Settings. Who can sign in at all is Google's to say: the client's test users, or anyone once the app is published.
+Signing in with Google connects a Gmail account; only someone signed in as a connected account sees anything. Add more accounts from Settings. Who can sign in is up to your Google client: its test users, or anyone once published.
 
 ## Screens
 
-- **Setting up,** in place of every screen until a model is connected and each mailbox has a label of its own: connect a model, say in your own words what you want from Mild, keep what fits of the labels the model suggests, and have Mild go through the newest 300 in the inbox for you to answer, with what that would cost.
-- **For review,** the home page while Inbox is off (Inbox takes its place while it is on), its rows one line each as Inbox's are: the rules Mild proposes where you keep doing something other than what a label does, as rows from Mild with Make a rule… and Dismiss, then one row per message for what Mild would do, with the label it would give and Agree out on every row, with a sender's mail Mild gave one label folded into one row. Agree in one press (for every message a folded row holds), or open the row to read the mail, see what Mild knows about the sender and what it saw in the message (a mailing list, a one-click unsubscribe, a reply, attachments; each one a rule away). Narrow the list by what Mild saw. The text of each message you answer for is stored, as an example to test and train Mild with.
-- **Inbox,** the home page while it is on, in For review's place ([inbox.md](inbox.md)): the rules Mild proposes, as rows from Mild at the top, then the conversations in the inbox, newest first, each with what Mild thinks its newest message in the inbox is, narrowed by that, by label, by unread or by a search. Archive, mark spam, block the sender, or mark read or unread, from a row or from those selected, or open one to read the conversation beside the same answer and sender as For review's.
-- **Contacts:** everyone you get mail from, newest first: what Mild does with their next mail (your answers count, not only Mild's own guesses), where they stand (Trusted, Unwanted, Blocked, or how many rules name them), how much they sent in 30 days and when they last wrote. Search by name or address; narrow by standing or by how you know each other. Open one for their page: the rules that name them, Trust, Unwanted or Block in one press, a rule started on them, the names they write under, what their mail is, and their mail itself, the one part a mailbox chosen in the account menu narrows; and while Inbox is on, Write to them. A domain's page lists the people who write from it. People you have written to who have never written to you are not here: Mild does not keep who you write to.
-- **Activity:** the time Mild saved you over a period, which labels it came from, and the lists it unsubscribed you from; then what Mild changed in Gmail, or everything it decided, searchable by subject or sender and narrowed by what Mild saw in the message. Undo what Mild changed in Gmail from the row; open it for that message's whole history, with each decision's reason and cost and each mailbox change.
-- **Labels:** what mail can be, and what Mild does with each. Open one to change it, or remove it with the rules that name it (Leave in inbox stays). Add labels by describing the mail to the model and keeping what fits of what it suggests, or by hand.
-- **Rules:** what mail is, or what to do with it, without asking a model. Add one by describing it to the model, which fills in the form for you to check, or fill the form in yourself; remove them; see how often and how recently each matched. A rule's conditions can include what Mild saw in the message ("that is a reply", "that has a one-click unsubscribe"); such a rule cannot be a Gmail filter.
-- **Settings:** whether Mild is on (changes your Gmail) or off (only suggests), the model and what it has cost, the connected accounts and which is your primary one (who your account is, whichever you sign in with), and going through what is already in the inbox: what it would cost, then how far it has got, with Stop. Turning Mild on offers to go through it there and then. Changes apply to the running Mild straight away. Removing a mailbox, or deleting your account, is confirmed by typing the address: Mild revokes its access at Google and deletes everything it recorded about that mail. Your last mailbox is how you sign in, so it cannot be removed on its own: delete your account instead.
+- **Setting up** replaces every screen until a model is connected and each mailbox has a label: connect a model, say what you want, keep the labels that fit, and optionally have Mild go through your newest 300 inbox messages for you to answer.
+- **For review** is home while Inbox is off: rules Mild proposes, then one row per message with the label Mild would give and an Agree press. A sender's mail with the same label folds into one row. Open a row to read the mail and see what Mild knows about the sender. Each message you answer is kept as an example.
+- **Inbox** replaces For review while it's on ([inbox.md](inbox.md)): your conversations with what Mild thinks each is, and Archive, Spam, Block and read/unread.
+- **Contacts:** everyone who mails you, with what Mild does with their next mail, their standing (Trusted, Unwanted, Blocked) and how much they send. A sender's page has their rules, one-press standings, the names they write under, and their mail. People you've written to who never wrote back aren't listed: Mild doesn't keep who you write to.
+- **Activity:** time saved, which labels it came from, lists unsubscribed from, then everything Mild changed or decided, with Undo and each message's full history.
+- **Labels:** what mail can be and what Mild does with each. Add by describing the mail to the model, or by hand.
+- **Rules:** what mail is or what to do with it, without a model. Describe one and the model fills in the form for you to check, or fill it yourself. A rule that asks about what Mild saw in a message ("is a reply") can't be a Gmail filter.
+- **Settings:** Mild on (changes Gmail) or off (only suggests), the model and its cost, connected accounts and your primary one, and going through the existing inbox. Removing a mailbox or deleting your account asks you to type the address, revokes Mild's Google access and deletes what it recorded. Your last mailbox can't be removed on its own.
 
-Time saved counts 10 seconds, about what people spend on an email they open, for each message Mild took out of the inbox (archived, marked spam or blocked) and that stayed out: not what was undone, what you answered yourself, or what you opened anyway. A digest is one message back in the inbox, so it comes off its label's count. Reading time is not counted, since most of this mail is never opened; the words in each message the model reads are recorded for when it is. It is shown on Activity, in the cost card of Mild's line, at the foot of the sections, on For review when nothing is waiting, in a rule's panel and on a sender's page; while Mild is off, For review says what it would have saved; and each digest says how many it kept out.
+**Time saved** counts 10 seconds for each message Mild took out of the inbox that stayed out: not what was undone, answered by you, or opened anyway. A digest puts one message back, so it's subtracted.
 
-A sender's name anywhere is a link to their page: what Mild knows about them, the standing you give them, and all their mail. An address that writes under several names (a service's "Dependabot" and "Security alerts") is titled by the address, lists each name with what its mail is and a rule for it, and its mail can be narrowed to one name. After the name, a small icon says whether this is their first message (yellow), someone you write to, or someone who writes often and whom you have never answered; pointing at it says which.
+A sender's name anywhere links to their page. An icon after it says whether this is their first message (yellow), someone you write to, or someone who writes often and you never answer.
 
 ## What Mild leaves in Gmail
 
-Mail Mild acts on gets the Gmail label of the label it is (`mild/newsletters`), and no label of Mild's own: what Mild did is in its log (Activity), not in Gmail. Mail it could not place stays in the inbox as it was, or with the label the model guessed. Removing a mailbox from Mild leaves these labels, and the filters it wrote; delete the filters in Gmail's settings if you no longer want them.
+Mail Mild acts on gets the Gmail label of its label (`mild/newsletters`), nothing else; what Mild did is in Activity. Mail it couldn't place stays as it was, or gets the label the model guessed. Removing a mailbox leaves these labels and any filters Mild wrote; delete the filters in Gmail if you don't want them.
 
 ## Working on the page
 
-The page is a React app in `web/`, styled with Tailwind and built from Mild's own design system ([design.md](design.md), every part shown at `/system`). Next.js builds and serves it; `app/` is its frame.
+The page is React in `web/`, styled with Tailwind and Mild's design system ([design.md](design.md), every part at `/system`). Next.js builds and serves it; `app/` holds the routes.
 
-- `mild run` builds it the first time and whenever its sources are newer than the build. `pnpm build:web` does the same by hand, into `.next`.
-- `pnpm dev` runs Mild from source under `next dev`, which reloads the page and the server as their code changes. Give it `--home <scratch>`.
-- Each screen is a route in `app/`, drawn once for everyone at build; the page draws its frame from what the device kept and fetches the rest from `/api/` (docs/sync.md). A hydration mismatch shows only in the browser console, which every browser test (`pnpm e2e`) fails on.
+- `mild run` rebuilds it when its sources are newer than the build; `pnpm build:web` does it by hand.
+- `pnpm dev` runs `next dev`, reloading the page and server as code changes. Give it `--home <scratch>`.
+- Every screen is drawn once at build for everyone; the page fills in from the device and `/api/` (docs/sync.md). A hydration mismatch shows only in the browser console, which every `pnpm e2e` test fails on.
 
-Why it is built this way is in [architecture.md](architecture.md#dashboard).
+Why it's built this way: [architecture.md](architecture.md#dashboard).

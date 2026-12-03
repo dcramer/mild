@@ -1,68 +1,68 @@
 # What Gmail's API gives Mild
 
-What Mild can use directly, and what it has to do itself. From Google's documentation as read on 2026-11-15; re-check before relying on a limit. Mild holds two scopes, `gmail.modify` and `gmail.settings.basic`, both of which Google classes as restricted, and a third, `gmail.send` (sensitive), for a mailbox whose person lets it send.
+What Mild can use directly, and what it has to do itself. From Google's documentation as read on 2026-11-15; re-check before relying on a limit. Mild holds `gmail.modify` and `gmail.settings.basic` (both restricted), and `gmail.send` (sensitive) for a mailbox whose person allows it.
 
 ## Used directly
 
-| Need | API | Notes |
-| --- | --- | --- |
-| Find new mail | `users.history.list` | A history id is "typically valid for at least a week", sometimes only hours. A 404 means resync, which Mild does with a bounded search. 2 quota units. Besides new messages it lists labels added and removed, per message; a record has no time and does not say who made the change, and Mild's own changes appear like anyone's. A new message is not always listed as added: Gmail has been seen to name one only in a record's `messages`, and that is not documented. So Mild also reads, at 20 units each, any message a record names without saying what happened to it, and any put in the inbox, that it has not recorded, and takes it as new mail if it is in the inbox and arrived after the last sync began, less an hour. |
-| Where history starts | `users.getProfile` | The mailbox's current history id, at the first sync and after a resync; and how many messages it holds (`messagesTotal`, Spam and Trash among them), for what copying all of it would take. 1 unit. |
-| Search | `users.messages.list` | The inbox, for a resync, for going through it and for applying a rule to it; sent mail to one address, for whether the owner has written to it; a digest by its Message-ID (`rfc822msgid:`), for whether a try whose answer was lost put it in; the whole mailbox but Spam and Trash, for copying it for Inbox and for the words a person searched for in mail older than Inbox's window, where `after:` and `before:` take epoch seconds (otherwise a date is midnight Pacific) and `{a b}` is either. Its `resultSizeEstimate` is what the choice of how far back shows, and can be well off. 5 units. |
-| Read a message | `users.messages.get` | 20 units for metadata or minimal, 60 for `full`, `raw` or `html` (checked 2026-11-19). Metadata is headers and labels only: whether a message has attachments needs the full message, whose parts carry a `filename`. `full` holds every header too, so mail Mild copies or keeps from outside the inbox, and with Inbox on new inbox mail, is read once, at 60, not 20 then 60 (`getMessage`). `raw` costs the same and would need parsing here. Each message is read once of each kind at most: what a later step needs is kept at the first read ([AGENTS.md](../AGENTS.md#read-gmail-once)). |
-| Who took part in a thread | `users.threads.get` | `format=minimal` gives each message's id and labels; one the owner sent carries `SENT`. Asked only for a reply the model is about to judge, once, and not while Inbox has copied the mailbox, when the record holds the thread. 40 units (120 for `full`). |
-| Archive, mark spam, mark read, label | `users.messages.modify` | Add or remove label ids: `INBOX`, `SPAM`, `UNREAD`, `STARRED`, `IMPORTANT`, the `CATEGORY_*` tabs and user labels can all be applied. 5 units. |
-| Put a message in the mailbox | `users.messages.insert` | A digest, into the inbox. Works with `gmail.modify` and "does not send a message", so it reaches no one but the owner. 25 units. |
-| Send | `users.messages.send` | With `gmail.send`. Mail a person wrote in the composer, as RFC 2822 text, into a thread when it answers one, through the upload address (`/upload/gmail/v1/…?uploadType=multipart`), which takes up to 35 MB; `raw` in a JSON body is refused past a few. Bcc is a header of the message, which Gmail delivers to and removes from what is delivered. 100 units. Mild gives it a Message-ID of its own, so a try whose answer was lost is looked for (`rfc822msgid:`) before sending again. Its answer, and a search's, give the message's id and its thread's, which is how Mild keeps what was sent in the record. Gmail threads a reply by `threadId` only when its `References` or `In-Reply-To` name the thread and its subject matches, so the server sets all three from the message answered. |
-| Drafts | `users.drafts.create`, `update`, `delete` | With `gmail.modify`. A draft is given as RFC 2822 text through the upload address, and kept by Gmail as a message labelled DRAFT, made again at each update; sync passes over that label. Create 10 units, update 15, delete 10. Mild gives Gmail a draft only once it has been left alone two minutes. |
-| A message's file | `users.messages.attachments.get` | By the id a whole read gave the part (`body.attachmentId`), for a forward to carry it. The documentation does not say whether that id lasts: Mild keeps it, and when Gmail refuses it reads the message again once for the ids it has now. Counted as 20 units here; the quota table does not list it. |
-| Let Mild send | OAuth, `include_granted_scopes` | `/auth/login?grant=send&mailbox=<address>` asks Google for `gmail.send` alone, hinting the mailbox; with `include_granted_scopes` the new refresh token holds what was granted before as well, and every sign-in asks with it, so signing in again keeps sending. Which scopes a token holds is its `scope` (`mailboxes.can_send`). Google's account picker can return another account, which is refused. |
-| Many at once | `users.messages.batchModify` | Up to 1,000 ids, 50 units. Not used yet: Mild changes one message at a time so each has its own audit row. |
-| Labels | `users.labels.*` | Nested names (`mild/newsletters`) are ordinary labels with a slash. Names are compared without case: once the person renames `mild` to `Mild` in Gmail, creating `mild/newsletters` is refused as `409 Label name exists or conflicts`, so Mild matches names the same way. `users.labels.get` on `INBOX` counts what is in the inbox (`messagesTotal`) for 1 unit, which is how going through it is priced before a message is read. |
-| Copy a rule to Gmail | `users.settings.filters` | With `gmail.settings.basic`, which Mild already asks for. A filter matches on from, to, subject, a Gmail search query, attachment and size, and can add or remove labels: archive (`INBOX` off), mark read (`UNREAD` off), star, mark important, one user label, never-spam. Up to 1,000 filters; no update, only create, delete, get and list; creating a duplicate is refused. The documentation does not say a filter can add `SPAM`, so Mild never writes one. Filters apply to a message, not its thread, and only to mail that arrives afterwards. `to` matches Cc and Bcc as well as To. |
-| The owner's other addresses | `users.settings.sendAs.list` | With `gmail.settings.basic`. Lists the account's own address and every send-as alias, each with its signature (HTML, kept as its text, sealed, in `mailboxes.signatures`); one still `pending` was never confirmed from its own inbox, so Mild does not count it. Read on the first sync of a day, so a signature changed in Gmail reaches the composer by the next day. 1 unit. |
+| Need | API | Units | Notes |
+| --- | --- | --- | --- |
+| Find new mail | `users.history.list` | 2 | A history id usually lasts a week, sometimes only hours; a 404 means resync with a bounded search. Lists label changes too, with no time and no word on who made them. New mail isn't always listed as added (undocumented), so Mild also reads any unrecorded message history names and takes it as new if it's in the inbox and recent. |
+| Where history starts | `users.getProfile` | 1 | The current history id, and how many messages the mailbox holds. |
+| Search | `users.messages.list` | 5 | Resyncs, going through the inbox, applying a rule, "has the owner written to them", finding a digest or sent mail by Message-ID, copying for Inbox, searching older mail. `after:`/`before:` take epoch seconds (a date means midnight Pacific). `resultSizeEstimate` can be well off. |
+| Read a message | `users.messages.get` | 20 / 60 | Metadata (headers and labels) is 20; `full` is 60. Attachments need `full`. Mail read whole anyway is read once at 60, not 20 then 60. |
+| Who took part in a thread | `users.threads.get` | 40 | `minimal`: each message's labels (`SENT` marks the owner's). Only for a reply the model will judge, and not once Inbox holds the thread. |
+| Change labels | `users.messages.modify` | 5 | Archive, spam, read, any label. |
+| Put a message in the mailbox | `users.messages.insert` | 25 | Digests. Sends nothing. |
+| Send | `users.messages.send` | 100 | With `gmail.send`, through the upload address (up to 35 MB). Gmail threads a reply only when References or In-Reply-To name the thread and the subject matches, so the server sets all three. Mild sets its own Message-ID so a lost answer can be looked for before sending again. |
+| Drafts | `users.drafts.*` | 10–15 | Kept as a message labelled DRAFT, made again on each update; sync skips that label. |
+| A message's file | `users.messages.attachments.get` | 20 (assumed) | By the part's `attachmentId`. Whether that id lasts isn't documented; on refusal Mild reads the message once more for fresh ids. |
+| Let Mild send | OAuth `include_granted_scopes` | | Asks for `gmail.send` alone; the new token keeps earlier grants. The account picker can return another account, which is refused. |
+| Many at once | `users.messages.batchModify` | 50 | Up to 1,000. Not used: each change gets its own audit row. |
+| Labels | `users.labels.*` | | `mild/newsletters` is a label with a slash. Names compare without case, so Mild matches that way. `labels.get` on `INBOX` counts the inbox for 1 unit. |
+| Filters | `users.settings.filters` | | Match from, to, subject, a query, attachment, size; add or remove labels. Up to 1,000; no update; duplicates refused. Adding `SPAM` isn't documented, so Mild never does. New mail only; `to` matches Cc and Bcc. |
+| The owner's addresses | `users.settings.sendAs.list` | 1 | Aliases and their signatures (sealed). `pending` ones were never confirmed and don't count. Read on the day's first sync. |
 
-Quotas (projects created since 2026-05-01; older ones keep their old quotas):
+Quotas (projects created since 2026-05-01):
 
 | Per | Units | |
 | --- | --- | --- |
-| User, minute | 6,000 | 100 full reads. A pass reads at most 50 waiting messages' text and, with Inbox on, 50 inbox messages' it never read; examples read Gmail only for mail Mild never read. What the steady state uses: [runtime.md](runtime.md#expectations). |
+| User, minute | 6,000 | 100 full reads. Steady state: [runtime.md](runtime.md#expectations). |
 | Project, minute | 1,200,000 | Per install. |
-| Project, day | 80,000,000 | Not raisable; Google plans to bill above it. A 200-messages-a-day mailbox uses ~33,000. |
+| Project, day | 80,000,000 | Not raisable. A 200-message-a-day mailbox uses about 33,000. |
 
 ## Signing in
 
-From Google's OAuth documentation as read on 2026-11-20. Which of these an install is under is set in its Google Cloud project, which Mild cannot read.
+From Google's OAuth docs as read on 2026-11-20. The mode is set in the Google Cloud project, which Mild can't read.
 
-- **Testing** (audience External, publishing status Testing). A refresh token ends 7 days after the person agreed on Google's consent screen. Only a client asking for nothing beyond name, email and profile is spared, so Gmail's scopes always bring it. Using the token does not extend it. Signing in again starts a new 7 days, since Mild asks for consent each time and so gets a new token. Then Google refuses to refresh it with `invalid_grant`, which Mild reads as an expired sign-in (`passWanted`, `src/work/due.ts`). At most 100 test users, and only they can sign in. Nothing in Google's answer says when the token ends: `refresh_token_expires_in` is documented only for time-based access (not checked against a Testing client).
-- **In production, unverified.** No 7-day end. Each person clicks through Google's unverified-app screen, and the project may take 100 people over its whole life, a cap that cannot be reset.
-- **In production, verified.** Neither limit, but Gmail's restricted scopes need Google's verification (TODO.md).
-- **Internal.** Only accounts in the project's own Workspace organisation, so never a `@gmail.com` address.
-- **Personal.** Only the Google account that created the project. No 7-day end, no unverified-app screen, no verification. It is chosen once, when the client is first configured, and an External or Internal project cannot switch to it. Google does not say whether it allows Gmail's scopes (not tried).
+- **Testing:** refresh tokens end 7 days after consent, however often they're used. Signing in again starts a new 7 days. Google then refuses with `invalid_grant`, which Mild treats as an expired sign-in. At most 100 test users.
+- **Production, unverified:** no 7-day end, but an unverified-app screen and at most 100 people over the project's life.
+- **Production, verified:** no limits, but restricted scopes need Google's verification (TODO.md).
+- **Internal:** only the project's own Workspace accounts, never `@gmail.com`.
+- **Personal:** only the account that made the project; chosen once at setup. Whether it allows Gmail's scopes is untested.
 
-Whatever the mode, a refresh token also ends when the person revokes it, after six months unused, when the account's password changes (for one with Gmail scopes), or when one account has more than 100 live tokens on one client, which ends the oldest without warning. Each sign-in makes one; Mild keeps only the newest.
+In any mode a token also ends when revoked, after six months unused, when the password changes, or when one account passes 100 live tokens on one client (the oldest ends silently). Mild keeps only the newest.
 
 ## Available, not used yet
 
-- **Push** (`users.watch`). Gmail publishes to a Google Cloud Pub/Sub topic, usually within seconds, and says only the address and its new history id: the changes still come from `history.list`. The watch is renewed at least every 7 days (Google suggests daily). A mailbox gets at most one notification a second, the rest are dropped, and any may be late or lost, so a slow poll stays as the fallback. Google recommends polling only for apps on the person's own device (installed, mobile, a browser); a server can take push, which would read history as mail arrives instead of on the look gap ([runtime.md](runtime.md#the-core)). Pub/Sub pushes only to a public HTTPS address, so `mild run` on localhost or Tailscale would pull from a subscription instead.
-- **Threads** (`users.threads.modify`). Applies a change to every message in a thread; later messages do not inherit it.
+- **Push** (`users.watch`): Gmail notifies a Pub/Sub topic within seconds; changes still come from `history.list`. Renew at least weekly. Notifications can be dropped or late, so polling stays as the fallback. Pub/Sub only pushes to public HTTPS, so `mild run` would pull instead.
+- **Threads** (`users.threads.modify`): changes every message in a thread; later ones don't inherit it.
 
 ## Not checked against real Gmail
 
-- Whether a filter's `from: @example.com` leaves out subdomains, as Mild's domain rules do.
-- Whether Gmail hands a filter back exactly as it was created. Mild compares against what Gmail returned at creation, not what it sent, so a rewrite at creation is harmless; a later rewrite would show as "changed".
-- How a snoozed message appears in history. If snoozing takes `INBOX` off and waking puts it back, Mild reads each as the user moving the message, and records two answers for it.
-- Whether Gmail keeps the Message-ID Mild gives mail it sends. If it puts its own in, a try whose answer was lost is not found, and is sent again.
-- Whether editing a filter in Gmail's settings keeps its id (seen by Mild as "changed") or replaces it (seen as "gone").
+- Whether a filter's `from: @example.com` excludes subdomains, as Mild's domain rules do.
+- Whether Gmail later rewrites a filter (Mild would see it as "changed").
+- How snoozing shows in history. If it removes and restores `INBOX`, Mild records two answers.
+- Whether Gmail keeps Mild's Message-ID on sent mail. If not, a lost answer leads to a second send.
+- Whether editing a filter in Gmail keeps its id ("changed") or replaces it ("gone").
 
-## Not in the API: Mild does it itself, or cannot
+## Not in the API
 
 | Feature | Status |
 | --- | --- |
-| **Block a sender** | Gmail's blocked-senders list is not exposed. Mild's block is its own: the message is marked spam and a rule makes that sender's later mail spam without a model. A Gmail filter cannot stand in for it unless filters can add `SPAM`, which is not documented. |
-| **Unsubscribe** | No API. Mild makes the sender's one-click request itself (RFC 8058) when the user asks; see `src/actions/unsubscribe.ts`. Lists that need an email sent cannot be left: Mild sends only what a person writes. |
-| **Report spam or phishing** | No API beyond applying the `SPAM` label. |
+| **Block a sender** | Not exposed. Mild marks the message spam and writes a rule for the sender. |
+| **Unsubscribe** | No API. Mild sends the one-click request itself (RFC 8058, `src/actions/unsubscribe.ts`). Lists that need an email can't be left. |
+| **Report spam or phishing** | Only by applying `SPAM`. |
 | **Mute, snooze** | Not in the API. |
-| **Contacts, "people I have emailed"** | Not in the Gmail API. Mild searches sent mail for an address instead and caches the answer. |
-| **Forward** | Needs a verified forwarding address. Mild does not forward. |
-| **Delete** | Trash is possible with `gmail.modify`; permanent deletion needs full mail access. Mild does neither. |
+| **"People I've emailed"** | Not in the API. Mild searches sent mail per address and caches it. |
+| **Forward** | Needs a verified forwarding address. Mild doesn't forward. |
+| **Delete** | Trash is possible, permanent deletion needs full access. Mild does neither. |
