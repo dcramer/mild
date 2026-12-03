@@ -84,6 +84,8 @@ for (const [where, viewport] of [
 
   // Contacts and Activity are left out until their first draw is as tall as what replaces it (TODO.md).
   test(`opened again, nothing on a screen moves once it is drawn, ${where}`, async ({ page }) => {
+    // Eight screens, each drawn twice: near 30s on CI, the default.
+    test.slow();
     await page.setViewportSize(viewport);
     await watchShifts(page);
     for (const [path, heading] of SCREENS.filter(([path]) => path !== '/contacts' && path !== '/activity')) {
