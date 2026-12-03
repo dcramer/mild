@@ -1,7 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
 import { useHere } from '@/lib/params.ts';
-import { Button, DraftBlocked, Panel, ReplyBox } from '@/system';
+import { Button, DraftBlocked, DraftLines, Panel, ReplyBox } from '@/system';
 
 /** The composer from a mailbox Google has not let Mild send from: nothing to write in, only the press that asks, and `fromLine` to send as another address. */
 export function SendBlocked({
@@ -45,7 +45,7 @@ export function SendBlocked({
     );
   return (
     <Panel narrow open onClose={onClose} title={title} actions={allow}>
-      {fromLine}
+      {fromLine ? <DraftLines>{fromLine}</DraftLines> : null}
       {blocked}
     </Panel>
   );

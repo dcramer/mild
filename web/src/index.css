@@ -128,6 +128,8 @@
 
   /* The reader's side column, about the message, at the right edge of a wide screen. */
   --reader-side: 22rem;
+  /* Where a message's text starts in a conversation, past its sender's avatar: its presses and its reply box start there too. */
+  --past-avatar: calc(var(--control) + 1rem);
 
   /* How far a table, an empty state or a loading state stands in from its container: nothing on the page, a sheet's padding inside one. */
   --gutter: 0px;

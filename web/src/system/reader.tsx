@@ -85,7 +85,7 @@ interface Press {
  */
 export function Presses({ presses }: { presses: readonly Press[] }) {
   return (
-    <span className="flex min-w-0 items-center gap-1.5 pl-[calc(var(--control)+--spacing(4))]">
+    <span className="flex min-w-0 items-center gap-1.5 pl-(--past-avatar)">
       {presses.map((p) => {
         const press = (
           <Button
