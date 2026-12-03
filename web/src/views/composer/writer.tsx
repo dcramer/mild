@@ -11,12 +11,13 @@ import { blank } from '@/lib/draft-checks.ts';
 import { dateTime } from '@/lib/format.ts';
 import { reveal } from '@/lib/reveal.ts';
 import {
+  AddLines,
   Ask,
   AttachButton,
-  Button,
   DiscardButton,
   DraftFiles,
   DraftLine,
+  DraftLines,
   DraftSignature,
   DraftText,
   Finish,
@@ -179,17 +180,8 @@ export function Writer({
       />
     </DraftLine>
   );
-  const ask = (line: 'cc' | 'bcc') => (
-    <Button
-      variant="quiet"
-      onClick={() => {
-        askFor(line);
-        change(line === 'cc' ? { showCc: true } : { showBcc: true });
-      }}
-    >
-      {line === 'cc' ? 'Cc' : 'Bcc'}
-    </Button>
-  );
+  const withSubject = what.kind !== 'reply' || draft.editSubject === true;
+  const lines = (['cc', 'bcc'] as const).filter((line) => !(line === 'cc' ? draft.showCc : draft.showBcc));
 
   // Not a Form: Enter in To or Subject must not send.
   const fields = (
@@ -215,29 +207,38 @@ export function Writer({
       ) : scheduled?.sendError ? (
         <p className="px-(--gutter) pt-3 text-sm text-muted-foreground">Not sent as scheduled: {scheduled.sendError}</p>
       ) : null}
-      {fromLine}
-      {folded ? null : (
-        <DraftLine label="To" error={wrongOf(draft.to)}>
-          <Recipients
-            label="To"
-            value={draft.to}
-            onChange={(to) => change({ to })}
-            text={typing.to}
-            onText={(to) => setTyping((was) => ({ ...was, to }))}
-            suggest={suggest}
-            inputRef={toInput}
-          />
-          {draft.showCc ? null : ask('cc')}
-          {draft.showBcc ? null : ask('bcc')}
-        </DraftLine>
-      )}
-      {draft.showCc && !folded ? lineFor('cc') : null}
-      {draft.showBcc && !folded ? lineFor('bcc') : null}
-      {what.kind === 'reply' && !draft.editSubject ? null : (
-        <DraftLine label="Subject">
-          <Input bare aria-label="Subject" className="flex-1" value={draft.subject} onChange={(event) => change({ subject: event.target.value })} />
-        </DraftLine>
-      )}
+      {fromLine || !folded || withSubject ? (
+        <DraftLines>
+          {fromLine}
+          {folded ? null : (
+            <DraftLine label="To" error={wrongOf(draft.to)}>
+              <Recipients
+                label="To"
+                value={draft.to}
+                onChange={(to) => change({ to })}
+                text={typing.to}
+                onText={(to) => setTyping((was) => ({ ...was, to }))}
+                suggest={suggest}
+                inputRef={toInput}
+              />
+              <AddLines
+                lines={lines}
+                onAdd={(line) => {
+                  askFor(line);
+                  change(line === 'cc' ? { showCc: true } : { showBcc: true });
+                }}
+              />
+            </DraftLine>
+          )}
+          {draft.showCc && !folded ? lineFor('cc') : null}
+          {draft.showBcc && !folded ? lineFor('bcc') : null}
+          {withSubject ? (
+            <DraftLine label="Subject">
+              <Input bare aria-label="Subject" className="flex-1" value={draft.subject} onChange={(event) => change({ subject: event.target.value })} />
+            </DraftLine>
+          ) : null}
+        </DraftLines>
+      ) : null}
       {/* With the envelope, over the text, so they are in view however long the text is and never float under an empty one. */}
       <DraftFiles files={shown} onRemove={detach} />
       <DraftText
@@ -260,7 +261,7 @@ export function Writer({
           ? {
               to: {
                 names,
-                lines: (['cc', 'bcc'] as const).filter((line) => !(line === 'cc' ? draft.showCc : draft.showBcc)),
+                lines,
                 onOpen: (line) => {
                   askFor(line ?? 'to');
                   if (line) change(line === 'cc' ? { showCc: true } : { showBcc: true });

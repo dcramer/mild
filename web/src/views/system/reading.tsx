@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { type Recipient, wrongAddresses } from '@/lib/addresses.ts';
 import { INBOX, outcomeName } from '@/lib/words.ts';
 import {
+  AddLines,
   AnswerPicker,
   LabelPick,
   Button,
@@ -16,7 +17,9 @@ import {
   MessageFiles,
   Recipients,
   DraftBlocked,
+  DraftKind,
   DraftLine,
+  DraftLines,
   DraftSignature,
   DraftText,
   Fact,
@@ -258,7 +261,7 @@ function SpecimenReader({ onBack }: { onBack: () => void }) {
             menu={
               <Menu
                 label={`${replying.title}: change it`}
-                trigger={<span className="flex h-(--control) items-center px-1.5 font-semibold text-foreground">{replying.title}</span>}
+                trigger={<DraftKind>{replying.title}</DraftKind>}
                 items={(['Reply', 'Reply to all', 'Forward'] as const).map((title) => ({
                   label: title,
                   on: title === replying.title,
@@ -364,30 +367,26 @@ function SpecimenDraft({ to: start, quote, folded }: { to: Recipient[]; quote: b
   return (
     <>
       {folded ? null : (
-        <DraftLine label="To" error={wrong(to)}>
-          <Recipients label="To" value={to} onChange={setTo} {...typed('to')} suggest={suggestPeople} />
-          {cc ? null : (
-            <Button variant="quiet" onClick={() => setCc([])}>
-              Cc
-            </Button>
-          )}
-          {bcc ? null : (
-            <Button variant="quiet" onClick={() => setBcc([])}>
-              Bcc
-            </Button>
-          )}
-        </DraftLine>
+        <DraftLines>
+          <DraftLine label="To" error={wrong(to)}>
+            <Recipients label="To" value={to} onChange={setTo} {...typed('to')} suggest={suggestPeople} />
+            <AddLines
+              lines={(['cc', 'bcc'] as const).filter((line) => (line === 'cc' ? !cc : !bcc))}
+              onAdd={(line) => (line === 'cc' ? setCc([]) : setBcc([]))}
+            />
+          </DraftLine>
+          {cc ? (
+            <DraftLine label="Cc">
+              <Recipients label="Cc" value={cc} onChange={setCc} {...typed('cc')} suggest={suggestPeople} />
+            </DraftLine>
+          ) : null}
+          {bcc ? (
+            <DraftLine label="Bcc">
+              <Recipients label="Bcc" value={bcc} onChange={setBcc} {...typed('bcc')} suggest={suggestPeople} />
+            </DraftLine>
+          ) : null}
+        </DraftLines>
       )}
-      {cc && !folded ? (
-        <DraftLine label="Cc">
-          <Recipients label="Cc" value={cc} onChange={setCc} {...typed('cc')} suggest={suggestPeople} />
-        </DraftLine>
-      ) : null}
-      {bcc && !folded ? (
-        <DraftLine label="Bcc">
-          <Recipients label="Bcc" value={bcc} onChange={setBcc} {...typed('bcc')} suggest={suggestPeople} />
-        </DraftLine>
-      ) : null}
       {/* @ or + and the start of a name lists whom to name; a pick puts them on To. */}
       <DraftText
         aria-label="Message"

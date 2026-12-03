@@ -74,7 +74,7 @@ Tokens and role classes are in `web/src/index.css`.
 | `MessageStack`, `MessageHead` | A conversation, laid out as Gmail does: open or folded messages, "N more" past five. |
 | `MailFrame`, `Quoted` | A message's own HTML, as tall as the message, quoted history folded. Runs nothing of the mail's and loads nothing remote. |
 | `Presses` | A few presses on one line, each with its key; `more` adds a ▾ menu. |
-| `ReplyBox`, `DraftLine`, `DraftText`, `Recipients`, `AttachButton`, `DraftFiles`, `Trimmed`, `DraftSignature`, `DiscardButton`, `DraftWord`, `DraftBlocked` | The composer's parts ([inbox.md](inbox.md#the-composer)). `DiscardButton` isn't a `DeleteButton`: its toast has Undo. |
+| `ReplyBox`, `DraftKind`, `DraftLines`, `DraftLine`, `AddLines`, `DraftText`, `Recipients`, `AttachButton`, `DraftFiles`, `Trimmed`, `DraftSignature`, `DiscardButton`, `DraftWord`, `DraftBlocked` | The composer's parts ([inbox.md](inbox.md#the-composer)). `DiscardButton` isn't a `DeleteButton`: its toast has Undo. A reply box starts at the message text (`--past-avatar`); its lines share one grid, names as wide as the widest shown, so To reads like a message head. |
 
 **Layers and messages to the reader**
 

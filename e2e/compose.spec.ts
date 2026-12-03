@@ -798,6 +798,31 @@ test.describe('with Inbox on', () => {
     expect(readSent(sift.sent()[0]!.raw).headers).toMatchObject({ 'In-Reply-To': '<march@utility.example.net>' });
   });
 
+  for (const [where, size] of [
+    ['on a computer', null],
+    ['on a phone', PHONE],
+  ] as const)
+    test(`${where} a reply box starts where the message's text does, and what it is, To, its text and Send start on one line`, async ({ page }) => {
+      if (size) await page.setViewportSize(size);
+      await page.goto('/inbox');
+      await page.getByRole('cell', { name: 'Lunch on Thursday?' }).last().click();
+      const open = reader(page);
+      const text = await boxOf(open.getByText('Are you free for lunch on Thursday?', { exact: true }));
+      await open.getByRole('button', { name: 'Reply to Ada Lovelace' }).click();
+      const writing = composer(page, 'Reply');
+      await expect(writing.getByRole('textbox', { name: 'Message' })).toBeFocused();
+      expect((await boxOf(writing)).x).toBe(text.x);
+      const edge = (await boxOf(writing.getByRole('group', { name: 'To' }).getByText('To', { exact: true }))).x;
+      expect((await boxOf(writing)).x).toBeLessThan(edge);
+      for (const part of [
+        writing.getByRole('button', { name: 'Reply: change it' }).getByText('Reply', { exact: true }),
+        writing.getByRole('button', { name: /^Send/ }),
+      ])
+        expect(Math.round((await boxOf(part)).x)).toBe(Math.round(edge));
+      // The name follows To as the message head's addresses follow theirs, not past a column wide enough for Subject.
+      expect((await boxOf(writing.getByText('Ada Lovelace', { exact: true }))).x - edge).toBeLessThan(32);
+    });
+
   test('an earlier message is answered from its own head, in the box at the foot of the conversation, which a reload keeps', async ({ page, sift }) => {
     await page.goto('/inbox');
     await inboxRow(page, 'Your March bill').getByRole('cell').nth(2).click();

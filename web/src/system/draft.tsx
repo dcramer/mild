@@ -1,5 +1,5 @@
 'use client';
-import { Trash2Icon } from 'lucide-react';
+import { ChevronDownIcon, Trash2Icon } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Party } from '@/lib/addresses.ts';
 import { caretRect } from '@/lib/caret.ts';
@@ -43,53 +43,81 @@ export function ReplyBox({
     own.current?.scrollIntoView({ block: 'nearest' });
   }, []);
   return (
-    <section ref={own} aria-label={label} className="sheet mt-2 flex scroll-mb-6 flex-col">
+    <section ref={own} aria-label={label} className="sheet mt-2 ml-(--past-avatar) flex scroll-mb-6 flex-col phone:ml-0">
       {menu || about ? (
         <div className="flex min-w-0 items-center gap-x-2 px-(--gutter) pt-2 text-sm text-muted-foreground">
-          {menu ? <div className="shrink-0">{menu}</div> : null}
+          {menu ? <div className="-ml-2 shrink-0">{menu}</div> : null}
           {about ? <p className="min-w-0 truncate py-1">{about}</p> : null}
         </div>
       ) : null}
       {to ? (
-        <DraftLine label="To">
-          <Button
-            variant="quiet"
-            className="-ml-2 min-w-0 flex-1 justify-start px-2 font-normal text-foreground"
-            aria-label={`To ${to.names}: show who it goes to`}
-            onClick={() => to.onOpen()}
-          >
-            <span className="truncate">{to.names}</span>
-          </Button>
-          {to.lines.map((line) => (
-            <Button key={line} variant="quiet" onClick={() => to.onOpen(line)}>
-              {line === 'cc' ? 'Cc' : 'Bcc'}
+        <DraftLines>
+          <DraftLine label="To">
+            <Button
+              variant="quiet"
+              className="-ml-2 min-w-0 flex-1 justify-start px-2 font-normal text-foreground"
+              aria-label={`To ${to.names}: show who it goes to`}
+              onClick={() => to.onOpen()}
+            >
+              <span className="truncate">{to.names}</span>
             </Button>
-          ))}
-        </DraftLine>
+            <AddLines lines={to.lines} onAdd={to.onOpen} />
+          </DraftLine>
+        </DraftLines>
       ) : null}
       {children}
-      <div className="flex items-center gap-2 px-3 pt-1 pb-3">{actions}</div>
+      <div className="flex items-center gap-2 px-(--gutter) pt-2 pb-(--gutter)">{actions}</div>
     </section>
   );
 }
 
+/** What a reply is (Reply, Reply to all, Forward), as the trigger of the `menu` at the head of its `ReplyBox`. */
+export function DraftKind({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex h-(--control) items-center gap-1 px-2 font-semibold text-foreground">
+      <span>{children}</span>
+      <ChevronDownIcon aria-hidden className="size-3.5" />
+    </span>
+  );
+}
+
 /**
- * One of a draft's lines above its text (From, To, Cc, Subject): its name in quiet ink, firm while it is typed in, then
- * its control (an `Input bare`, or a `Select`), then whatever adds a line (Cc). What is wrong with it under them. A
- * dashed rule under each.
+ * A draft's `DraftLine`s, on one grid: every name in a column as wide as the widest shown, so what follows starts
+ * where the message head's does, the same gap after the name. A dashed rule under the last, above the text.
+ */
+export function DraftLines({ children }: { children: ReactNode }) {
+  return <div className="row grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3">{children}</div>;
+}
+
+/** The presses at the end of To that add a Cc or Bcc line, the last one's word ending at the draft's edge. */
+export function AddLines({ lines, onAdd }: { lines: readonly ('cc' | 'bcc')[]; onAdd: (line: 'cc' | 'bcc') => void }) {
+  if (lines.length === 0) return null;
+  return (
+    <span className="-mr-2 flex shrink-0">
+      {lines.map((line) => (
+        <Button key={line} variant="quiet" className="px-2" onClick={() => onAdd(line)}>
+          {line === 'cc' ? 'Cc' : 'Bcc'}
+        </Button>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * One of a draft's lines above its text (From, To, Cc, Subject), in its `DraftLines`: its name in quiet ink, firm while
+ * it is typed in, then its control (an `Input bare`, or a `Select`), then whatever adds a line (`AddLines`). What is
+ * wrong with it under them. A dashed rule under each.
  */
 export function DraftLine({ label, error, children }: { label: string; error?: string | null; children: ReactNode }) {
   const id = useId();
   return (
-    <div role="group" aria-labelledby={id} className="row group/line flex flex-col px-(--gutter) py-1">
+    <div role="group" aria-labelledby={id} className="row group/line col-span-full grid grid-cols-subgrid items-start px-(--gutter) py-1">
       {/* The label and any presses keep to the first line, level with the first of what wraps (To's chips). */}
-      <div className="flex min-h-(--control) items-start gap-3">
-        <span id={id} className="flex min-h-(--control) w-14 shrink-0 items-center text-sm text-muted-foreground group-focus-within/line:text-foreground">
-          {label}
-        </span>
-        <div className="flex min-h-(--control) min-w-0 flex-1 items-start gap-2 [&>*]:min-h-(--control)">{children}</div>
-      </div>
-      {error ? <p className="pb-1.5 pl-[4.25rem] text-sm text-destructive">{error}</p> : null}
+      <span id={id} className="flex min-h-(--control) items-center text-sm text-muted-foreground group-focus-within/line:text-foreground">
+        {label}
+      </span>
+      <div className="flex min-h-(--control) min-w-0 items-start gap-2 [&>*]:min-h-(--control)">{children}</div>
+      {error ? <p className="col-start-2 pb-1.5 text-sm text-destructive">{error}</p> : null}
     </div>
   );
 }
@@ -275,7 +303,7 @@ export function DraftSignature({ text, onEdit }: { text: string; onEdit: () => v
  */
 export function DiscardButton({ onClick }: { onClick: () => void }) {
   return (
-    <Tooltip says="Discard" className="ml-auto">
+    <Tooltip says="Discard" className="-mr-2 ml-auto">
       <Button variant="quiet" size="icon" aria-label="Discard" onClick={onClick}>
         <Trash2Icon aria-hidden />
       </Button>
