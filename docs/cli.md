@@ -29,7 +29,7 @@ Each minute Mild checks every mailbox and works on those with something to do. C
 
 ## Models
 
-Each person picks a model in Settings: ChatGPT, or an OpenAI, Anthropic, OpenRouter or Vercel AI Gateway key.
+Each person picks a model in Settings: ChatGPT, or an OpenAI, Anthropic, xAI, OpenRouter or Vercel AI Gateway key.
 
 ChatGPT sign-in is set per install by `MILD_CHATGPT_SIGN_IN`:
 

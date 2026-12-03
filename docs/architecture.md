@@ -165,7 +165,7 @@ When no rule decides, one model call does. It is not an agent.
 
 Models are reached through pi-ai. Each person signs in to their own under Settings and pays for it. Keys in the environment are never used, since they would speak for everyone.
 
-- **Ways in:** ChatGPT, or an API key for OpenAI, Anthropic, OpenRouter or Vercel AI Gateway. Only the big labs' small models are offered.
+- **Ways in:** ChatGPT, or an API key for OpenAI, Anthropic, xAI, OpenRouter or Vercel AI Gateway. Only the big labs' small models are offered.
 - **ChatGPT** signs in one way per install (`MILD_CHATGPT_SIGN_IN`): a device code by default, which goes through Codex's undocumented backend; or `redirect`, OpenAI's documented Sign in with ChatGPT, where the person pastes back the `127.0.0.1` address OpenAI sends them to. Switching signs everyone out.
 - **Prices** are shown per 1,000 messages, from the person's own recent calls. Through ChatGPT they're shown at API prices (`≈`), which the plan covers.
 - **Reasoning effort** is the person's choice: low (default), medium or high.

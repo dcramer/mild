@@ -56,7 +56,7 @@ Not done. The container drops capabilities and is read-only, but can reach any h
 | --- | --- |
 | `gmail.googleapis.com`, `oauth2.googleapis.com` | Gmail and its token |
 | `api.openai.com`, `auth.openai.com`, `chatgpt.com` | OpenAI and ChatGPT |
-| `api.anthropic.com`, `openrouter.ai`, `ai-gateway.vercel.sh` | Other model providers |
+| `api.anthropic.com`, `api.x.ai`, `openrouter.ai`, `ai-gateway.vercel.sh` | Other model providers |
 | The `SENTRY_DSN` ingest host | Errors and traces |
 | Any host a sender's `List-Unsubscribe` names, port 443 | One-click unsubscribe |
 
