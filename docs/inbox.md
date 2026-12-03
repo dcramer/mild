@@ -65,7 +65,7 @@ One reader for every list (`web/src/views/reader/index.tsx`). It opens in the li
 - **Pictures the HTML draws** (`cid:`) are fetched once after the text is kept, sealed beside it, and drawn as `data:`, so opening mail asks Gmail nothing and tells the sender nothing. Up to 1 MB each and 5 MB a message; larger ones are listed as files.
 - **The bar:** back, Archive, Spam, Block sender, Mark unread, "3 of 19", previous and next, then Mild's answer for the newest message (one press to agree), Why, Keep as …, and the history.
 - **Inbox shows nothing beside the conversation.** Other lists add a column with what Mild saw, the sender, their other waiting mail and history.
-- **Answering:** Reply all, Reply and Forward under the conversation answer the newest message; each open message has its own. Where Reply all would reach no one extra, the press is Reply.
+- **Answering:** Reply all, Reply and Forward under the conversation answer the newest message, the person's own included, as Gmail's do; each open message has its own. Where Reply all would reach no one extra, the press is Reply.
 
 ## The composer
 
@@ -73,7 +73,7 @@ New mail opens in a panel (C, or Compose); a reply or forward opens at the foot 
 
 - **From:** every mailbox and alias. One Mild can't send from yet says so and offers to ask Google. A reply goes from the mailbox and address its message came to.
 - **To, Cc, Bcc:** each recipient a chip. An invalid address is marked red and holds Send. Bcc is delivered but removed from what everyone receives.
-- **Address suggestions** come from the person's address book: everyone they've written to or had non-bulk, non-spam mail from, people they wrote to first. Addresses are sealed and found by a keyed Bloom filter of word starts, so a new key empties the book until the pass refills it. A reply starts To on Reply-To or the sender; Reply all puts everyone else in Cc.
+- **Address suggestions** come from the person's address book: everyone they've written to or had non-bulk, non-spam mail from, people they wrote to first. Addresses are sealed and found by a keyed Bloom filter of word starts, so a new key empties the book until the pass refills it. A reply starts To on Reply-To or the sender; Reply all keeps everyone else on the line they were on, To or Cc, as Gmail does. A reply to the person's own message goes to whom it went.
 - **Subject:** a reply's is set by the server ("Re: "); a forward starts on "Fwd: ".
 - **Text** is plain. @ or + then a name adds that person to To. The Gmail signature of the From address goes under it after "-- ". A reply quotes its message as Gmail does, folded behind •••. A forward is new mail, a conversation of its own, with the original's files.
 - **The kind menu** switches between Reply, Reply to all and Forward, keeping what was written, and offers Edit subject and Include original attachments.
