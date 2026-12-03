@@ -133,6 +133,37 @@ type Pictures = ReadonlyMap<string, string>;
 const NO_PICTURES: Pictures = new Map();
 const CID = /^cid:/i;
 
+/**
+ * Where an open table stands, as the browser's parser keeps it. Text or an element written between a table's rows,
+ * outside any cell, the browser draws above the whole table. That is where Google Groups' footer lands under a post
+ * whose table is never closed: above the post. What comes after a table's last row is moved after the table instead,
+ * where it was written; what comes between rows is left to the browser.
+ */
+interface TablePart {
+  kind: 'table' | 'section' | 'row' | 'cell';
+  /** On a table: where in the output content written outside its cells, after its last row so far, starts. */
+  strayAt?: number;
+}
+const TABLE_KIND: Record<string, TablePart['kind']> = {
+  table: 'table',
+  thead: 'section',
+  tbody: 'section',
+  tfoot: 'section',
+  tr: 'row',
+  td: 'cell',
+  th: 'cell',
+  caption: 'cell',
+};
+/** What may stand in a table between its cells without being drawn above it. */
+const STRUCTURE = new Set([...Object.keys(TABLE_KIND), 'colgroup', 'col']);
+/** What each part may stand in, nearest first: a part is written into the innermost of these, closing what is open inside it. */
+const INSIDE: Record<TablePart['kind'], readonly TablePart['kind'][]> = {
+  table: [],
+  section: ['table'],
+  row: ['section', 'table'],
+  cell: ['row', 'section', 'table'],
+};
+
 function writeTag({ name, attributes, selfClosing }: Tag, images: boolean, pictures: Pictures): string {
   const kept: string[] = [];
   const seen = new Set<string>();
@@ -167,8 +198,44 @@ export function cleanHtml(html: string, images: boolean, pictures = NO_PICTURES)
   let at = 0;
   /** Inside an element dropped with its content: its name and how deep. */
   let dropping: { name: string; depth: number } | null = null;
+  const tables: TablePart[] = [];
+  const innermost = () => tables.findLast((part) => part.kind === 'table');
+  const betweenCells = () => tables.length > 0 && tables.at(-1)!.kind !== 'cell';
+  const stray = () => {
+    const table = innermost()!;
+    table.strayAt ??= out.length;
+  };
+  /** Closes the innermost table, before anything written after its last row. */
+  const closeTable = () => {
+    let table = tables.pop();
+    while (table && table.kind !== 'table') table = tables.pop();
+    const at = table?.strayAt;
+    out = at === undefined ? `${out}</table>` : `${out.slice(0, at)}</table>${out.slice(at)}`;
+  };
+  /** Pops what is open inside the innermost table down to `kind`, if the table has one open. */
+  const closeTo = (kind: TablePart['kind']) => {
+    const at = tables.findLastIndex((part) => part.kind === kind);
+    const table = tables.findLastIndex((part) => part.kind === 'table');
+    if (at !== -1 && at >= table) tables.length = at;
+  };
+  const openPart = (name: string) => {
+    const kind = TABLE_KIND[name];
+    if (kind === 'table') {
+      if (betweenCells()) closeTable();
+      tables.push({ kind });
+      return;
+    }
+    const table = innermost();
+    if (!table) return;
+    table.strayAt = undefined;
+    if (kind === undefined) return;
+    while (!INSIDE[kind].includes(tables.at(-1)!.kind)) tables.pop();
+    tables.push({ kind });
+  };
   const text = (value: string) => {
-    if (!dropping) out += escapeText(value);
+    if (dropping) return;
+    if (betweenCells() && /[^\t\n\f\r ]/.test(value)) stray();
+    out += escapeText(value);
   };
   while (at < html.length) {
     const lt = html.indexOf('<', at);
@@ -187,7 +254,12 @@ export function cleanHtml(html: string, images: boolean, pictures = NO_PICTURES)
         if (!dropping && /^<!doctype\s+html\b[^<]*>$/i.test(other[0])) out += other[0];
       } else if (dropping) {
         if (closing === dropping.name && --dropping.depth === 0) dropping = null;
-      } else if (!DROP.has(closing) && !DROP_WITH_CONTENT.has(closing) && NAME.test(closing)) out += `</${closing}>`;
+      } else if (closing === 'table' && innermost()) closeTable();
+      else if (!DROP.has(closing) && !DROP_WITH_CONTENT.has(closing) && NAME.test(closing)) {
+        const kind = TABLE_KIND[closing];
+        if (kind !== undefined) closeTo(kind);
+        out += `</${closing}>`;
+      }
       continue;
     }
     const tag = /[a-zA-Z]/.test(html[lt + 1] ?? '') ? readTag(html, lt) : null;
@@ -215,8 +287,12 @@ export function cleanHtml(html: string, images: boolean, pictures = NO_PICTURES)
       continue;
     }
     // A name the browser would take for something odd (`scr<script`) is not written out at all.
-    if (!DROP.has(tag.name) && NAME.test(tag.name)) out += writeTag(tag, images, pictures);
+    if (DROP.has(tag.name) || !NAME.test(tag.name)) continue;
+    if (STRUCTURE.has(tag.name)) openPart(tag.name);
+    else if (betweenCells()) stray();
+    out += writeTag(tag, images, pictures);
   }
+  for (const part of tables.toReversed()) if (part.strayAt !== undefined) out = `${out.slice(0, part.strayAt)}</table>${out.slice(part.strayAt)}`;
   return out;
 }
 

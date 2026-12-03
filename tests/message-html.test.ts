@@ -93,6 +93,22 @@ describe('cleaning a message for the frame', () => {
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 
+  it('keeps what follows a table’s last row after the table, where the browser would draw it above (a Google Groups footer under a post never closed)', () => {
+    const footer = '<p></p>-- <br>You received this message because you are subscribed to the group.';
+    expect(clean(`<h1>Post</h1><table><tr><td>a</td></tr><tr><td>b</td></tr>${footer}`)).toBe(
+      `<h1>Post</h1><table><tr><td>a</td></tr><tr><td>b</td></tr></table>${footer}`,
+    );
+    expect(clean('<table><tr><td>a</td></tr> <p>after</p></table>tail')).toBe('<table><tr><td>a</td></tr> </table><p>after</p>tail');
+    expect(clean('<table><tr><td><table><tr><td>in</td></tr>after</table>out</td></tr></table>')).toBe(
+      '<table><tr><td><table><tr><td>in</td></tr></table>afterout</td></tr></table>',
+    );
+    // Between rows, it is left to the browser: closing the table there would leave the rows after it outside any table.
+    expect(clean('<table><a href="https://example.com/">x</a><tr><td>a</td></tr></table>')).toBe(
+      '<table><a href="https://example.com/" target="_blank" rel="noopener noreferrer">x</a><tr><td>a</td></tr></table>',
+    );
+    expect(clean('<table><tr><td>a</td></tr></table><table><tr><td>b')).toBe('<table><tr><td>a</td></tr></table><table><tr><td>b');
+  });
+
   it('puts designed mail on white paper, marked as paper for the frame script to darken, after its doctype, with the frame script before the message', () => {
     const document = mailDocument(HTML, false);
     expect(document).toMatch(
