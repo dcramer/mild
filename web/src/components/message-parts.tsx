@@ -26,9 +26,9 @@ const NO_WORDS: readonly Found[] = [];
 
 const TEXT = 'text-reading leading-relaxed break-words whitespace-pre-wrap';
 
-/** A message's text, its signature faint as Gmail draws one, and the history it quotes folded; `words`, a search's, marked. */
+/** A message's text, its signature and a list's footer faint as Gmail draws them, and the history it quotes folded; `words`, a search's, marked. */
 export function Letter({ text, words = NO_WORDS }: { text: string; words?: readonly Found[] }) {
-  const { own: written, quoted } = splitQuoted(text);
+  const { own: written, quoted, footer } = splitQuoted(text);
   const { own, signature } = splitSignature(written);
   return (
     <div className="flex flex-col gap-2">
@@ -48,6 +48,11 @@ export function Letter({ text, words = NO_WORDS }: { text: string; words?: reado
             <Marked text={quoted} words={words} />
           </div>
         </Quoted>
+      ) : null}
+      {footer ? (
+        <div className={`${TEXT} text-muted-foreground`}>
+          <Marked text={footer} words={words} />
+        </div>
       ) : null}
     </div>
   );

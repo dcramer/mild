@@ -8,6 +8,9 @@ const DIVIDER = /^(?:_{10,}|-{2,}\s*Original Message\s*-{2,})\s*$/i;
 const HEAD = /^From:\s/;
 const HEAD_NEXT = /^(?:Sent|Date):\s/;
 
+/** The most lines a signature runs to: more under a "--" line are the message itself, as a mail program reads them. */
+const SIGNATURE_LINES = 12;
+
 const isQuoted = (line: string) => line.startsWith('>');
 const allQuoted = (lines: readonly string[]) => lines.every((line) => line.trim() === '' || isQuoted(line));
 
@@ -23,28 +26,37 @@ function quoteStart(lines: readonly string[]): number {
   return -1;
 }
 
-/**
- * A message's text, split where the history it quotes begins, as a mail app folds it: only history that ends the
- * message (a reply written between quoted lines needs them), and never a forward or a message that is nothing but
- * what it quotes, which are all there is to read.
- */
-export function splitQuoted(text: string): { own: string; quoted: string | null } {
-  const lines = text.split('\n');
-  const at = quoteStart(lines);
-  if (at === -1) return { own: text, quoted: null };
-  const own = lines.slice(0, at).join('\n').trimEnd();
-  const quoted = lines.slice(at).join('\n').trim();
-  if (own.trim() === '' || /^-+ ?Forwarded message ?-+$|^Begin forwarded message:/im.test(text)) return { own: text, quoted: null };
-  return { own, quoted };
+/** Where a signature, or a mailing list's footer, starts: its last "-- " line (or "--"), with no more than a signature's lines under it. -1 if none. */
+function signatureStart(lines: readonly string[]): number {
+  const at = lines.findLastIndex((line) => line.trimEnd() === '--');
+  return at === -1 || lines.length - at - 1 > SIGNATURE_LINES || lines.slice(at + 1).every((line) => line.trim() === '') ? -1 : at;
 }
 
-/** The most lines a signature runs to: more under a "--" line are the message itself, as a mail program reads them. */
-const SIGNATURE_LINES = 12;
+/**
+ * A message's text, split where the history it quotes begins, as a mail app folds it: only history that ends the
+ * message (a reply written between quoted lines needs them), or that only a footer follows, which stays under it (a
+ * Google Group's, on every post). Never a forward or a message that is nothing but what it quotes, which are all there
+ * is to read.
+ */
+export function splitQuoted(text: string): { own: string; quoted: string | null; footer: string | null } {
+  const lines = text.split('\n');
+  let end = lines.length;
+  let at = quoteStart(lines);
+  if (at === -1) {
+    end = signatureStart(lines);
+    if (end !== -1) at = quoteStart(lines.slice(0, end));
+  }
+  if (at === -1) return { own: text, quoted: null, footer: null };
+  const own = lines.slice(0, at).join('\n').trimEnd();
+  const quoted = lines.slice(at, end).join('\n').trim();
+  if (own.trim() === '' || /^-+ ?Forwarded message ?-+$|^Begin forwarded message:/im.test(text)) return { own: text, quoted: null, footer: null };
+  return { own, quoted, footer: end === lines.length ? null : lines.slice(end).join('\n').trimEnd() };
+}
 
-/** A message's own text, split where its signature starts: at its last "-- " line (or "--"), with no more than a signature's lines under it. */
+/** A message's own text, split where its signature starts. */
 export function splitSignature(text: string): { own: string; signature: string | null } {
   const lines = text.split('\n');
-  const at = lines.findLastIndex((line) => line.trimEnd() === '--');
-  if (at === -1 || lines.length - at - 1 > SIGNATURE_LINES || lines.slice(at + 1).every((line) => line.trim() === '')) return { own: text, signature: null };
+  const at = signatureStart(lines);
+  if (at === -1) return { own: text, signature: null };
   return { own: lines.slice(0, at).join('\n').trimEnd(), signature: lines.slice(at).join('\n').trimEnd() };
 }

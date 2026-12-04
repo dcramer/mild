@@ -226,6 +226,8 @@ const replyAs = (page: Page, html: string) =>
 
 const ASKED = 'Shall we meet at the lake?';
 const REPLIED = 'Works for me.';
+/** What Google Groups adds to every post, after the history. */
+const GROUP_FOOTER = '<p></p>-- <br>You received this message because you are subscribed to the group.<br>To unsubscribe, email list+unsubscribe@example.org.';
 
 /** White, darkened by the frame's script: the dashboard's ground. */
 const DARK_GROUND = 'rgb(24, 24, 24)';
@@ -285,6 +287,10 @@ test.describe('The history a reply quotes, as each mail program writes it', () =
     Thunderbird: `<p>${REPLIED}</p><div class="moz-cite-prefix">On 02/11/2026 09:14, Ada wrote:<br></div><blockquote type="cite">${ASKED}</blockquote><br>`,
     'Gmail, with a tracking pixel after it': `<div dir="ltr">${REPLIED}</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On Mon, Ada wrote:<br></div><blockquote class="gmail_quote">${ASKED}</blockquote></div><div><img src="https://track.example.com/open.gif" width="1" height="1"></div>`,
     'a program that marks nothing': `<div>${REPLIED}<br><br>On Sat, 7 Nov 2026 at 09:56, Ada &lt;<a href="mailto:ada@example.org">ada@example.org</a>&gt;\nwrote:<br><blockquote style="margin:0 0 0 .8ex">${ASKED}</blockquote></div>`,
+    'a program that quotes as text': `<div>${REPLIED}<br><br>On Fri, 04 Dec 2026 22:50:29 +0800, Ada &lt;<a href="mailto:ada@example.org">ada@example.org</a>&gt; wrote:<br>&gt; ${ASKED}<br>&gt;<br>&gt; &gt; Lunch?</div>`,
+    'a program that quotes as text, a block a line': `<p>${REPLIED}</p><p>On Mon, Ada wrote:</p><p>&gt; ${ASKED}</p><p>&gt;</p>`,
+    'Gmail, to a Google Group': `<div dir="ltr">${REPLIED}</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On Mon, Ada wrote:<br></div><blockquote class="gmail_quote">${ASKED}</blockquote></div>\n${GROUP_FOOTER}`,
+    'a program that quotes as text, to a Google Group': `<div>${REPLIED}<br><br>On Mon, Ada wrote:<br>&gt; ${ASKED}<br></div>${GROUP_FOOTER}`,
   };
   for (const [program, html] of Object.entries(folded))
     test(`folds under a reply from ${program}`, async ({ page }) => {
@@ -297,9 +303,18 @@ test.describe('The history a reply quotes, as each mail program writes it', () =
       await expect(frame.getByText(ASKED)).toBeVisible();
     });
 
+  test('keeps a Google Group’s footer under the history it folds', async ({ page }) => {
+    await replyAs(page, folded['Gmail, to a Google Group']);
+    await page.goto(RELEASE);
+    const frame = mailFrame(page, RELEASE_SUBJECT);
+    await expect(frame.getByText(ASKED)).toBeHidden();
+    await expect(frame.getByText(/You received this message/)).toBeVisible();
+  });
+
   const open = {
     'a reply written between the lines it quotes': `<div>On Mon, Ada wrote:</div><blockquote type="cite">Lunch?</blockquote><div>${REPLIED}</div><blockquote type="cite">${ASKED}</blockquote><div>Yes.</div>`,
     'a blockquote no one is said to have written': `<p>${REPLIED}</p><blockquote>${ASKED}</blockquote>`,
+    'a reply written between the lines it quotes as text': `<div>On Mon, Ada wrote:<br>&gt; Lunch?<br>${REPLIED}<br>&gt; ${ASKED}<br>Yes.</div>`,
     'a forward': `<div dir="ltr">${REPLIED}<br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">---------- Forwarded message ---------<br>From: Ada</div><div>${ASKED}</div></div></div>`,
   };
   for (const [kind, html] of Object.entries(open))
