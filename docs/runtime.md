@@ -34,8 +34,8 @@ Before a pass, the tick checks whether there's anything to do. It reads the reco
 
 - **The gap** (`lookGap`, `src/work/gap.ts`) is a tenth of how long ago the latest mail arrived, between one minute and ten. Busy mailboxes are looked at every tick; quiet ones every ten minutes. Only Gmail waits; the record is read every tick.
 - **An expired sign-in** starts nothing until Gmail answers again.
-- **A press** (Check now, an answer, applying a rule) starts the person's passes without looking. Check now (`POST /api/look`) looks at most once a minute per mailbox. The page never asks on its own.
-- **"Checked 3m ago"** turns yellow past 15 minutes: the gap's ceiling plus a tick and a pass, so later means something is stuck.
+- **A press** (Check now, an answer, applying a rule) starts the person's passes without looking. Check now (`POST /api/look`) looks at most once a minute per mailbox. The page asks on its own only once per opening, when it opens or comes back on a time already late: one call each, and only after Mild was away from the screen.
+- **"Checked 3m ago"** turns yellow past 15 minutes: the gap's ceiling plus a tick and a pass, so later means something is stuck. A time the page opened on may only be old on the device, so it shows as checking, not yellow, until that look is done.
 
 ### Runs
 

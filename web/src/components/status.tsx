@@ -3,7 +3,8 @@ import { type ManageState, type Usage } from '@/lib/api/endpoints.ts';
 import { approx, atApiPrices } from '@/lib/prices.ts';
 import { duration, money } from '@/lib/format.ts';
 import { Ago, Checked, Figure, Figures, HoverCard, Spark, useNow } from '@/system';
-import { LATE_MS, checkGmail, lastChecked, useChecking } from '@/lib/check.ts';
+import { useEffect } from 'react';
+import { LATE_MS, checkGmail, checkOnOpen, lastChecked, useCatchingUp, useChecking, useShownAt } from '@/lib/check.ts';
 
 type Accounts = ManageState['accounts'];
 /** The way in to the model when it is a subscription, whose plan pays for the calls: the sums are API prices. */
@@ -45,11 +46,27 @@ export function UsageDetail({ usage, plan }: { usage: Usage; plan: Plan }) {
   );
 }
 
-/** Whether Mild is later than `LATE_MS` checking these mailboxes, kept current as time passes. */
-export function useLate(accounts: Accounts): boolean {
+/**
+ * How fresh what the page shows of Mild's looks at Gmail is. A time already late when the page was opened or shown again
+ * may only be from before: the page has Mild look (`useCheckOnOpen`), and until that look is done it is drawn as checking,
+ * not late. After it, `late` is past `LATE_MS`, kept current as time passes.
+ */
+export function useFreshness(accounts: Accounts): { late: boolean; checking: boolean } {
   const now = useNow(30_000);
   const at = lastChecked(accounts);
-  return now !== null && at !== null && now - at > LATE_MS;
+  const behind = now !== null && at !== null && now - at > LATE_MS;
+  const pressed = useChecking();
+  const catchingUp = useCatchingUp(useShownAt()) && behind;
+  return { late: behind && !pressed && !catchingUp, checking: pressed || catchingUp };
+}
+
+/** Opened or shown again on a late time, have Mild look now, as a press would: a phone's mail app checks as it opens. */
+export function useCheckOnOpen(accounts: Accounts) {
+  const shown = useShownAt();
+  const at = lastChecked(accounts);
+  useEffect(() => {
+    if (shown > 0 && at !== null) checkOnOpen(shown, Date.now() - at > LATE_MS);
+  }, [shown, at]);
 }
 
 /** Each mailbox's last look at Gmail, when the rail's time is pointed at; first, when Mild is late, that it is. */
@@ -73,9 +90,8 @@ function EachChecked({ accounts, late }: { accounts: Accounts; late: boolean }) 
  * for the rail, too narrow for a line.
  */
 export function MildStatus({ accounts, usage, plan, stacked = false }: { accounts: Accounts; usage: Usage | null; plan: Plan; stacked?: boolean }) {
-  const checking = useChecking();
+  const { late, checking } = useFreshness(accounts);
   const at = lastChecked(accounts);
-  const late = useLate(accounts);
   return (
     <span className={stacked ? 'flex flex-col items-center gap-3 text-center tabular-nums' : 'flex items-center gap-2 whitespace-nowrap tabular-nums'}>
       {accounts.length === 0 ? (

@@ -22,6 +22,8 @@ export function lastChecked(accounts: ManageState['accounts']): number | null {
 }
 
 let going: Promise<void> | null = null;
+/** The check under way is one the page began itself, on opening late (`checkGmail(true)`). */
+let byOpening = false;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -39,15 +41,56 @@ export const useChecking = () =>
     () => false,
   );
 
+let shownAt = 0;
+const shownAgain = (changed: () => void) => {
+  const shown = () => {
+    if (document.visibilityState !== 'visible') return;
+    shownAt = Date.now();
+    changed();
+  };
+  document.addEventListener('visibilitychange', shown);
+  return () => document.removeEventListener('visibilitychange', shown);
+};
+
+/** When the page was opened, or last shown again after being away: what it showed from before then is being asked for again. */
+export const useShownAt = () =>
+  useSyncExternalStore(
+    shownAgain,
+    () => shownAt || Math.round(performance.timeOrigin),
+    () => 0,
+  );
+
+/** The opening (`useShownAt`) last seen to, so one opening begins at most one check. */
+let lookedFor = 0;
+
+/** For this opening, unless already seen to: have Mild look now if what the page showed was `late`. */
+export function checkOnOpen(shown: number, late: boolean): void {
+  if (lookedFor === shown) return;
+  lookedFor = shown;
+  if (late) void checkGmail(true).catch(() => {});
+  else changed();
+}
+
+/** Whether this opening is yet to be seen to (`checkOnOpen`), or the check it began is under way. */
+export const useCatchingUp = (shown: number) =>
+  useSyncExternalStore(
+    subscribe,
+    () => lookedFor !== shown || (going !== null && byOpening),
+    () => false,
+  );
+
 const manage = () => queryClientFor().query({ queryKey: [keys.manage], queryFn: ({ signal }) => api.manage(signal), staleTime: 0 });
 
 /**
  * Have Mild look at Gmail now, and settle once what it found is here: at once when the look found nothing, else once
  * the last check of each mailbox a pass was begun over is past the press, which that pass writes as it ends. Pressed again
  * meanwhile, it is the same check. Mild holds each mailbox to a look a minute, so a press within that only settles.
+ * `onOpen`: the page began it itself, having opened on a late time.
  */
-export function checkGmail(): Promise<void> {
-  going ??= (async () => {
+export function checkGmail(onOpen = false): Promise<void> {
+  if (going) return going;
+  byOpening = onOpen;
+  going = (async () => {
     const pressed = Date.now();
     try {
       const { passing, at } = await api.look();
