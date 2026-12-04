@@ -38,7 +38,7 @@ import {
   OnPhone,
 } from '@/system';
 import { useManage, useSuggestions, readTopAhead } from '@/lib/api/reads.ts';
-import { useLate } from '@/components/status.tsx';
+import { useFreshness } from '@/components/status.tsx';
 import { checkGmail, lastChecked } from '@/lib/check.ts';
 import { useConversations } from './conversations.ts';
 import { useHands } from './hands.ts';
@@ -91,7 +91,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const act = (what: 'archive' | 'spam' | 'read' | 'unread') => press(chosen, what, () => setSelected(new Set()));
 
   const checked = lastChecked(manage.data?.accounts ?? []);
-  const late = useLate(manage.data?.accounts ?? []);
+  const { late } = useFreshness(manage.data?.accounts ?? []);
   const waiting = list.waiting || !manage.data;
   useShown('Inbox rows', !waiting, { rows: threads.length, from: local ? 'copy' : 'server' });
 

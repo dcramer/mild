@@ -124,6 +124,12 @@ export function Pages({ search, setSearch }: { search: string; setSearch: (searc
             </BarSlot>
           </Sheet>
           <Sheet className="px-4">
+            <Masthead current="system" items={NAV} look />
+          </Sheet>
+          <Sheet className="px-4">
+            <Masthead current="system" items={NAV} checking />
+          </Sheet>
+          <Sheet className="px-4">
             <Masthead current="" items={[]} />
           </Sheet>
           {/* Fixed to the foot of the screen, as it is on every phone screen. */}

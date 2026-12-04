@@ -1,6 +1,6 @@
 'use client';
 import { Dialog } from '@base-ui/react/dialog';
-import { MenuIcon, SquarePenIcon, XIcon } from 'lucide-react';
+import { MenuIcon, RefreshCwIcon, SquarePenIcon, XIcon } from 'lucide-react';
 import { type ReactNode, createContext, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { handOver, useBackCloses } from '@/lib/params.ts';
@@ -114,7 +114,8 @@ const ICON_PRESS = 'press flex size-11 shrink-0 cursor-pointer items-center just
  * or the page's name; the sections themselves are the `TabBar`. `aside` (Mild's line) is in the menu, not the bar.
  * The menu is a panel that covers the screen, opened by its button or a swipe in from the left edge: the sections followed by `FinePrint` as a list,
  * with `detail` (what `aside`'s hover card says, which a touch screen never shows) framed above the account, and the
- * `mailbox` the dashboard shows under whose they are. `look` puts a yellow dot on the menu's button. Back closes it; where a press in it goes takes its place in history.
+ * `mailbox` the dashboard shows under whose they are. `look` puts a yellow dot on the menu's button, `checking` a turning
+ * icon in its place. Back closes it; where a press in it goes takes its place in history.
  */
 export function Masthead({
   items,
@@ -125,10 +126,13 @@ export function Masthead({
   account,
   slot,
   look = false,
+  checking = false,
 }: {
   slot?: (element: HTMLDivElement | null) => void;
   /** Something in the menu needs the reader (Mild is late checking Gmail): a yellow dot on its button. */
   look?: boolean;
+  /** Mild is checking Gmail on its own, what the menu's line would show turning. */
+  checking?: boolean;
   items: readonly NavItem[];
   current: string;
   aside?: ReactNode;
@@ -177,10 +181,14 @@ export function Masthead({
       <Dialog.Root open={open} onOpenChange={setOpen}>
         {/* Outlined only around a search: elsewhere it is the page's name. A page left is kept hidden (`display: none`), its search with it, so the slot counts only what shows. */}
         <div className="flex h-12 items-center rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) focus-within:border-foreground/45 not-has-[[data-bar-slot]>:not([style*=none])]:border-transparent">
-          <Dialog.Trigger aria-label="Menu" className={`${ICON_PRESS} [html:has([data-searching])_&]:hidden`}>
+          <Dialog.Trigger aria-label="Menu" aria-busy={checking || undefined} className={`${ICON_PRESS} [html:has([data-searching])_&]:hidden`}>
             <span className="relative">
               <MenuIcon className="size-5" />
-              {look ? <span aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-highlight" /> : null}
+              {checking ? (
+                <RefreshCwIcon aria-hidden className="turning absolute -top-1.5 -right-2 size-3 text-foreground" />
+              ) : look ? (
+                <span aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-highlight" />
+              ) : null}
             </span>
           </Dialog.Trigger>
           <Dialog.Portal>
