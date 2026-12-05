@@ -301,7 +301,7 @@ const OWN_HEIGHT = 'html,body{height:auto!important;min-height:0!important}';
 
 /** The ••• that history a reply quotes is folded behind (`FRAME_SCRIPT`), drawn as the dashboard's quiet press. */
 const quotePill = (ink: string, rest: string, fill: string) =>
-  `details[data-sift-quote]{margin-top:.5em}details[data-sift-quote]>summary{display:inline-block;list-style:none;cursor:pointer;padding:0 .5em;border-radius:3px;font:600 14px/1.6 ui-sans-serif,system-ui,sans-serif;letter-spacing:.1em;background:transparent!important;color:${rest}!important}details[data-sift-quote]>summary::-webkit-details-marker{display:none}details[data-sift-quote]>summary:hover{background:${fill}!important;color:${ink}!important}details[data-sift-quote]>summary:focus-visible{outline:2px solid ${ink};outline-offset:2px}details[data-sift-quote][open]>summary{margin-bottom:.5em}`;
+  `details[data-sift-quote]{margin:.5em 0}details[data-sift-quote]>summary{display:inline-block;list-style:none;cursor:pointer;padding:0 .5em;border-radius:3px;font:600 14px/1.6 ui-sans-serif,system-ui,sans-serif;letter-spacing:.1em;background:transparent!important;color:${rest}!important}details[data-sift-quote]>summary::-webkit-details-marker{display:none}details[data-sift-quote]>summary:hover{background:${fill}!important;color:${ink}!important}details[data-sift-quote]>summary:focus-visible{outline:2px solid ${ink};outline-offset:2px}details[data-sift-quote][open]>summary{margin-bottom:.5em}`;
 
 /** Where Gmail, Outlook and Thunderbird mark a signature they wrote, drawn faint as Gmail draws one. */
 const SIGNATURES = 'body :is(.gmail_signature,[data-smartmail=gmail_signature],#Signature,.moz-signature)';
