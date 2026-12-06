@@ -672,42 +672,38 @@ test.describe('Inbox', () => {
   });
 
   test('a tab handed the whole copy while it reads its disk draws it, without waiting on its own ask', async ({ page, context }) => {
-    // The first tab keeps nothing, so the second finds no copy on the disk; what the second asks the feed itself is never answered.
-    await page.addInitScript(`{
-      const transaction = IDBDatabase.prototype.transaction;
-      IDBDatabase.prototype.transaction = function (stores, mode, ...rest) {
-        if (mode === 'readwrite' && [].concat(stores).includes('standing')) throw new DOMException('Kept nothing.', 'InvalidStateError');
-        return transaction.call(this, stores, mode, ...rest);
-      };
-    }`);
     const other = await context.newPage();
     await other.route('**/api/sync*', () => {});
-    // The second tab reads its disk only once the first tab's whole copy has reached it: its key is left to the server,
-    // which answers once the copy is handed over.
-    let handOver = () => {};
-    const handed = new Promise<void>((done) => (handOver = done));
-    await other.exposeFunction('handed', () => handOver());
+    // The second tab finds no copy on disk. Hold its key until the shared rows are visible.
+    const listening = Promise.withResolvers<void>();
+    const releaseKey = Promise.withResolvers<void>();
+    await other.exposeFunction('listening', listening.resolve);
     await other.addInitScript(`{
       const get = IDBObjectStore.prototype.get;
       IDBObjectStore.prototype.get = function (query) {
-        return get.call(this, this.name === 'key' && query === 'key' ? 'none' : query);
+        return get.call(this, this.name === 'key' || this.name === 'standing' ? 'none' : query);
       };
-      new BroadcastChannel('sift-copy').addEventListener('message', ({ data }) => data !== 'ask' && window.handed());
+      const add = BroadcastChannel.prototype.addEventListener;
+      BroadcastChannel.prototype.addEventListener = function (type, ...args) {
+        add.call(this, type, ...args);
+        if (this.name === 'sift-copy' && type === 'message') window.listening();
+      };
     }`);
-    let listen = () => {};
-    const listening = new Promise<void>((done) => (listen = done));
     await other.route('**/api/device*', async (route) => {
-      listen();
-      await handed;
+      await releaseKey.promise;
       await route.continue();
     });
     await page.route('**/api/sync*', async (route) => {
-      await listening;
+      await listening.promise;
       await route.continue();
     });
     await page.goto('/inbox');
     await other.goto('/inbox');
     await expect(inboxRow(page, 'This week in widgets')).toBeVisible();
+    await expect(inboxRow(other, 'This week in widgets')).toBeVisible();
+    const refresh = other.waitForRequest((request) => new URL(request.url()).pathname === '/api/sync');
+    releaseKey.resolve();
+    expect(new URL((await refresh).url()).searchParams.get('since')).toBeTruthy();
     await expect(inboxRow(other, 'This week in widgets')).toBeVisible();
     await other.close();
   });
