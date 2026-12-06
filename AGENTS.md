@@ -139,6 +139,7 @@ When David corrects you, fix the mistake and add its rule here. If the rule is a
 
 | Rule | Enforced by |
 | --- | --- |
+| An archive stays off the inbox while its refresh is pending. If Gmail did not confirm the archive, check its labels and tell the person when it failed | `e2e/inbox.spec.ts`, `tests/api/mail.test.ts` |
 | Once Mild has read a message, nothing reads it from Gmail again; Gmail is asked only to change mail, for mail never recorded, and for counts kept 5 minutes | `tests/read-once.test.ts` |
 | Module boundaries (above) | `no-restricted-imports`, `.oxlintrc.json` |
 | What's stored encrypted is never drawn on the server: `Confidential` to the page, revealed only in the browser | The type checker; `e2e/page.spec.ts` (no decrypted seed value in any screen's HTML); `client-only` in `web/src/lib/reveal.ts`; lint on `src/plain.ts` and template literals. That a new field is `held` is judgment |

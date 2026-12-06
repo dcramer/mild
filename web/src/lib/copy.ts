@@ -94,8 +94,6 @@ const CHANNEL = 'sift-copy';
 const FIRST = 120;
 /** How often the page asks for what changed while it is in view. Mail reaches Mild at the minute tick's pace. */
 const ASK_MS = 30_000;
-/** How long a press waits for the copy to hold its change before letting go of the rows it hid. */
-const HOLD_MS = 10_000;
 /**
  * When the page asks the feed again for conversations an answer moves out of the inbox, each wait after the last: about
  * half a minute in all, which a pass on a host that begins runs late still fits. Spaced out, so it is a few asks, not a poll.
@@ -110,7 +108,12 @@ const listeners = new Set<() => void>();
 const told = () => listeners.forEach((listener) => listener());
 /** The counter the copy holds every change up to, and the newest one a write of this page was given. */
 let held = 0;
-let wanted = 0;
+let written = 0;
+export const lastWrite = () => written;
+onWrite((seq) => {
+  written = Math.max(written, seq);
+  if (sync) ask();
+});
 
 /** Rows written to the collection at a time, the page drawing between: a whole copy at once holds it for most of a second. */
 const PART = 500;
@@ -132,8 +135,9 @@ function apply({ reset, changes, mailboxes, seq }: Pick<Changes, 'reset' | 'chan
     else for (const { key } of changes) fresher?.add(key);
   }
   const done = applying.then(async () => {
+    if (disk && !fresher) return;
     // The disk's first part, read before anything was asked, is the copy's start, and taken whole.
-    const kept = disk && !reset ? (fresher ? changes.filter(({ key }) => !fresher!.has(key)) : []) : changes;
+    const kept = disk && !reset ? changes.filter(({ key }) => !fresher!.has(key)) : changes;
     const ordered = kept.toSorted((a, b) => (b.value?.newestAt ?? Infinity) - (a.value?.newestAt ?? Infinity));
     for (let at = 0; at === 0 || at < ordered.length; at += PART) {
       if (at > 0) await new Promise((next) => setTimeout(next));
@@ -198,7 +202,10 @@ async function load(markReady: () => void) {
   // sign-out, it is an unhandled rejection. Every read and write here awaits its transaction whole.
   const stands = db.transaction('standing');
   const [sealed] = await Promise.all([stands.store.get('standing'), stands.done]);
-  standing = sealed ? await unseal<Standing>(key, 'standing', sealed).catch(() => null) : null;
+  const saved = sealed ? await unseal<Standing>(key, 'standing', sealed).catch(() => null) : null;
+  // A whole copy handed over while opening the disk already has its rows and cursor.
+  if (!fresher) return;
+  standing = saved;
   // A copy under another key, from someone signed in before. With nothing kept yet, another tab may be writing the first.
   if (sealed && !standing) await db.clear('conversations');
   if (!standing) return;
@@ -343,6 +350,10 @@ export function conversations(): Collection<Copied, string> {
           ready = true;
           params.markReady();
         };
+        const first = () => {
+          if (whole) markReady();
+        };
+        listeners.add(first);
         // Asked as soon as the first screen is drawn from the disk, not once the rest is read: that waits on the page being
         // idle, and a reopened page would show nothing new until then.
         let begun = false;
@@ -366,10 +377,6 @@ export function conversations(): Collection<Copied, string> {
               return undefined;
             });
           else lead();
-          const first = () => (whole ? markReady() : undefined);
-          listeners.add(first);
-          // Another tab may have handed over the whole copy while this one read its disk.
-          first();
         };
         void load(() => {
           markReady();
@@ -384,11 +391,8 @@ export function conversations(): Collection<Copied, string> {
         const shown = () => document.visibilityState === 'visible' && ask();
         document.addEventListener('visibilitychange', shown);
         const back = onlineManager.subscribe((online) => online && ask());
-        onWrite((seq) => {
-          wanted = Math.max(wanted, seq);
-          ask();
-        });
         return () => {
+          listeners.delete(first);
           clearInterval(timer);
           document.removeEventListener('visibilitychange', shown);
           back();
@@ -415,17 +419,15 @@ export function useWhole(): boolean {
   );
 }
 
-/** Resolves once the copy holds every write this page made, so rows a press hid do not come back meanwhile. */
-function caughtUp(): Promise<void> {
+/** Resolves once the copy holds the write that confirmed the press, so rows a press hid do not come back meanwhile. */
+function caughtUp(wanted: number): Promise<void> {
   if (!collection || held >= wanted) return Promise.resolve();
   return new Promise((done) => {
     const check = () => {
       if (held < wanted) return;
       listeners.delete(check);
-      clearTimeout(timer);
       done();
     };
-    const timer = setTimeout(() => (listeners.delete(check), done()), HOLD_MS);
     listeners.add(check);
   });
 }
@@ -458,7 +460,7 @@ export async function leftInbox(keys: readonly string[]): Promise<void> {
  * Change conversations the copy holds at once, while `work` sends the change to Gmail: the copy then shows what Gmail
  * took. Undone if `work` fails, and dropped once it is done without sending anything (Undo).
  */
-export const changeCopied = createOptimisticAction<{ keys: readonly string[]; change: Change; work: () => Promise<void> }>({
+export const changeCopied = createOptimisticAction<{ keys: readonly string[]; change: Change; work: () => Promise<number> }>({
   onMutate: ({ keys, change }) => {
     for (const key of keys)
       conversations().update(key, (draft) => {
@@ -470,7 +472,6 @@ export const changeCopied = createOptimisticAction<{ keys: readonly string[]; ch
       });
   },
   mutationFn: async ({ work }) => {
-    await work();
-    await caughtUp();
+    await caughtUp(await work());
   },
 });

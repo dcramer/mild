@@ -385,6 +385,7 @@ describe('changing mail', () => {
     const { actions } = changed.body as { actions: number[] };
     expect(changed.body).toEqual({ actions: [expect.any(Number)], missed: 0 });
     expect(box.labelsOf(id)).not.toContain('INBOX');
+    expect(threadsOf(await me.call('GET', '/api/mail/threads'))).toEqual([]);
 
     expect((await me.call('POST', '/api/undo', { id: actions[0] })).status).toBe(200);
     expect(box.labelsOf(id)).toContain('INBOX');
@@ -392,16 +393,14 @@ describe('changing mail', () => {
     expect(threadsOf(await me.call('GET', '/api/mail/threads'))).toHaveLength(1);
   });
 
-  it('offers Undo for a change Gmail never got, which then has nothing to take back', async () => {
+  it('reports a missed archive when Gmail never received it and leaves the message in the inbox', async () => {
     const { box, me, arrives } = await withInbox();
     const id = box.deliver({ from: 'ada@example.com' });
     await arrives();
     box.fail('users.messages.modify', 'network');
 
-    const { actions } = (await me.call('POST', '/api/mail/change', { accountId: ME, messageIds: [id], change: 'archive' })).body as { actions: number[] };
-    expect(actions).toHaveLength(1);
-    expect(box.labelsOf(id)).toContain('INBOX');
-    expect((await me.call('POST', '/api/undo', { id: actions[0] })).status).toBe(200);
+    const changed = await me.call('POST', '/api/mail/change', { accountId: ME, messageIds: [id], change: 'archive' });
+    expect(changed.body).toEqual({ actions: [], missed: 1 });
     expect(box.asked('users.messages.modify')).toHaveLength(1);
     expect(box.labelsOf(id)).toContain('INBOX');
   });

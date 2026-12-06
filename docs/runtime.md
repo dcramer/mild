@@ -93,6 +93,7 @@ Cost follows mail, not time ([AGENTS.md](../AGENTS.md#cheap-to-run)). Figures ar
 | Inbox search index | about 3 ms and 2 KB a message. A search reads every index (70 ms for 100,000 on a laptop) then decrypts about 50 messages | mail kept; searches |
 | Copying a mailbox, once | 100,000 messages: about 6 million units, about 21 hours (26 on Vercel), about 3.2 GB stored, no model | once |
 | Check now | one call and a history page per press | presses |
+| Confirming an Inbox press | one label read (20 units) per lost Gmail reply. Already moved mail costs two feed writes per conversation to correct a stale device | lost replies and repeated presses |
 | The page's copy | two small writes per change; one `/api/sync` call every 30 seconds while visible | mail; visits |
 | Reading ahead | one `/api/messages` call for new messages in a list's top 10 | visits |
 | Search beyond the window | 5 units a search, up to 400 for headers; nothing unless pressed | presses |
