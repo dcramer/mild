@@ -94,8 +94,6 @@ const CHANNEL = 'sift-copy';
 const FIRST = 120;
 /** How often the page asks for what changed while it is in view. Mail reaches Mild at the minute tick's pace. */
 const ASK_MS = 30_000;
-/** How long a press waits for the copy to hold its change before letting go of the rows it hid. */
-const HOLD_MS = 10_000;
 /**
  * When the page asks the feed again for conversations an answer moves out of the inbox, each wait after the last: about
  * half a minute in all, which a pass on a host that begins runs late still fits. Spaced out, so it is a few asks, not a poll.
@@ -110,7 +108,12 @@ const listeners = new Set<() => void>();
 const told = () => listeners.forEach((listener) => listener());
 /** The counter the copy holds every change up to, and the newest one a write of this page was given. */
 let held = 0;
-let wanted = 0;
+let written = 0;
+export const lastWrite = () => written;
+onWrite((seq) => {
+  written = Math.max(written, seq);
+  if (sync) ask();
+});
 
 /** Rows written to the collection at a time, the page drawing between: a whole copy at once holds it for most of a second. */
 const PART = 500;
@@ -384,10 +387,6 @@ export function conversations(): Collection<Copied, string> {
         const shown = () => document.visibilityState === 'visible' && ask();
         document.addEventListener('visibilitychange', shown);
         const back = onlineManager.subscribe((online) => online && ask());
-        onWrite((seq) => {
-          wanted = Math.max(wanted, seq);
-          ask();
-        });
         return () => {
           clearInterval(timer);
           document.removeEventListener('visibilitychange', shown);
@@ -415,17 +414,15 @@ export function useWhole(): boolean {
   );
 }
 
-/** Resolves once the copy holds every write this page made, so rows a press hid do not come back meanwhile. */
-function caughtUp(): Promise<void> {
+/** Resolves once the copy holds the write that confirmed the press, so rows a press hid do not come back meanwhile. */
+function caughtUp(wanted: number): Promise<void> {
   if (!collection || held >= wanted) return Promise.resolve();
   return new Promise((done) => {
     const check = () => {
       if (held < wanted) return;
       listeners.delete(check);
-      clearTimeout(timer);
       done();
     };
-    const timer = setTimeout(() => (listeners.delete(check), done()), HOLD_MS);
     listeners.add(check);
   });
 }
@@ -458,7 +455,7 @@ export async function leftInbox(keys: readonly string[]): Promise<void> {
  * Change conversations the copy holds at once, while `work` sends the change to Gmail: the copy then shows what Gmail
  * took. Undone if `work` fails, and dropped once it is done without sending anything (Undo).
  */
-export const changeCopied = createOptimisticAction<{ keys: readonly string[]; change: Change; work: () => Promise<void> }>({
+export const changeCopied = createOptimisticAction<{ keys: readonly string[]; change: Change; work: () => Promise<number> }>({
   onMutate: ({ keys, change }) => {
     for (const key of keys)
       conversations().update(key, (draft) => {
@@ -470,7 +467,6 @@ export const changeCopied = createOptimisticAction<{ keys: readonly string[]; ch
       });
   },
   mutationFn: async ({ work }) => {
-    await work();
-    await caughtUp();
+    await caughtUp(await work());
   },
 });

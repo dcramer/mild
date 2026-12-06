@@ -87,6 +87,17 @@ describe('the copy the page keeps', () => {
     expect((await pull(me, after.cursor)).conversations.map((x) => x.conversation?.messages[0]?.labelIds)).toEqual([['INBOX']]);
   });
 
+  it('sends an already archived conversation again when a device still lists it', async () => {
+    const { box, me, arrives } = await withInbox();
+    const id = box.deliver({ from: 'ada@example.com', labelIds: [] });
+    await arrives();
+    const { cursor } = await pull(me);
+    const archived = await me.call('POST', '/api/mail/change', { accountId: ME, messageIds: [id], change: 'archive' });
+    expect(archived.body).toEqual({ actions: [], missed: 0 });
+    expect((await pull(me, cursor)).conversations).toEqual([{ accountId: ME, threadId: id, conversation: null }]);
+    expect(box.asked('users.messages.modify')).toHaveLength(0);
+  });
+
   it('says what the person answered about a conversation’s newest message', async () => {
     const { sift, box, me, arrives } = await withInbox();
     const a = box.deliver({ from: 'ada@example.com', subject: 'One' });
@@ -121,7 +132,7 @@ describe('the copy the page keeps', () => {
 
   it('starts again from a cursor it cannot read or one from before the copy was', async () => {
     const { me } = await withInbox();
-    for (const since of ['nonsense', Buffer.from(JSON.stringify({ shape: 0, seq: 0 })).toString('base64url')])
+    for (const since of ['nonsense', Buffer.from(JSON.stringify({ shape: 3, seq: 0 })).toString('base64url')])
       expect((await me.call('GET', `/api/sync?since=${since}`)).body).toMatchObject({ reset: true });
     const ahead = Buffer.from(JSON.stringify({ shape: 1, seq: 10_000 })).toString('base64url');
     expect((await me.call('GET', `/api/sync?since=${ahead}`)).body).toMatchObject({ reset: true });

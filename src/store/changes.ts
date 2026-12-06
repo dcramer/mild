@@ -8,6 +8,16 @@ export async function headOf(db: Sql): Promise<{ seq: number; purgedThrough: num
   return row ?? { seq: 0, purgedThrough: 0 };
 }
 
+/** A stale device may press Archive after Gmail and Mild both have the message out of the inbox. Send its conversation again. */
+export async function refreshPressed(db: Sql, accountId: string, messageIds: string[]): Promise<void> {
+  if (messageIds.length === 0) return;
+  await db
+    .select({ marked: sql`sift_mark_conversation(${messages.userId}, ${messages.accountId}, ${messages.threadId})` })
+    .from(messages)
+    .where(and(eq(messages.accountId, accountId), inArray(messages.id, messageIds)))
+    .groupBy(messages.userId, messages.accountId, messages.threadId);
+}
+
 /** How long a conversation gone from the record is still said to be gone, to a page that last asked before it went. */
 const GONE_KEEP_DAYS = 30;
 

@@ -517,6 +517,55 @@ test.describe('Inbox', () => {
     await expect(deal).toHaveCount(0);
   });
 
+  test('archiving a stale row repairs the copy when Gmail already archived the conversation', async ({ page }) => {
+    // The device kept its cursor but missed the removal it covered.
+    await patchJson(page, '**/api/sync*', (feed) => ({ ...feed, conversations: feed.conversations.filter((c: { conversation: unknown }) => c.conversation) }));
+    await page.goto('/inbox');
+    const widgets = inboxRow(page, 'This week in widgets');
+    const archive = async () => {
+      await pointAt(widgets);
+      await widgets.getByRole('button', { name: 'Archive' }).click();
+      await expect(widgets).toHaveCount(0);
+      await dismiss(page, 'This week in widgets');
+    };
+    await archive();
+    await expect(widgets).toBeVisible();
+    await page.unroute('**/api/sync*');
+    await archive();
+    await expect.poll(() => page.evaluate<number>(copied)).toBe(18);
+    await page.reload();
+    await expect(inboxRows(page)).toHaveCount(18);
+    await expect(widgets).toHaveCount(0);
+  });
+
+  test('ten selected conversations stay archived while the inbox refresh is delayed', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/inbox');
+    await expect(inboxRows(page)).toHaveCount(19);
+    const checks = page.getByRole('checkbox', { name: /^Select (?!all$)/ });
+    for (const check of (await checks.all()).slice(0, 10)) await check.check();
+    const refresh = Promise.withResolvers<void>();
+    const asked = Promise.withResolvers<void>();
+    await page.route('**/api/sync*', async (route) => {
+      asked.resolve();
+      await refresh.promise;
+      await route.continue();
+    });
+    try {
+      await page.getByRole('toolbar', { name: 'Selected rows' }).getByRole('button', { name: 'Archive' }).click();
+      await expect(inboxRows(page)).toHaveCount(9);
+      await dismiss(page, '10 conversations');
+      await asked.promise;
+      await page.clock.fastForward(15_000);
+      await expect(inboxRows(page)).toHaveCount(9);
+    } finally {
+      refresh.resolve();
+    }
+    await expect.poll(() => page.evaluate<number>(copied)).toBe(9);
+    await page.reload();
+    await expect(inboxRows(page)).toHaveCount(9);
+  });
+
   test('an archive is said at once, whatever Gmail, the copy or a press on another conversation is waiting on', async ({ page }) => {
     await page.goto('/inbox');
     await expect(inboxRows(page)).toHaveCount(19);

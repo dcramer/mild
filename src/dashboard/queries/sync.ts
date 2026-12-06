@@ -12,7 +12,8 @@ import { previewsOf } from './mail.ts';
  * The version of what a record holds. A cursor carries it, so a page holding records of another shape starts again: raise
  * it whenever `SyncedConversation` changes.
  */
-const SHAPE = 3;
+// Rebuild older device copies that may still list mail Gmail and Mild already archived.
+const SHAPE = 4;
 /** Changed conversations a reply carries at most. */
 const CHANGES = 500;
 /** Conversations a page of the whole copy carries: each is read whole, with its messages' headers opened. */

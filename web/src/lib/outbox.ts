@@ -3,7 +3,7 @@ import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 import { api } from './api/endpoints.ts';
 import { failure } from './api/client.ts';
 import { queryClientFor } from './api/query.ts';
-import { changeCopied, copied, copiedKey, opened } from './copy.ts';
+import { changeCopied, copied, copiedKey, lastWrite, opened } from './copy.ts';
 import { type Sealed, device, seal, unseal } from './device.ts';
 import { reportError } from './telemetry.ts';
 import { type Change, tellFailed, tellWaiting } from './waiting.ts';
@@ -58,7 +58,7 @@ const tabLock = (tab: string) => `sift-tab:${tab}`;
 if (TAB && 'locks' in navigator) void navigator.locks.request(tabLock(TAB), () => new Promise<never>(() => {}));
 
 const entries = new Map<string, Entry>();
-const outcomes = new Map<string, { sent: () => void; refused: (error: Error) => void }>();
+const outcomes = new Map<string, { sent: (seq: number) => void; refused: (error: Error) => void }>();
 const listeners = new Set<() => void>();
 function told() {
   const hidden = new Set([...entries.values()].filter((e) => e.change === 'archive' || e.change === 'spam').flatMap((e) => e.keys));
@@ -117,10 +117,10 @@ async function claim(id: string, from: string): Promise<boolean> {
 
 const channel = TAB && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL) : null;
 /** What one tab tells the others: a press made, shown there at once, which only the tab that made it sends; or how one settled. */
-type Heard = { added: Press & { id: string; tab: string; at: number } } | { settled: string; refused: string | null };
+type Heard = { added: Press & { id: string; tab: string; at: number } } | { settled: string; seq: number; refused: string | null };
 const tell = (heard: Heard) => channel?.postMessage(heard);
 channel?.addEventListener('message', ({ data }: MessageEvent<Heard>) => {
-  if ('settled' in data) return settle(data.settled, data.refused);
+  if ('settled' in data) return settle(data.settled, data.refused, data.seq);
   const { added } = data;
   if (entries.has(added.id)) return;
   const entry: Entry = { ...added, held: false, sending: false, tries: 0, keys: keysOf(added.conversations) };
@@ -134,7 +134,7 @@ channel?.addEventListener('message', ({ data }: MessageEvent<Heard>) => {
  * copy to hold what Mild did), and in `useOutbox().hidden` (`web/src/lib/waiting.ts`) for a list that is not the copy's.
  */
 function show(entry: Entry) {
-  const done = new Promise<void>((sent, refused) => outcomes.set(entry.id, { sent, refused }));
+  const done = new Promise<number>((sent, refused) => outcomes.set(entry.id, { sent, refused }));
   const inCopy = entry.keys.filter((key) => copied(key));
   if (inCopy.length > 0)
     void changeCopied({ keys: inCopy, change: entry.change, work: () => done })
@@ -143,13 +143,13 @@ function show(entry: Entry) {
   else void done.catch(() => {});
 }
 
-function settle(id: string, refused: string | null) {
+function settle(id: string, refused: string | null, seq: number) {
   const entry = entries.get(id);
   if (!entry) return;
   entries.delete(id);
   const outcome = outcomes.get(id);
   outcomes.delete(id);
-  if (refused === null) outcome?.sent();
+  if (refused === null) outcome?.sent(seq);
   else outcome?.refused(new Error(refused));
   told();
   // A list that is not the copy's shows what Mild did once it loads again.
@@ -212,8 +212,9 @@ async function send(entry: Entry) {
       ),
     );
     await drop(entry.id).catch(reportError);
-    tell({ settled: entry.id, refused: null });
-    settle(entry.id, null);
+    const seq = lastWrite();
+    tell({ settled: entry.id, refused: null, seq });
+    settle(entry.id, null, seq);
     // What Gmail took stays as it is; what it did not, the copy shows once it has what Mild did.
     if (replies.some((reply) => reply.missed > 0))
       tellFailed({
@@ -232,8 +233,8 @@ async function send(entry: Entry) {
     }
     const words = error instanceof Error ? error.message : String(error);
     await drop(entry.id).catch(reportError);
-    tell({ settled: entry.id, refused: words });
-    settle(entry.id, words);
+    tell({ settled: entry.id, refused: words, seq: 0 });
+    settle(entry.id, words, 0);
     tellFailed({ change: entry.change, count: entry.conversations.length, why: words });
   }
 }
@@ -279,8 +280,8 @@ export function press(change: Change, conversations: readonly Pressed[], held: b
     cancel: () => {
       if (!entries.has(entry.id) || entry.sending || !entry.held) return false;
       void kept.then(() => drop(entry.id)).catch(reportError);
-      tell({ settled: entry.id, refused: null });
-      settle(entry.id, null);
+      tell({ settled: entry.id, refused: null, seq: 0 });
+      settle(entry.id, null, 0);
       return true;
     },
   };

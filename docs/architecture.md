@@ -135,7 +135,7 @@ Boundaries are enforced by lint; see [AGENTS.md](../AGENTS.md).
 4. Send one label change with only what differs.
 5. Check the labels Gmail returns and record `done` or `failed` (`unknown` if the call errored).
 
-`unknown` and `pending` are settled by reading the mailbox, never by replaying. In Gmail a message gets only its label (`mild/newsletters`), never a marker of Mild's own; the log already says what Mild did. Spam is refused unless a search shows the person never wrote to the sender. Undo reverses exactly what the action changed, keeps later changes by the person, and is itself logged.
+`unknown` and `pending` are settled by reading the mailbox, never by replaying. For an Inbox press whose reply was lost, Mild checks Gmail before telling the page whether it landed. In Gmail a message gets only its label (`mild/newsletters`), never a marker of Mild's own; the log already says what Mild did. Spam is refused unless a search shows the person never wrote to the sender. Undo reverses exactly what the action changed, keeps later changes by the person, and is itself logged.
 
 ## Rules as Gmail filters
 

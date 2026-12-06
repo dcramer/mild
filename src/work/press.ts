@@ -1,7 +1,8 @@
-import { type Press, press, undo } from '../actions/executor.ts';
+import { type Press, press, reconcile, undo } from '../actions/executor.ts';
 import type { Mailbox } from '../actions/mailbox.ts';
 import { applyFeedback } from '../learn/feedback.ts';
-import { lastStandingChange } from '../store/actions.ts';
+import { getAction, lastStandingChange } from '../store/actions.ts';
+import { refreshPressed } from '../store/changes.ts';
 import { openEnvelope } from '../store/content.ts';
 import { listUnsettledDecisions } from '../store/decisions.ts';
 import { listLabels } from '../store/labels.ts';
@@ -27,6 +28,7 @@ interface Deps {
 export async function pressMail(deps: Deps, accountId: string, messageIds: readonly string[], change: Press): Promise<{ actions: number[]; missed: number }> {
   const landed: number[] = [];
   let missed = 0;
+  const skipped: string[] = [];
   const done = new Set<string>();
   if (change === 'archive' || change === 'spam') {
     for (const shown of await shownLabels(deps.db, accountId, messageIds)) {
@@ -45,14 +47,20 @@ export async function pressMail(deps: Deps, accountId: string, messageIds: reado
     if (done.has(messageId)) continue;
     try {
       const outcome = await press(deps, accountId, messageId, change);
-      // A change whose answer was lost may have landed: Undo is offered, and settles it from Gmail first.
-      if (outcome.status === 'done' || outcome.status === 'unknown') landed.push(outcome.actionId);
-      else if (outcome.status !== 'skipped') missed++;
+      if (outcome.status === 'unknown') {
+        await reconcile(deps, { accountId, messageId });
+        if ((await getAction(deps.db, outcome.actionId))?.status === 'done') landed.push(outcome.actionId);
+        else missed++;
+      } else if (outcome.status === 'done') landed.push(outcome.actionId);
+      else if (outcome.status === 'skipped') {
+        if (change === 'archive' || change === 'spam') skipped.push(messageId);
+      } else missed++;
     } catch (error) {
       reportError(error);
       missed++;
     }
   }
+  await refreshPressed(deps.db, accountId, skipped);
   return { actions: landed, missed };
 }
 

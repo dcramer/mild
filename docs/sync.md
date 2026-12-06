@@ -37,7 +37,7 @@ Behind it:
 
 ## Writes
 
-Every write's reply carries the person's counter (`x-sift-seq`). The page shows the change at once, and it's done when the copy reaches that number. A refusal undoes it on the page. Nothing is queued while Mild is unreachable, except presses in the outbox (below).
+Every write's reply carries the person's counter (`x-sift-seq`). The page shows the change at once, and it's done when the copy reaches that number. A refusal undoes it on the page. If a device still lists mail Gmail already moved, pressing Archive or Spam sends that conversation through the feed again. Nothing is queued while Mild is unreachable, except presses in the outbox (below).
 
 ## On the device
 
