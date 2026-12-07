@@ -117,15 +117,19 @@ export function Button({ variant = 'plain', size = 'md', busy = false, shortcut,
 
 /**
  * The `ink` press that finishes what is being written in a layer (the composer's Send): ⌘↵, or Ctrl ↵ off a Mac, presses it
- * from anywhere in the layer, typing included, since the chord types nothing.
+ * from anywhere in the layer, typing included, since the chord types nothing. `icon` follows the words, as Gmail's
+ * "Send +" its archive box; `label` then names it whole.
  */
 export function Finish({
   children,
+  icon,
+  label,
   ...rest
-}: Omit<Own, 'variant' | 'shortcut' | 'children'> & Omit<ComponentProps<'button'>, 'children'> & { children: string }) {
+}: Omit<Own, 'variant' | 'shortcut' | 'children'> & Omit<ComponentProps<'button'>, 'children'> & { children: string; icon?: ReactNode; label?: string }) {
   return (
-    <Button variant="ink" shortcut="Mod+Enter" {...rest}>
+    <Button variant="ink" shortcut={{ key: 'Mod+Enter', label: label ?? children }} {...(label ? { 'aria-label': label } : {})} {...rest}>
       {children}
+      {icon}
     </Button>
   );
 }

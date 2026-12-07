@@ -1,4 +1,5 @@
 'use client';
+import { ArchiveIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { type Party, type Recipient, wrongAddresses } from '@/lib/addresses.ts';
 import { api } from '@/lib/api/endpoints.ts';
@@ -148,7 +149,7 @@ export function Writer({
   // Nothing to write in until Google lets Mild send from this mailbox: only the press that asks, and any other address to send from.
   if (!from.canSend) return <SendBlocked accountId={from.accountId} title={title} fromLine={fromLine} inline={inline} about={about} onClose={onClose} />;
 
-  // In the inbox, Send is Send & Archive, the one way an answer there goes.
+  // In the inbox, Send is Send & Archive, the one way an answer there goes, drawn as Gmail draws it.
   const sends = archiving ? 'Send & Archive' : 'Send';
   const actions = (
     <>
@@ -162,8 +163,9 @@ export function Writer({
             disabled={nobody || wrong || waiting}
             {...(nobody ? { why: 'Say who it is to.' } : wrong ? { why: 'An address is wrong.' } : waiting ? { why: 'A file is still uploading.' } : {})}
             onClick={() => send()}
+            {...(archiving ? { icon: <ArchiveIcon aria-hidden />, label: sends } : {})}
           >
-            {sends}
+            {archiving ? 'Send +' : 'Send'}
           </Finish>
           {nobody || wrong || waiting ? null : <ScheduleSend onSchedule={schedule} />}
           <AttachButton onFiles={attach} />
