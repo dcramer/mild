@@ -35,6 +35,8 @@ interface Entry extends Press {
   at: number;
   /** Held while its toast shows. */
   held: boolean;
+  /** Held in this tab alone, until what it waits on is done (`press`'s `unkept`). */
+  unkept?: boolean;
   sending: boolean;
   tries: number;
   keys: string[];
@@ -194,7 +196,7 @@ function pump() {
   for (const entry of [...entries.values()].toSorted((a, b) => a.at - b.at)) {
     const waits = entry.keys.some((key) => ahead.has(key));
     for (const key of entry.keys) ahead.add(key);
-    if (waits || entry.held || entry.sending || entry.tab !== TAB) continue;
+    if (waits || entry.held || entry.unkept || entry.sending || entry.tab !== TAB) continue;
     void send(entry);
   }
 }
@@ -251,15 +253,20 @@ export interface Handle {
   cancel: () => boolean;
 }
 
-/** Make a press: shown at once, and sent now, or with `held` once `send` is called. */
-export function press(change: Change, conversations: readonly Pressed[], held: boolean): Handle {
+/**
+ * Make a press: shown at once, and sent now, or with `held` once `send` is called. `unkept` holds it in this tab alone,
+ * neither on the disk nor shown in another, until `send`: a press that waits on another and must not outlive it (Send
+ * and archive archives only once the mail has gone).
+ */
+export function press(change: Change, conversations: readonly Pressed[], held: boolean | 'unkept'): Handle {
   const entry: Entry = {
     id: crypto.randomUUID(),
     tab: TAB,
     at: Date.now(),
     change,
     conversations: conversations.map(({ accountId, threadId, messageIds }) => ({ accountId, threadId, messageIds: [...messageIds] })),
-    held,
+    held: held !== false,
+    unkept: held === 'unkept',
     sending: false,
     tries: 0,
     keys: keysOf(conversations),
@@ -267,33 +274,42 @@ export function press(change: Change, conversations: readonly Pressed[], held: b
   entries.set(entry.id, entry);
   show(entry);
   told();
-  tell({ added: { id: entry.id, tab: TAB, at: entry.at, change, conversations: entry.conversations } });
   // On the disk before it can be sent, so a press sent and then lost with its tab is still there to send again.
-  const kept = keep(entry).catch(reportError);
+  let kept: Promise<void> | null = null;
+  const keeping = () => {
+    entry.unkept = false;
+    tell({ added: { id: entry.id, tab: TAB, at: entry.at, change, conversations: entry.conversations } });
+    kept = keep(entry).catch(reportError);
+    return kept;
+  };
+  if (held !== 'unkept') void keeping();
   const go = () => {
+    if (!entries.has(entry.id)) return;
     entry.held = false;
-    void kept.then(pump);
+    void (kept ?? keeping()).then(pump);
   };
   if (!held) go();
   return {
     send: go,
     cancel: () => {
       if (!entries.has(entry.id) || entry.sending || !entry.held) return false;
-      void kept.then(() => drop(entry.id)).catch(reportError);
-      tell({ settled: entry.id, refused: null, seq: 0 });
+      if (kept) {
+        void kept.then(() => drop(entry.id)).catch(reportError);
+        tell({ settled: entry.id, refused: null, seq: 0 });
+      }
       settle(entry.id, null, 0);
       return true;
     },
   };
 }
 
-/** Sends everything this tab holds now, held or not, and waits for it, for at most `ms`: before signing out, which wipes the device. */
+/** Sends everything this tab holds now, held or not (but what waits on another, unsent), and waits for it, for at most `ms`: before signing out, which wipes the device. */
 export async function sendAll(ms: number): Promise<void> {
   for (const entry of entries.values()) entry.held = false;
   pump();
   await new Promise<void>((done) => {
     const check = () => {
-      if ([...entries.values()].some((e) => e.tab === TAB)) return;
+      if ([...entries.values()].some((e) => e.tab === TAB && !e.unkept)) return;
       listeners.delete(check);
       done();
     };

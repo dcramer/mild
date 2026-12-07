@@ -1,4 +1,5 @@
 'use client';
+import { ArchiveIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { type Party, type Recipient, wrongAddresses } from '@/lib/addresses.ts';
 import { api } from '@/lib/api/endpoints.ts';
@@ -14,6 +15,7 @@ import {
   AddLines,
   Ask,
   AttachButton,
+  Button,
   DiscardButton,
   DraftFiles,
   DraftLine,
@@ -26,13 +28,14 @@ import {
   Recipients,
   ReplyBox,
   Select,
+  Tooltip,
   Trimmed,
 } from '@/system';
 import type { MessageDetail } from '../../../../src/dashboard/types.ts';
 import { AnswerKind } from './answer-kind.tsx';
 import { useDraftFiles } from './files.ts';
 import { useFocus } from './focus.ts';
-import { usePresses } from './presses.ts';
+import { type Archiving, usePresses } from './presses.ts';
 import { ScheduleSend } from './schedule-send.tsx';
 import { SendBlocked } from './send-blocked.tsx';
 
@@ -58,6 +61,7 @@ export function Writer({
   answered,
   inline = false,
   about,
+  archiving,
   onClose,
 }: {
   what: Writing;
@@ -74,6 +78,8 @@ export function Writer({
   answered?: MessageDetail;
   inline?: boolean;
   about?: ReactNode;
+  /** An answer written in Inbox to a conversation in the inbox, which Send and archive takes out of it. */
+  archiving?: Archiving;
   onClose: () => void;
 }) {
   const who = useSession('').data?.email ?? '';
@@ -116,6 +122,7 @@ export function Writer({
     trimmed,
     carried,
     uploading,
+    archiving,
     onClose,
   });
 
@@ -147,8 +154,8 @@ export function Writer({
   const actions = (
     <>
       {asking ? (
-        <Ask key={asking.question} question={asking.question} onYes={() => send([...asking.answered, asking.question])} onNo={dismiss}>
-          Send
+        <Ask key={asking.question} question={asking.question} onYes={() => send([...asking.answered, asking.question], asking.archive)} onNo={dismiss}>
+          {asking.archive ? 'Send and archive' : 'Send'}
         </Ask>
       ) : (
         <>
@@ -159,6 +166,13 @@ export function Writer({
           >
             Send
           </Finish>
+          {archiving && !(nobody || wrong || waiting) ? (
+            <Tooltip says="Send and archive">
+              <Button variant="quiet" size="icon" aria-label="Send and archive" onClick={() => send([], true)}>
+                <ArchiveIcon aria-hidden />
+              </Button>
+            </Tooltip>
+          ) : null}
           {nobody || wrong || waiting ? null : <ScheduleSend onSchedule={schedule} />}
           <AttachButton onFiles={attach} />
         </>

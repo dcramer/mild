@@ -7,12 +7,19 @@ import { api } from '@/lib/api/endpoints.ts';
 import { type From, ofWhat, ownOf, withTrimmed } from '@/lib/answering.ts';
 import { type useAutosave, reloadDrafts } from '@/lib/autosave.ts';
 import { type Draft, type Writing, draftId, keepDraft, newMessageId, useCompose } from '@/lib/compose.ts';
+import { type Pressed, press } from '@/lib/outbox.ts';
 import { blank, doubtsAbout } from '@/lib/draft-checks.ts';
 import { dateTime } from '@/lib/format.ts';
 import { sentAs, startSending, stopSending } from '@/lib/sending.ts';
 import { withTyped, useToast } from '@/system';
 import type { MessageAttachment } from '../../../../src/dashboard/types.ts';
 import type { useDraftFiles } from './files.ts';
+
+/** The conversation in the inbox an answer is written in, which Send and archive archives, and what follows once it is gone from the inbox. */
+export interface Archiving {
+  conversation: Pressed;
+  onArchived: () => void;
+}
 
 interface Typing {
   to: string;
@@ -21,7 +28,7 @@ interface Typing {
 }
 
 /**
- * What the composer's presses do with the draft: Send, Schedule send, Discard, and changing a reply into another
+ * What the composer's presses do with the draft: Send, Send and archive, Schedule send, Discard, and changing a reply into another
  * answer to the same message, each with its toast and Undo; what Send asks first (`asking`); and why Send waits
  * (`nobody`, `wrong`, `waiting`).
  */
@@ -39,6 +46,7 @@ export function usePresses({
   trimmed,
   carried,
   uploading,
+  archiving,
   onClose,
 }: {
   who: string;
@@ -55,6 +63,7 @@ export function usePresses({
   trimmed: string | null;
   carried: readonly MessageAttachment[];
   uploading: ReturnType<typeof useDraftFiles>['uploading'];
+  archiving: Archiving | undefined;
   onClose: () => void;
 }) {
   const client = useQueryClient();
@@ -125,12 +134,16 @@ export function usePresses({
     );
   };
   // What Send asks before it goes, when what is written needs it, with what this press has been told already.
-  const [asking, setAsking] = useState<{ question: string; answered: string[] } | null>(null);
-  const send = (answered: readonly string[] = []) => {
+  const [asking, setAsking] = useState<{ question: string; answered: string[]; archive: boolean } | null>(null);
+  /**
+   * Send, and with `archive` the conversation leaves the inbox at once, as Gmail's Send and archive takes it, but is
+   * archived only once the mail has gone: Undo or a failure brings it back.
+   */
+  const send = (answered: readonly string[] = [], archive = false) => {
     if (!from.canSend || nobody || wrong || waiting) return;
     const question = doubtsAbout(what, draft, carried.length + draft.files.length).find((q) => !answered.includes(q));
     if (question) {
-      setAsking({ question, answered: [...answered] });
+      setAsking({ question, answered: [...answered], archive });
       return;
     }
     setAsking(null);
@@ -165,6 +178,8 @@ export function usePresses({
     // Held while its toast is up, as Gmail's Undo send holds it: Undo opens the draft again, which is kept until it has gone.
     // A reply is in its conversation meanwhile, as Gmail draws it.
     onClose();
+    const archived = archive && archiving ? press('archive', [archiving.conversation], 'unkept') : null;
+    if (archived) archiving?.onArchived();
     const named = draftId(what);
     if (what.kind === 'reply')
       startSending({ draft: named, answers: what.messageId, from: from.address, to: mail.to, cc: mail.cc, text: mail.text, sent: null });
@@ -173,6 +188,7 @@ export function usePresses({
       // Saved again, since it is a draft once more.
       undo: () => {
         stopSending(named);
+        archived?.cancel();
         compose?.(what);
       },
       onGone: () =>
@@ -180,11 +196,13 @@ export function usePresses({
           ({ id: sent }) => {
             sentAs(named, sent);
             keepDraft(who, what, null);
-            toast(said, { kind: 'Sent' });
+            archived?.send();
+            toast(said, { kind: archived ? 'Sent and archived' : 'Sent' });
             void reloadAll(client);
           },
           (failure: unknown) => {
             stopSending(named);
+            archived?.cancel();
             toast(`Not sent: ${said}`, {
               description: failure instanceof Error ? failure.message : String(failure),
               tone: 'failure',

@@ -61,6 +61,8 @@ export type MailOlder = z.infer<typeof MailOlder>;
 export const MailConversation = z.object({
   accountId: z.string(),
   threadId: z.string(),
+  /** Any of it is in the inbox. */
+  inbox: z.boolean(),
   messages: z.array(
     z.object({
       messageId: z.string(),

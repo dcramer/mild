@@ -3,7 +3,7 @@ import { expect, test, PHONE } from './fixture.ts';
 import { boxOf, param, path, sideScroll } from './wait.ts';
 import { back, readerHeading, reader } from './reader.ts';
 import { reviewRows } from './review.ts';
-import { failureToast, toast, toasts } from './toast.ts';
+import { dismiss, failureToast, toast, toasts } from './toast.ts';
 import { composer, readSent, sendNow, recipients } from './composer.ts';
 import { WORK, switchMailbox, ME } from './mailboxes.ts';
 import { inboxRow, inboxRows } from './inbox.ts';
@@ -39,7 +39,7 @@ test.describe('with Inbox on', () => {
     await expect(writing.getByText('“nope” is not an address.')).toHaveCount(0);
     await writing.getByRole('textbox', { name: 'Subject' }).click();
     await expect(writing.getByText('“nope” is not an address.')).toBeVisible();
-    await expect(writing.getByRole('button', { name: /^Send/ })).toBeDisabled();
+    await expect(writing.getByRole('button', { name: /^Send(?! and)/ })).toBeDisabled();
 
     // Pressed, a wrong one is typed again.
     await to.chip('nope, not an address').getByRole('button', { name: 'nope', exact: true }).click();
@@ -102,14 +102,14 @@ test.describe('with Inbox on', () => {
     await page.keyboard.press('Tab');
     await writing.getByRole('textbox', { name: 'Subject' }).fill('Lunch');
     await writing.getByRole('textbox', { name: 'Message' }).fill('See you at noon.');
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
     await expect(writing).toHaveCount(0);
     await toast(page, 'Lunch').getByRole('button', { name: /^Undo/ }).click();
     await expect(writing.getByRole('textbox', { name: 'Message' })).toHaveValue('See you at noon.');
     await expect(recipients(writing, 'To').chip('ada@example.org')).toBeVisible();
     expect(sift.sent()).toEqual([]);
 
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
     await expect(toast(page, 'Lunch')).toContainText('Sending');
     // The toast is low on the screen, and one pointed at waits.
     await page.mouse.move(0, 0);
@@ -126,7 +126,7 @@ test.describe('with Inbox on', () => {
     await recipients(writing, 'To').input.fill('ada@example.org');
     await page.keyboard.press('Tab');
     await writing.getByRole('textbox', { name: 'Message' }).fill('The plans are attached.');
-    const sendIt = writing.getByRole('button', { name: /^Send/ });
+    const sendIt = writing.getByRole('button', { name: /^Send(?! and)/ });
     await sendIt.click();
     const asked = writing.getByRole('group', { name: 'Send without a subject?' });
     await expect(asked.getByRole('button', { name: 'Send' })).toBeFocused();
@@ -230,7 +230,7 @@ test.describe('with Inbox on', () => {
     // A reload keeps what has uploaded with the draft.
     await page.reload();
     await expect(files.getByRole('listitem')).toHaveText(['roof.pdf13 bytes']);
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
 
     await sendNow(page, 'Plans');
     const [sent] = sift.sent();
@@ -272,7 +272,7 @@ test.describe('with Inbox on', () => {
       await page.keyboard.press('Tab');
       await writing.getByRole('textbox', { name: 'Subject' }).fill('Lunch');
       await writing.getByRole('textbox', { name: 'Message' }).fill('See you at noon.');
-      const sendIt = writing.getByRole('button', { name: /^Send/ });
+      const sendIt = writing.getByRole('button', { name: /^Send(?! and)/ });
       // Each failure says so, and Open draft brings it back as it was, with the Message-ID of the press that failed.
       for (const tries of [1, 2]) {
         await sendIt.click();
@@ -336,7 +336,7 @@ test.describe('with Inbox on', () => {
     await expect(writing.getByRole('textbox', { name: 'Message' })).toHaveValue('Half written');
     await expect(recipients(writing, 'To').chip('ada@example.org')).toBeVisible();
 
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
     await sendNow(page, 'Roof');
     expect(sift.sent()).toHaveLength(1);
     await expect(page.getByText('No drafts.')).toBeVisible();
@@ -363,7 +363,7 @@ test.describe('with Inbox on', () => {
     await expect(writing.getByRole('textbox', { name: 'Message' })).toHaveValue('Thursday might work.');
     await param(page, 'compose').toBe('reply');
 
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
     await sendNow(page, 'Re: Lunch on Thursday?');
     expect(sift.sent()).toHaveLength(1);
     // Sent, the box stays closed.
@@ -584,14 +584,14 @@ test.describe('with Inbox on', () => {
       new RegExp(`^/auth/login\\?${back.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}[0-9a-f-]{36}$`),
     );
     await expect(writing.getByRole('textbox')).toHaveCount(0);
-    await expect(writing.getByRole('button', { name: /^Send/ })).toHaveCount(0);
+    await expect(writing.getByRole('button', { name: /^Send(?! and)/ })).toHaveCount(0);
 
     await writing.getByRole('combobox', { name: 'From' }).click();
     await page.getByRole('option', { name: ME, exact: true }).click();
     await expect(writing.getByRole('link', { name: 'Let Mild send' })).toHaveCount(0);
     await recipients(writing, 'To').input.fill('ada@example.org');
     await page.keyboard.press('Tab');
-    await expect(writing.getByRole('button', { name: /^Send/ })).toBeEnabled();
+    await expect(writing.getByRole('button', { name: /^Send(?! and)/ })).toBeEnabled();
     expect(sift.sent()).toEqual([]);
   });
 
@@ -615,7 +615,7 @@ test.describe('with Inbox on', () => {
     await expect(writing.getByRole('textbox', { name: 'Subject' })).toHaveCount(0);
     await writing.getByRole('textbox', { name: 'Message' }).focus();
     await page.keyboard.type('Thursday works.');
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
 
     await sendNow(page, 'Re: Lunch on Thursday?');
     await expect(writing).toHaveCount(0);
@@ -658,7 +658,7 @@ test.describe('with Inbox on', () => {
     await recipients(writing, 'To').input.fill('lin@example.com');
     await page.keyboard.press('Tab');
     await writing.getByRole('textbox', { name: 'Message' }).fill('Thanks.');
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
 
     await sendNow(page, 'Re: Notes from the review');
     const { headers } = readSent(sift.sent()[0]!.raw);
@@ -681,7 +681,7 @@ test.describe('with Inbox on', () => {
     await page.keyboard.type('grace@example.net');
     await page.keyboard.press('Tab');
     await writing.getByRole('textbox', { name: 'Message' }).fill('Thursday works.');
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
 
     await sendNow(page, 'Re: Lunch on Thursday?');
     expect(readSent(sift.sent()[0]!.raw).headers).toMatchObject({ To: '"Ada Lovelace" <ada@example.org>', Cc: 'grace@example.net' });
@@ -739,7 +739,7 @@ test.describe('with Inbox on', () => {
     const writing = composer(page, 'Reply');
     await expect(writing.getByRole('textbox', { name: 'Message' })).toBeFocused();
     await page.keyboard.type('Thursday works.');
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
 
     const mine = open.getByRole('article').last();
     await expect(open.getByRole('article')).toHaveCount(2);
@@ -754,7 +754,7 @@ test.describe('with Inbox on', () => {
     await expect(open.getByRole('article')).toHaveCount(1);
     await expect(writing.getByRole('textbox', { name: 'Message' })).toHaveValue('Thursday works.');
 
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
     await expect(mine).toContainText('Sending…');
     // The toast is low on the screen, and one pointed at waits.
     await page.mouse.move(0, 0);
@@ -766,6 +766,65 @@ test.describe('with Inbox on', () => {
     await expect(mine).not.toContainText(ME);
     await expect(open.getByRole('article')).toHaveCount(2);
     expect(sift.sent()).toHaveLength(1);
+  });
+
+  test('Send and archive takes the conversation out of the inbox at once, archives it once the reply has gone, and Undo brings both back', async ({
+    page,
+    sift,
+  }) => {
+    await page.clock.install();
+    await page.goto('/inbox');
+    const row = inboxRow(page, 'Lunch on Thursday?');
+    const id = (await row.getAttribute('data-holds'))!.split('/')[1]!;
+    await row.getByRole('cell').nth(2).click();
+    await reader(page)
+      .getByRole('button', { name: /^Reply(?! all| to)/ })
+      .click();
+    const writing = composer(page, 'Reply');
+    await page.keyboard.type('Thursday works.');
+    await writing.getByRole('button', { name: 'Send and archive' }).click();
+    // Back on the list, without it.
+    await expect(reader(page)).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+
+    await toast(page, 'Re: Lunch on Thursday?').getByRole('button', { name: /^Undo/ }).click();
+    await expect(writing.getByRole('textbox', { name: 'Message' })).toHaveValue('Thursday works.');
+    expect(sift.sent()).toEqual([]);
+    expect(sift.google().mailbox(ME).labelsOf(id)).toContain('INBOX');
+
+    await writing.getByRole('button', { name: 'Send and archive' }).click();
+    await expect(row).toHaveCount(0);
+    await page.clock.resume();
+    await sendNow(page, 'Re: Lunch on Thursday?');
+    await expect(toast(page, 'Re: Lunch on Thursday?')).toContainText('Sent and archived');
+    expect(sift.sent()).toHaveLength(1);
+    await expect.poll(() => sift.google().mailbox(ME).labelsOf(id)).not.toContain('INBOX');
+    await page.reload();
+    await expect(inboxRow(page, 'Re: Lunch on Thursday?')).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+  });
+
+  test('Send and archive is offered on a phone, for a conversation opened by its address', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto('/inbox?message=m6&thread=t6');
+    await reader(page).getByRole('button', { name: 'Reply', exact: true }).click();
+    await expect(composer(page, 'Reply').getByRole('button', { name: 'Send and archive' })).toBeVisible();
+  });
+
+  test('Send and archive is not offered for a conversation already archived', async ({ page, sift }) => {
+    await page.goto('/inbox');
+    await inboxRow(page, 'Lunch on Thursday?').getByRole('cell').nth(2).click();
+    await reader(page).getByRole('button', { name: 'Archive' }).first().click();
+    await dismiss(page, 'Lunch on Thursday?');
+    await expect.poll(() => sift.google().mailbox(ME).labelsOf('m6')).not.toContain('INBOX');
+    await sections(page).getByRole('link', { name: 'Archive' }).click();
+    await page.getByRole('row').filter({ hasText: 'Lunch on Thursday?' }).click();
+    await reader(page)
+      .getByRole('button', { name: /^Reply(?! all| to)/ })
+      .click();
+    const writing = composer(page, 'Reply');
+    await expect(writing.getByRole('button', { name: /^Send(?! and)/ })).toBeVisible();
+    await expect(writing.getByRole('button', { name: 'Send and archive' })).toHaveCount(0);
   });
 
   test('a reply box stays with its conversation: the next one opens without it', async ({ page }) => {
@@ -816,7 +875,7 @@ test.describe('with Inbox on', () => {
       expect((await boxOf(writing)).x).toBeLessThan(edge);
       for (const part of [
         writing.getByRole('button', { name: 'Reply: change it' }).getByText('Reply', { exact: true }),
-        writing.getByRole('button', { name: /^Send/ }),
+        writing.getByRole('button', { name: /^Send(?! and)/ }),
       ])
         expect(Math.round((await boxOf(part)).x)).toBe(Math.round(edge));
       // The name follows To as the message head's addresses follow theirs, not past a column wide enough for Subject.
@@ -845,7 +904,7 @@ test.describe('with Inbox on', () => {
     await expect(writing.getByText(/^Replying to Utility, /)).toBeVisible();
     // Read now, the conversation opens on its newest and the message answered.
     await expect(open.getByRole('article')).toHaveCount(2);
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
 
     await sendNow(page, 'Re: Your May bill');
     await expect(writing).toHaveCount(0);
@@ -876,7 +935,7 @@ test.describe('with Inbox on', () => {
     await expect(text).toHaveValue(/^Thursday works\.\n\nOn .+, Ada Lovelace <ada@example\.org> wrote:\n\n> Are you free for lunch on Thursday\?$/);
     await expect(writing.getByRole('button', { name: 'Show trimmed content' })).toHaveCount(0);
     await text.fill(`${await text.inputValue()}\n> Noon?`);
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
 
     // Drawn in the conversation as it goes, its quote folded as a message's is.
     const mine = reader(page).getByRole('article').last();
@@ -922,7 +981,7 @@ test.describe('with Inbox on', () => {
     await recipients(writing, 'To').input.fill('ada@example.org');
     await page.keyboard.press('Tab');
     await writing.getByRole('textbox', { name: 'Subject' }).fill('Hello');
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
     await sendNow(page, 'Hello');
     // Edited, it goes as it was edited, once.
     expect(readSent(sift.sent()[0]!.raw).text).toBe('Hello.\r\n\r\n-- \r\nMe, on lists');
@@ -939,7 +998,7 @@ test.describe('with Inbox on', () => {
     await writing.getByRole('combobox', { name: 'From' }).click();
     await page.getByRole('option', { name: 'me+lists@example.org' }).click();
     await expect(writing.getByRole('button', { name: /Lists, example\.org/ })).toHaveCount(0);
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
 
     const mine = open.getByRole('article').last();
     await expect(mine.getByText('Thursday works.')).toHaveCSS('color', INK);
@@ -1006,7 +1065,7 @@ test.describe('with Inbox on', () => {
     await page.keyboard.press('Tab');
     await writing.getByRole('textbox', { name: 'Message' }).focus();
     await page.keyboard.type('Are you free too?');
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
 
     await sendNow(page, 'Fwd: Lunch on Thursday?');
     const [went] = sift.sent();
@@ -1057,7 +1116,7 @@ test.describe('with Inbox on', () => {
     await writing.getByRole('button', { name: 'Reply to all: change it' }).click();
     await page.getByRole('menuitemradio', { name: 'Include original attachments' }).click();
     await expect(writing.getByRole('list', { name: 'Attachments' }).getByRole('listitem')).toHaveText([/review-notes\.pdf/]);
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
     await sendNow(page, 'Review notes, with mine');
     const { headers } = readSent(sift.sent()[0]!.raw);
     expect(headers['Subject']).toBe('Review notes, with mine');
@@ -1095,7 +1154,7 @@ test.describe('with Inbox on', () => {
     await expect(files.getByRole('listitem')).toHaveText([/review-notes\.pdf/]);
     await recipients(writing, 'To').input.fill('ada@example.org');
     await page.keyboard.press('Tab');
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
     await sendNow(page, 'Fwd: Notes from the review');
     expect(sift.sent()[0]!.raw).toContain(`filename*=UTF-8''review-notes.pdf`);
 
@@ -1106,7 +1165,7 @@ test.describe('with Inbox on', () => {
     await expect(files).toHaveCount(0);
     await recipients(writing, 'To').input.fill('ada@example.org');
     await page.keyboard.press('Tab');
-    await writing.getByRole('button', { name: /^Send/ }).click();
+    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
     await expect(writing).toHaveCount(0);
     await sendNow(page, 'Fwd: Notes from the review');
     await expect.poll(() => sift.sent().length).toBe(2);
@@ -1149,7 +1208,7 @@ test.describe('with Inbox on', () => {
     await expect(to).toHaveAttribute('autocorrect', 'off');
     await to.fill('someone.with.a.very.long.address@a-long-domain.example.com');
     await page.keyboard.press('Enter');
-    await expect(writing.getByRole('button', { name: /^Send/ })).toBeEnabled();
+    await expect(writing.getByRole('button', { name: /^Send(?! and)/ })).toBeEnabled();
     await sideScroll(page).toBe(0);
     expect((await boxOf(writing)).width).toBe(PHONE.width);
   });
