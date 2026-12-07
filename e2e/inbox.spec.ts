@@ -1003,6 +1003,36 @@ test.describe('Inbox', () => {
     await expect(inboxRow(page, 'This week in widgets')).toBeVisible();
   });
 
+  test('Shift on a check selects every row from the check pressed before, Shift on a selected one lets the run go, and Shift+E still archives them', async ({
+    page,
+  }) => {
+    await page.goto('/inbox');
+    await expect(inboxRows(page)).toHaveCount(19);
+    const checks = page.getByRole('checkbox', { name: /^Select (?!all$)/ });
+    const bar = page.getByRole('toolbar', { name: 'Selected rows' });
+    await checks.nth(2).check();
+    await checks.nth(6).click({ modifiers: ['Shift'] });
+    await expect(bar).toContainText('5 selected');
+    for (const [i, check] of (await checks.all()).entries()) {
+      if (i >= 2 && i <= 6) await expect(check).toBeChecked();
+      else await expect(check).not.toBeChecked();
+    }
+    // Upwards from there, and Shift selects no text on the way.
+    await checks.nth(0).click({ modifiers: ['Shift'] });
+    await expect(bar).toContainText('7 selected');
+    expect(await page.evaluate('String(getSelection())')).toBe('');
+
+    await checks.nth(1).click();
+    await checks.nth(4).click({ modifiers: ['Shift'] });
+    await expect(bar).toContainText('3 selected');
+    for (const i of [0, 5, 6]) await expect(checks.nth(i)).toBeChecked();
+    for (const i of [1, 2, 3, 4]) await expect(checks.nth(i)).not.toBeChecked();
+
+    await page.keyboard.press('Shift+E');
+    await expect(toast(page, '3 conversations')).toHaveAccessibleDescription('Archived 3 conversations');
+    await expect(inboxRows(page)).toHaveCount(16);
+  });
+
   test('the check at the start of the bar selects every row and lets them all go, and Mark unread is in its More menu', async ({ page }) => {
     await page.goto('/inbox');
     await expect(inboxRows(page)).toHaveCount(19);
