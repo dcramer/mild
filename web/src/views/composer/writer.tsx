@@ -1,4 +1,5 @@
 'use client';
+import { ArchiveIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { type Party, type Recipient, wrongAddresses } from '@/lib/addresses.ts';
 import { api } from '@/lib/api/endpoints.ts';
@@ -32,7 +33,7 @@ import type { MessageDetail } from '../../../../src/dashboard/types.ts';
 import { AnswerKind } from './answer-kind.tsx';
 import { useDraftFiles } from './files.ts';
 import { useFocus } from './focus.ts';
-import { usePresses } from './presses.ts';
+import { type Archiving, usePresses } from './presses.ts';
 import { ScheduleSend } from './schedule-send.tsx';
 import { SendBlocked } from './send-blocked.tsx';
 
@@ -58,6 +59,7 @@ export function Writer({
   answered,
   inline = false,
   about,
+  archiving,
   onClose,
 }: {
   what: Writing;
@@ -74,6 +76,8 @@ export function Writer({
   answered?: MessageDetail;
   inline?: boolean;
   about?: ReactNode;
+  /** An answer written in Inbox to a conversation in the inbox, which Send & Archive takes out of it. */
+  archiving?: Archiving;
   onClose: () => void;
 }) {
   const who = useSession('').data?.email ?? '';
@@ -116,6 +120,7 @@ export function Writer({
     trimmed,
     carried,
     uploading,
+    archiving,
     onClose,
   });
 
@@ -144,11 +149,13 @@ export function Writer({
   // Nothing to write in until Google lets Mild send from this mailbox: only the press that asks, and any other address to send from.
   if (!from.canSend) return <SendBlocked accountId={from.accountId} title={title} fromLine={fromLine} inline={inline} about={about} onClose={onClose} />;
 
+  // In the inbox, Send is Send & Archive, the one way an answer there goes, drawn as Gmail draws it.
+  const sends = archiving ? 'Send & Archive' : 'Send';
   const actions = (
     <>
       {asking ? (
         <Ask key={asking.question} question={asking.question} onYes={() => send([...asking.answered, asking.question])} onNo={dismiss}>
-          Send
+          {sends}
         </Ask>
       ) : (
         <>
@@ -156,8 +163,9 @@ export function Writer({
             disabled={nobody || wrong || waiting}
             {...(nobody ? { why: 'Say who it is to.' } : wrong ? { why: 'An address is wrong.' } : waiting ? { why: 'A file is still uploading.' } : {})}
             onClick={() => send()}
+            {...(archiving ? { icon: <ArchiveIcon aria-hidden />, label: sends } : {})}
           >
-            Send
+            {archiving ? 'Send +' : 'Send'}
           </Finish>
           {nobody || wrong || waiting ? null : <ScheduleSend onSchedule={schedule} />}
           <AttachButton onFiles={attach} />

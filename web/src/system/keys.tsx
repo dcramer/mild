@@ -1,5 +1,6 @@
 'use client';
 import { type ReactNode, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { cn } from '@/lib/utils.ts';
 import { Kbd } from './type.tsx';
 import { useTouch } from './touch.ts';
 
@@ -74,13 +75,31 @@ const SHIFT = 'Shift+';
  */
 const MOD = 'Mod+';
 const onMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
-/** A key as it is drawn: letters in capitals, the named keys by their sign, a shifted letter (`Shift+i`) after ⇧, `Mod+` as ⌘ or Ctrl. */
-export const keyName = (key: string): string =>
-  key.startsWith(MOD)
-    ? `${onMac() ? '⌘' : 'Ctrl '}${keyName(key.slice(MOD.length))}`
-    : key.startsWith(SHIFT)
-      ? `⇧${keyName(key.slice(SHIFT.length))}`
-      : (NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key));
+/** A key as it is drawn: letters in capitals, the named keys by their sign, a shifted letter (`Shift+i`) after ⇧. */
+const keyName = (key: string): string =>
+  key.startsWith(SHIFT) ? `⇧${keyName(key.slice(SHIFT.length))}` : (NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key));
+/** The caps a key is drawn as: `Mod+` is a cap of its own, ⌘ or Ctrl, before the key's. */
+const capsOf = (key: string): string[] => (key.startsWith(MOD) ? [onMac() ? '⌘' : 'Ctrl', keyName(key.slice(MOD.length))] : [keyName(key)]);
+
+/** A key drawn as its keycaps, one for each key held together (Ctrl, then ↵). */
+export function Keys({ shortcut, tone, className }: { shortcut: string; tone?: 'ink'; className?: string }) {
+  const caps = capsOf(shortcut);
+  if (caps.length === 1)
+    return (
+      <Kbd {...(tone ? { tone } : {})} {...(className ? { className } : {})}>
+        {caps[0]}
+      </Kbd>
+    );
+  return (
+    <span className={cn('inline-flex items-center gap-0.5', className)}>
+      {caps.map((cap) => (
+        <Kbd key={cap} {...(tone ? { tone } : {})}>
+          {cap}
+        </Kbd>
+      ))}
+    </span>
+  );
+}
 /** A key as `aria-keyshortcuts` names it: `Mod+` is either. */
 export const ariaKeys = (key: string) => (key.startsWith(MOD) ? `Meta+${key.slice(MOD.length)} Control+${key.slice(MOD.length)}` : key);
 /** A press as bindings name it. Shift makes a letter a key of its own (Gmail's Shift+I); on anything else it only picks the sign (`?`). */
@@ -166,11 +185,7 @@ export function useShortcut(
     return () => void bindings.delete(id);
   }, [active, id, named, label, layer]);
   if (!active || !hints) return null;
-  return keys.map((one) => (
-    <Kbd key={one} className="hidden md:inline-flex" {...(options.tone ? { tone: options.tone } : {})}>
-      {keyName(one)}
-    </Kbd>
-  ));
+  return keys.map((one) => <Keys key={one} shortcut={one} className="hidden md:inline-flex" {...(options.tone ? { tone: options.tone } : {})} />);
 }
 
 /** Every key that is live right now, for the list the reader opens with `?`. One line per meaning and its keys. */
@@ -179,5 +194,5 @@ export function liveShortcuts(): { keys: string[]; label: string }[] {
   return [...bindings.values()]
     .filter((b) => b.layer === top() || b.layer === EVERYWHERE)
     .filter((b) => !seen.has(`${b.keys.join(' ')}\n${b.label}`) && seen.add(`${b.keys.join(' ')}\n${b.label}`))
-    .map((b) => ({ keys: b.keys.map(keyName), label: b.label }));
+    .map((b) => ({ keys: [...b.keys], label: b.label }));
 }

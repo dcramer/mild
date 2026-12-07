@@ -1,5 +1,5 @@
 'use client';
-import { ArrowRightIcon, Trash2Icon } from 'lucide-react';
+import { ArchiveIcon, ArrowRightIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { ACTIONS, inboxFirst } from '@/lib/words.ts';
 import {
@@ -56,8 +56,14 @@ export function Controls({ labelled, setLabelled }: { labelled: string; setLabel
               <Trash2Icon />
             </Button>
           </Row>
-          <Row label="Finish" note="The ink press that finishes what is written in a layer, with ⌘↵ or Ctrl ↵ from anywhere in it: the composer's Send.">
+          <Row
+            label="Finish"
+            note="The ink press that finishes what is written in a layer, with ⌘↵ or Ctrl ↵ from anywhere in it: the composer's Send, or in the inbox Send & Archive."
+          >
             <Finish onClick={() => toast('Lunch', { kind: 'Sent' })}>Send</Finish>
+            <Finish icon={<ArchiveIcon aria-hidden />} label="Send & Archive" onClick={() => toast('Lunch', { kind: 'Sent & archived' })}>
+              Send +
+            </Finish>
             <Finish disabled why="Say who it is to.">
               Send
             </Finish>

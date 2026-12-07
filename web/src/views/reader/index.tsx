@@ -5,6 +5,7 @@ import { useMailPress } from '@/components/mail.tsx';
 import { RuleDialog } from '@/components/rule-dialog.tsx';
 import { readMessageAhead, useManage, useMessage } from '@/lib/api/reads.ts';
 import { useCompose } from '@/lib/compose.ts';
+import { useWhole } from '@/lib/copy.ts';
 import type { MessageRef } from '@/lib/open-messages.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { messageKey } from '@/lib/rows.ts';
@@ -47,6 +48,10 @@ export function MessageReader({
   const { data, error, loading, reload } = useMessage(shown.accountId, shown.messageId);
   const threadId = picked ? undefined : item.threadId;
   const { fromCopy, conversation, thread, markRead } = useConversation(item.accountId, threadId);
+  // The copy is the inbox once it has all arrived, so one not in it is not; the server says until then, and for one opened
+  // by its address, which the copy cannot be asked for without its mailbox. What was loaded from the copy may have left the inbox since.
+  const whole = useWhole();
+  const inInbox = fromCopy ? fromCopy.inbox : (!whole || !item.accountId) && conversation?.inbox === true;
   // The conversations either side are read ahead, so previous and next wait on nothing.
   useEffect(() => {
     for (const near of [items[index + 1], items[index - 1]]) if (near?.accountId) readMessageAhead(near.accountId, near.messageId);
@@ -176,6 +181,7 @@ export function MessageReader({
         onRead={() => markRead()}
         labelling={labelling}
         onLabelled={() => setLabelling(false)}
+        archiving={pressed && inInbox ? { conversation: pressed, onArchived: done } : null}
       />
       {blocking ? <RuleDialog labels={manage.data?.labels ?? []} start={standingStart({ address: blocking }, 'blocked')} onClose={stopRuling} /> : null}
     </>

@@ -8,6 +8,7 @@ import { useChosenMailbox } from '@/lib/mailbox.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { Loading } from '@/system';
 import type { MessageDetail } from '../../../../src/dashboard/types.ts';
+import type { Archiving } from './presses.ts';
 import { type SavedDraft, Writer } from './writer.tsx';
 
 const TITLES = { new: 'New message', reply: 'Reply', all: 'Reply to all', forward: 'Forward' } as const;
@@ -62,11 +63,13 @@ export function InlineComposer({
   what,
   message,
   about,
+  archiving,
   onClose,
 }: {
   what: Exclude<Writing, { kind: 'new' }>;
   message: MessageDetail;
   about?: ReactNode;
+  archiving?: Archiving;
   onClose: () => void;
 }) {
   const manage = useManage({ mailbox: '' });
@@ -86,6 +89,7 @@ export function InlineComposer({
       start={startOf(message, choices, what)}
       startFor={(other) => startOf(message, choices, other)}
       answered={message}
+      {...(archiving ? { archiving } : {})}
       onClose={onClose}
     />
   );

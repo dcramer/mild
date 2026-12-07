@@ -12,6 +12,7 @@ import { useParam } from '@/lib/params.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { keepStart } from '@/lib/rule-start.ts';
 import { outcomeName } from '@/lib/words.ts';
+import type { Archiving } from '@/views/composer/presses.ts';
 import { AnswerPicker, Button, LabelPick, LabelSheet, Popover, Presses, Reader, type Thumb } from '@/system';
 import { Messages } from './messages.tsx';
 import { Answering, useRepliesAll } from './reply.tsx';
@@ -36,6 +37,7 @@ export function OpenedMessage({
   onRead,
   labelling,
   onLabelled,
+  archiving,
 }: {
   detail: MessageDetail;
   conversation: MailConversation | null;
@@ -52,6 +54,8 @@ export function OpenedMessage({
   /** Its phone press Label was pressed: what the message is, from a `LabelSheet`, until `onLabelled`. */
   labelling: boolean;
   onLabelled: () => void;
+  /** The conversation, while it is in the inbox, for an answer's Send & Archive. */
+  archiving: Archiving | null;
 }) {
   const { current, shownLabel, labels, waiting, groups, record, answer, keepable, ending, openRule, dialogs } = useWhatItIs(
     detail,
@@ -161,6 +165,7 @@ export function OpenedMessage({
           key={`${composeAs}/${answered}`}
           what={written}
           newest={detail}
+          {...(archiving ? { archiving } : {})}
           onClose={() => {
             closeReply();
             root.current?.focus({ preventScroll: true });

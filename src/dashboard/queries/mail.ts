@@ -375,6 +375,7 @@ async function threadMessages(db: Sql, scope: Scope, threads: readonly (readonly
     messageId: r.id,
     receivedAt: r.receivedAt,
     unread: r.labelIds.includes('UNREAD'),
+    inbox: r.labelIds.includes('INBOX'),
     files: r.facts.hasAttachments === true,
     ...openEnvelope(db, r.accountId, r.id, { headers: r.headers }),
   });
@@ -462,6 +463,7 @@ export async function conversation(db: Sql, scope: Scope, threadId: string, acco
   return {
     accountId,
     threadId,
+    inbox: listed.some((m) => m.inbox),
     messages: listed.map((m) => ({
       messageId: m.messageId,
       fromAddress: m.fromAddress,

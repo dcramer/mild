@@ -3,12 +3,11 @@ import { ArrowLeftIcon, ChevronDownIcon, ChevronUpIcon, EllipsisVerticalIcon, Pa
 import { Fragment, type ReactNode, type Ref, createContext, useContext, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/lib/utils.ts';
 import { Button } from './button.tsx';
-import { keyName, useShortcut } from './keys.tsx';
+import { Keys, useShortcut } from './keys.tsx';
 import { Avatar, Menu } from './menu.tsx';
 import { type Thumb, ThumbBar } from './thumbs.tsx';
 import { Tooltip } from './tooltip.tsx';
 import { useWide } from './phone.ts';
-import { Kbd } from './type.tsx';
 
 /**
  * One message or conversation, opened from a list in the list's place, inside the frame: the bar (`ReaderBar`), the
@@ -248,7 +247,7 @@ function Named({ label, keys, children }: { label: string; keys: string; childre
       says={
         <span className="flex items-center gap-2">
           {label}
-          <Kbd>{keyName(keys)}</Kbd>
+          <Keys shortcut={keys} />
         </span>
       }
     >

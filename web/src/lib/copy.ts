@@ -51,6 +51,7 @@ function copiedOf(conversation: SyncedConversation): Copied {
 export const conversationOf = ({ conversation: c }: Copied): MailConversation => ({
   accountId: c.accountId,
   threadId: c.threadId,
+  inbox: c.messages.some((m) => m.labelIds.includes('INBOX')),
   messages: c.messages.map((m) => ({
     messageId: m.messageId,
     fromAddress: m.fromAddress,

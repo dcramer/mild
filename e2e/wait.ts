@@ -50,8 +50,8 @@ export async function pointAt(target: Locator) {
   await target.hover();
 }
 
-/** The tooltip showing. */
-export const tooltip = (page: Page) => page.getByRole('tooltip');
+/** The tooltip showing: one pointed away from stays on the page while it fades. */
+export const tooltip = (page: Page) => page.getByRole('tooltip').and(page.locator('[data-open]'));
 
 /** How far the page scrolls sideways, asked again until it matches: a part arriving late can widen it. */
 export const sideScroll = (page: Page) => expect.poll(() => page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'));

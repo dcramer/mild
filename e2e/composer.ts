@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { sections } from './navigation.ts';
 import { toast } from './toast.ts';
 
 /**
@@ -35,4 +36,10 @@ export function readSent(raw: string): { headers: Record<string, string>; text: 
   const lines = raw.slice(0, split).replaceAll('\r\n ', ' ').split('\r\n');
   const headers = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 2)]));
   return { headers, text: Buffer.from(raw.slice(split + 4).replaceAll('\r\n', ''), 'base64').toString('utf8') };
+}
+
+/** A conversation opened from Archive, where an answer sent from the inbox (Send & Archive) leaves it. */
+export async function openArchived(page: Page, subject: string) {
+  await sections(page).getByRole('link', { name: 'Archive' }).click();
+  await page.getByRole('row').filter({ hasText: subject }).first().click();
 }
