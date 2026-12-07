@@ -387,7 +387,11 @@ test.describe('Inbox', () => {
     expect((await saved).postDataJSON()).toMatchObject({ messageId: 'm3', label: 'personal' });
   });
 
-  test('the reader’s answer is saved and the conversation stays open', async ({ page }) => {
+  test('the reader’s answer that keeps the conversation is saved in place; one that moves it out goes back to the list, as Archive does, with Undo', async ({
+    page,
+    sift,
+  }) => {
+    const sent = requestsTo(page, '/api/feedback');
     await page.goto('/inbox');
     await inboxRow(page, 'Your order has shipped').getByRole('cell').nth(2).click();
     const open = reader(page);
@@ -396,10 +400,26 @@ test.describe('Inbox', () => {
     await saved;
     await expect(open.getByRole('heading', { name: 'Your order has shipped', level: 1 })).toBeVisible();
     await expect(open.getByRole('combobox', { name: 'What this message is' })).toContainText('Personal');
-    await back(page).click();
+
+    // Receipts archives: back to the list at once, and Undo puts the row back with nothing sent.
+    await choose(open, 'Receipts');
+    await expect(toast(page, 'Your order has shipped')).toBeVisible();
+    await expect(open).toHaveCount(0);
     const row = inboxRow(page, 'Your order has shipped');
+    await expect(row).toHaveCount(0);
+    await toast(page, 'Your order has shipped').getByRole('button', { name: 'Undo' }).click();
     await pointAt(row);
     await expect(row.getByRole('combobox', { name: 'What Your order has shipped is' })).toContainText('Personal');
+    expect(sent()).toBe(1);
+
+    await row.getByRole('cell').nth(2).click();
+    await expect(open.getByRole('combobox', { name: 'What this message is' })).toContainText('Personal');
+    await choose(open, 'Receipts');
+    await expect(open).toHaveCount(0);
+    await putAway(page);
+    await expect.poll(sent).toBe(2);
+    await expect.poll(() => sift.google().mailbox(ME).labelsOf('m3')).not.toContain('INBOX');
+    await expect(row).toHaveCount(0);
   });
 
   test('opens from the copy kept in this browser, encrypted, without asking the server for the list', async ({ page }) => {

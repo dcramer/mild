@@ -141,38 +141,18 @@ export function withDoes(labels: readonly AnswerLabel[], groups: readonly (reado
 }
 
 /**
- * Saying what a message is in Inbox's reader, where the reader handles their own mail: saved at once and the mail left
- * where it is, since Archive is their press, so picking again is the undo. Resolves once saved; a failure is said in a
- * toast. `carryOut` does what the label does after all, as Inbox's list does for a label that keeps mail.
- */
-export function useRecordAnswer(carryOut = false): (target: Answerable, labelId: string) => Promise<void> {
-  const { settle } = useAction();
-  const toast = useToast();
-  return async (target, labelId) => {
-    try {
-      await settle(async () => {
-        const reply = await api.feedback({ ...feedbackOf(target, labelId), carryOut });
-        // The answer is saved; Mild's own label on the message could not be taken back in Gmail.
-        if (reply.notFixed !== null) toast('Could not put the message back in Gmail', { tone: 'failure', description: reply.notFixed });
-      });
-    } catch (failure) {
-      toast('Could not save your answer', { tone: 'failure', description: failure instanceof Error ? failure.message : String(failure) });
-      throw failure;
-    }
-  };
-}
-
-/**
  * Saying what a conversation on Inbox's list is, as For review's answer does: about its newest message, and Mild does what
  * the label does to it. Mail the label moves out of the inbox leaves the list at once and is sent once its toast goes; it
  * is kept off the list until the copy shows it moved, which Mild's pass does after the answer is saved. Mail the label
- * keeps stays on the list with its new label, saved at once, so picking again is the undo.
+ * keeps stays on the list with its new label, saved at once, so picking again is the undo. The reader answers the same
+ * way, and `onLeft` takes it back to the list when the conversation leaves, as Archive does.
  */
 export function useListAnswer(
   labels: readonly AnswerLabel[],
+  onLeft?: () => void,
 ): (target: Answerable & { threadId: string }, labelId: string, created?: AnswerLabel) => Promise<void> {
   const { hide } = useAction();
-  const record = useRecordAnswer(true);
+  const record = useRecordAnswer();
   const toast = useToast();
   return async (target, labelId, created) => {
     const label = labels.find((l) => l.id === labelId) ?? (created?.id === labelId ? created : undefined);
@@ -184,5 +164,24 @@ export function useListAnswer(
       if (reply.notFixed !== null) toast('Could not put the message back in Gmail', { tone: 'failure', description: reply.notFixed });
       await leftInbox([copiedKey(target.accountId, target.threadId)]);
     });
+    onLeft?.();
+  };
+}
+
+/** Saved at once, with Mild doing what the label does to the mail: resolves once saved, and a failure is said in a toast. */
+function useRecordAnswer(): (target: Answerable, labelId: string) => Promise<void> {
+  const { settle } = useAction();
+  const toast = useToast();
+  return async (target, labelId) => {
+    try {
+      await settle(async () => {
+        const reply = await api.feedback({ ...feedbackOf(target, labelId), carryOut: true });
+        // The answer is saved; Mild's own label on the message could not be taken back in Gmail.
+        if (reply.notFixed !== null) toast('Could not put the message back in Gmail', { tone: 'failure', description: reply.notFixed });
+      });
+    } catch (failure) {
+      toast('Could not save your answer', { tone: 'failure', description: failure instanceof Error ? failure.message : String(failure) });
+      throw failure;
+    }
   };
 }

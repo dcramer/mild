@@ -6,7 +6,7 @@ Inbox makes the dashboard a place to read and answer mail, with what Mild knows 
 
 - Reading and answering mail as fast as in Gmail.
 - Seeing mail the way Mild sees it: every row says what Mild thinks it is.
-- Correcting Mild where you read: the reader has the answer in its toolbar.
+- Correcting Mild where you read: the reader has the answer in its toolbar. It does what the label does, as on the list; a label that moves the mail out goes back to the list, as Archive does, with Undo in its toast.
 
 ## The frame
 
