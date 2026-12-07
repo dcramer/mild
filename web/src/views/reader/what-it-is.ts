@@ -1,6 +1,6 @@
 'use client';
 import { useAction } from '@/components/action.ts';
-import { useAnswer, useRecordAnswer } from '@/components/answer.tsx';
+import { useAnswer, useListAnswer } from '@/components/answer.tsx';
 import { useLabelEnding } from '@/components/label-ending.tsx';
 import { type MessageDetail, type RuleMatch, api } from '@/lib/api/endpoints.ts';
 import { useManage, useSuggestion } from '@/lib/api/reads.ts';
@@ -11,11 +11,11 @@ import { sureness } from '@/lib/words.ts';
 import { useToast } from '@/system';
 
 /**
- * What the message is and the presses that answer it: `record` saves the answer and the conversation stays, as Inbox's
- * list does; `answer` returns to the list. `waiting` is the sender's other mail waiting on an answer, answered
+ * What the message is and the presses that answer it: `record`, in Inbox, answers as Inbox's list does, and returns to
+ * the list when the label moves the conversation out; `answer` returns to the list. `waiting` is the sender's other mail waiting on an answer, answered
  * with it, and `keepable` the label a rule could keep their mail of anyway.
  */
-export function useWhatItIs(detail: MessageDetail, onAnswered: () => void) {
+export function useWhatItIs(detail: MessageDetail, threadId: string | null, onAnswered: () => void) {
   const waiting = useSuggestion(reveal(detail.fromAddress));
   const manage = useManage();
   const toast = useToast();
@@ -45,7 +45,7 @@ export function useWhatItIs(detail: MessageDetail, onAnswered: () => void) {
       })),
     onAnswered,
   );
-  const record = useRecordAnswer();
+  const record = useListAnswer(labels, onAnswered);
   // What else it might be: the labels the sender's other mail has had, most first.
   const total = detail.sender.labels.reduce((sum, l) => sum + l.messages, 0);
   const alternatives = detail.sender.labels
@@ -87,7 +87,7 @@ export function useWhatItIs(detail: MessageDetail, onAnswered: () => void) {
     labels,
     waiting,
     groups: choices(target, current ? sureness(current) : 1, alternatives),
-    record: (labelId: string) => record(target, labelId),
+    record: (labelId: string) => (threadId ? record({ ...target, threadId }, labelId) : Promise.resolve()),
     answer: (labelId: string) => answer(target, labelId),
     keepable,
     ending,

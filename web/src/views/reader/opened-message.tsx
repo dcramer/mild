@@ -53,7 +53,11 @@ export function OpenedMessage({
   labelling: boolean;
   onLabelled: () => void;
 }) {
-  const { current, shownLabel, labels, waiting, groups, record, answer, keepable, ending, openRule, dialogs } = useWhatItIs(detail, onAnswered);
+  const { current, shownLabel, labels, waiting, groups, record, answer, keepable, ending, openRule, dialogs } = useWhatItIs(
+    detail,
+    conversation?.threadId ?? null,
+    onAnswered,
+  );
   const compose = useCompose();
   const [composeAs] = useParam('compose');
   const [answering] = useParam('answering');
@@ -118,7 +122,6 @@ export function OpenedMessage({
                 label="What this message is"
                 value={shownLabel}
                 groups={groups}
-                // The reader handles their own mail: the answer is saved and the conversation stays, as the list's does.
                 onSubmit={async (id) => {
                   await record(id);
                 }}
