@@ -54,7 +54,7 @@ export function OpenedMessage({
   /** Its phone press Label was pressed: what the message is, from a `LabelSheet`, until `onLabelled`. */
   labelling: boolean;
   onLabelled: () => void;
-  /** The conversation, while it is in the inbox, for an answer's Send and archive. */
+  /** The conversation, while it is in the inbox, for an answer's Send & Archive. */
   archiving: Archiving | null;
 }) {
   const { current, shownLabel, labels, waiting, groups, record, answer, keepable, ending, openRule, dialogs } = useWhatItIs(detail, onAnswered);

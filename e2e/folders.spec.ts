@@ -32,7 +32,7 @@ test.describe('with Inbox on', () => {
     await page.keyboard.press('Tab');
     await writing.getByRole('textbox', { name: 'Subject' }).fill('Gutters');
     await writing.getByRole('textbox', { name: 'Message' }).fill('Friday works.');
-    await writing.getByRole('button', { name: /^Send(?! and)/ }).click();
+    await writing.getByRole('button', { name: /^Send/ }).click();
     await sendNow(page, 'Gutters');
     await page.getByRole('button', { name: 'Compose' }).click();
     await writing.getByRole('textbox', { name: 'Subject' }).fill('Roof');

@@ -15,7 +15,7 @@ import { withTyped, useToast } from '@/system';
 import type { MessageAttachment } from '../../../../src/dashboard/types.ts';
 import type { useDraftFiles } from './files.ts';
 
-/** The conversation in the inbox an answer is written in, which Send and archive archives, and what follows once it is gone from the inbox. */
+/** The conversation in the inbox an answer is written in, which Send & Archive archives, and what follows once it is gone from the inbox. */
 export interface Archiving {
   conversation: Pressed;
   onArchived: () => void;
@@ -28,7 +28,7 @@ interface Typing {
 }
 
 /**
- * What the composer's presses do with the draft: Send, Send and archive, Schedule send, Discard, and changing a reply into another
+ * What the composer's presses do with the draft: Send (Send & Archive in the inbox), Schedule send, Discard, and changing a reply into another
  * answer to the same message, each with its toast and Undo; what Send asks first (`asking`); and why Send waits
  * (`nobody`, `wrong`, `waiting`).
  */
@@ -134,16 +134,16 @@ export function usePresses({
     );
   };
   // What Send asks before it goes, when what is written needs it, with what this press has been told already.
-  const [asking, setAsking] = useState<{ question: string; answered: string[]; archive: boolean } | null>(null);
+  const [asking, setAsking] = useState<{ question: string; answered: string[] } | null>(null);
   /**
-   * Send, and with `archive` the conversation leaves the inbox at once, as Gmail's Send and archive takes it, but is
-   * archived only once the mail has gone: Undo or a failure brings it back.
+   * Send; with `archiving` the conversation leaves the inbox at once, as Gmail's Send & Archive takes it, but is archived
+   * only once the mail has gone: Undo or a failure brings it back.
    */
-  const send = (answered: readonly string[] = [], archive = false) => {
+  const send = (answered: readonly string[] = []) => {
     if (!from.canSend || nobody || wrong || waiting) return;
     const question = doubtsAbout(what, draft, carried.length + draft.files.length).find((q) => !answered.includes(q));
     if (question) {
-      setAsking({ question, answered: [...answered], archive });
+      setAsking({ question, answered: [...answered] });
       return;
     }
     setAsking(null);
@@ -178,7 +178,7 @@ export function usePresses({
     // Held while its toast is up, as Gmail's Undo send holds it: Undo opens the draft again, which is kept until it has gone.
     // A reply is in its conversation meanwhile, as Gmail draws it.
     onClose();
-    const archived = archive && archiving ? press('archive', [archiving.conversation], 'unkept') : null;
+    const archived = archiving ? press('archive', [archiving.conversation], 'unkept') : null;
     if (archived) archiving?.onArchived();
     const named = draftId(what);
     if (what.kind === 'reply')
@@ -197,7 +197,7 @@ export function usePresses({
             sentAs(named, sent);
             keepDraft(who, what, null);
             archived?.send();
-            toast(said, { kind: archived ? 'Sent and archived' : 'Sent' });
+            toast(said, { kind: archived ? 'Sent & archived' : 'Sent' });
             void reloadAll(client);
           },
           (failure: unknown) => {

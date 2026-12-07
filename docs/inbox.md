@@ -82,7 +82,7 @@ New mail opens in a panel (C, or Compose); a reply or forward opens at the foot 
 ### Sending
 
 - **Send** (⌘↵ or Ctrl ↵) first asks about a missing subject, or a file the text mentions that isn't attached.
-- **Send and archive** (beside Send, on an answer to a conversation in the inbox) takes the conversation off the list at once, but archives it only once the mail has gone: Undo or a failure brings it back. The archive is held in the tab, not the outbox's disk, until then, so a closed tab never archives what it didn't send.
+- **Send & Archive** is what Send is on an answer to a conversation in the inbox: it takes the conversation off the list at once, but archives it only once the mail has gone: Undo or a failure brings it back. The archive is held in the tab, not the outbox's disk, until then, so a closed tab never archives what it didn't send.
 - **Undo send:** the mail is held while the "Sending" toast shows. It goes when the toast goes, including when the page closes, if it fits in the 64 KB a closing page may send.
 - **A failure** says "Not sent" with why, and Open draft brings it back.
 - **Sending once:** the page makes a Message-ID at the first press and reuses it on retries. A retry first looks for it in Gmail. Gmail's search lags, so a retry is refused for two minutes after a failed try that isn't found yet (`SETTLE_MS`). Once Gmail takes it, the press succeeds even if recording fails.

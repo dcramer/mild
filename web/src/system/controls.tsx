@@ -1,8 +1,7 @@
 'use client';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/utils.ts';
-import { keyName, useHintsShown } from './keys.tsx';
-import { Kbd } from './type.tsx';
+import { Keys, useHintsShown } from './keys.tsx';
 
 /**
  * The controls of the layer the reader is in, along its bottom edge the way a game lists its buttons:
@@ -46,7 +45,7 @@ export function Control({
     <>
       <span className="inline-flex items-center gap-1">
         {keys.map((key) => (
-          <Kbd key={key}>{keyName(key)}</Kbd>
+          <Keys key={key} shortcut={key} />
         ))}
       </span>
       <span>{label}</span>

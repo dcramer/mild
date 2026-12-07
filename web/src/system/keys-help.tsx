@@ -1,8 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { Dialog } from './dialog.tsx';
-import { liveShortcuts, useShortcut } from './keys.tsx';
-import { Kbd } from './type.tsx';
+import { Keys, liveShortcuts, useShortcut } from './keys.tsx';
 
 /**
  * The list of every key that works where the reader is, opened with `?`. Mounted once by the app. It
@@ -19,7 +18,7 @@ export function ShortcutList() {
           <li key={`${entry.keys.join(' ')} ${entry.label}`} className="row col-span-2 grid grid-cols-subgrid items-center py-2">
             <span className="inline-flex gap-1">
               {entry.keys.map((key) => (
-                <Kbd key={key}>{key}</Kbd>
+                <Keys key={key} shortcut={key} />
               ))}
             </span>
             {entry.label}

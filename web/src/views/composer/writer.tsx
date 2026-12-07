@@ -1,5 +1,4 @@
 'use client';
-import { ArchiveIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { type Party, type Recipient, wrongAddresses } from '@/lib/addresses.ts';
 import { api } from '@/lib/api/endpoints.ts';
@@ -15,7 +14,6 @@ import {
   AddLines,
   Ask,
   AttachButton,
-  Button,
   DiscardButton,
   DraftFiles,
   DraftLine,
@@ -28,7 +26,6 @@ import {
   Recipients,
   ReplyBox,
   Select,
-  Tooltip,
   Trimmed,
 } from '@/system';
 import type { MessageDetail } from '../../../../src/dashboard/types.ts';
@@ -78,7 +75,7 @@ export function Writer({
   answered?: MessageDetail;
   inline?: boolean;
   about?: ReactNode;
-  /** An answer written in Inbox to a conversation in the inbox, which Send and archive takes out of it. */
+  /** An answer written in Inbox to a conversation in the inbox, which Send & Archive takes out of it. */
   archiving?: Archiving;
   onClose: () => void;
 }) {
@@ -151,11 +148,13 @@ export function Writer({
   // Nothing to write in until Google lets Mild send from this mailbox: only the press that asks, and any other address to send from.
   if (!from.canSend) return <SendBlocked accountId={from.accountId} title={title} fromLine={fromLine} inline={inline} about={about} onClose={onClose} />;
 
+  // In the inbox, Send is Send & Archive, the one way an answer there goes.
+  const sends = archiving ? 'Send & Archive' : 'Send';
   const actions = (
     <>
       {asking ? (
-        <Ask key={asking.question} question={asking.question} onYes={() => send([...asking.answered, asking.question], asking.archive)} onNo={dismiss}>
-          {asking.archive ? 'Send and archive' : 'Send'}
+        <Ask key={asking.question} question={asking.question} onYes={() => send([...asking.answered, asking.question])} onNo={dismiss}>
+          {sends}
         </Ask>
       ) : (
         <>
@@ -164,15 +163,8 @@ export function Writer({
             {...(nobody ? { why: 'Say who it is to.' } : wrong ? { why: 'An address is wrong.' } : waiting ? { why: 'A file is still uploading.' } : {})}
             onClick={() => send()}
           >
-            Send
+            {sends}
           </Finish>
-          {archiving && !(nobody || wrong || waiting) ? (
-            <Tooltip says="Send and archive">
-              <Button variant="quiet" size="icon" aria-label="Send and archive" onClick={() => send([], true)}>
-                <ArchiveIcon aria-hidden />
-              </Button>
-            </Tooltip>
-          ) : null}
           {nobody || wrong || waiting ? null : <ScheduleSend onSchedule={schedule} />}
           <AttachButton onFiles={attach} />
         </>
