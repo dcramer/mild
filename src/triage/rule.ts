@@ -91,6 +91,24 @@ export interface Rule {
   learned?: boolean;
   /** What the user calls it ("Shop receipts"), said in place of its conditions. */
   name?: string;
+  /** Send a copy of new mail it decides here, while Mild is on (`forwardRefusal`). */
+  forward?: string;
+}
+
+/** Plain ASCII, as a dot-atom local part and a domain of labels: nothing a header could be broken out of. */
+export const PLAIN_ADDRESS = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+
+/**
+ * Why a rule may not forward, or null if it may. Forwarding sends mail out of the mailbox, so only a rule a person
+ * wrote about named senders does it: never one a model decides (a condition in words, or a wait for a label), and never
+ * one that could take in anyone's mail. What it forwards it archives: that is its action, so it names no label.
+ */
+export function forwardRefusal(rule: Pick<Rule, 'match' | 'when' | 'whenLabel' | 'labelId' | 'disposition'> & { forward: string }): string | null {
+  if (!PLAIN_ADDRESS.test(rule.forward)) return `${JSON.stringify(rule.forward)} is not an address Mild can forward to.`;
+  if (rule.labelId !== undefined || rule.disposition !== 'archive') return 'A rule that forwards archives what it sends, and gives it no label.';
+  if (!rule.match.from?.length && !rule.match.fromDomain?.length) return 'A rule that forwards needs a sender or a domain to match.';
+  if (rule.when?.trim() || rule.whenLabel !== undefined) return "A rule that forwards can't wait for a label or a condition in words: only a rule decides it.";
+  return null;
 }
 
 /**

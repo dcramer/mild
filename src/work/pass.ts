@@ -19,6 +19,8 @@ import { type SyncReport, syncAccount } from './sync.ts';
 import { CHANGE_TRIES, type TriageReport, triageAccount } from './triage.ts';
 import { reportError } from '../telemetry.ts';
 import type { RunOptions } from './run.ts';
+import { forwardByRule } from './forward.ts';
+import type { MessageFacts } from '../triage/types.ts';
 
 export interface PassResult {
   email: string;
@@ -71,6 +73,12 @@ export function deciding(db: Sql, options: RunOptions, gmail: { api: GmailApi; m
     mailbox: active ? mailbox : null,
     answers: mailbox,
     ...(leave ? { unsubscribe: (accountId: string, messageId: string) => leave(db, accountId, messageId) } : {}),
+    ...(active
+      ? {
+          forward: (facts: MessageFacts, ruleId: string, decisionId: number) =>
+            forwardByRule({ db, api, mailbox, now: options.now ?? Date.now }, facts, ruleId, decisionId),
+        }
+      : {}),
     sources: { api, mailbox },
     until,
     now: options.now ?? Date.now,

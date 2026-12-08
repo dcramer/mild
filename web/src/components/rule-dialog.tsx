@@ -24,7 +24,8 @@ import { Button, Check, Dialog, Does, Failure, Field, FieldGroup, Form, Input, N
 import { useFilterOffer } from './gmail-filter.tsx';
 import { DescribeStep } from '@/components/describe.tsx';
 import { reveal } from '@/lib/reveal.ts';
-import { useRules } from '@/lib/api/reads.ts';
+import { useRules, useSession } from '@/lib/api/reads.ts';
+import { withKey } from '@/lib/security-key.ts';
 
 const BY = [
   ['from', 'from'],
@@ -46,6 +47,8 @@ const ACTIONS = ['archive', 'spam', 'keep'] as const;
 type Action = (typeof ACTIONS)[number];
 /** With no label, keeping is Leave in inbox, so it is the label chosen rather than an action. */
 const ALONE = ['archive', 'spam'] as const;
+/** What a rule of no label may do: an action, or forward and archive. */
+type Then = '' | Action | 'forward';
 
 /** The label a rule starts on: one that only keeps mail is Leave in inbox, which can also carry a condition in words. */
 const startLabel = (rule: { label?: string; whenLabel?: string; action?: Action }) =>
@@ -68,6 +71,7 @@ interface RuleNow extends RuleStart {
   when: string;
   markRead: boolean;
   unsubscribe: boolean;
+  forward: string;
 }
 
 /** A rule as it stands. An extra its label brings is shown as the rule's: what the rule does either way. */
@@ -84,6 +88,7 @@ function ruleNow(rule: RuleSummary): RuleNow {
     when: rule.when ?? '',
     markRead: rule.markRead,
     unsubscribe: rule.unsubscribe,
+    forward: reveal(rule.forward) ?? '',
   };
 }
 
@@ -96,6 +101,7 @@ const bodyOf = (rule: RuleSummary): RuleBody => ({
   ...(rule.kind !== 'label' && rule.markRead ? { markRead: true } : {}),
   ...(rule.kind !== 'label' && rule.unsubscribe ? { unsubscribe: true } : {}),
   ...(rule.when === null ? {} : { when: rule.when }),
+  ...(rule.forward === null ? {} : { forward: reveal(rule.forward) }),
   name: reveal(rule.name) ?? '',
 });
 
@@ -144,9 +150,12 @@ export function RuleDialog({
   const offered = (id: string | undefined) => (labels.some((l) => l.id === id) ? id! : '');
   const [label, setLabel] = useState(start ? offered(startLabel(start)) : '');
   const [whenLabel, setWhenLabel] = useState(offered(start?.whenLabel));
-  const [then, setThen] = useState<'' | Action>(start?.action ?? '');
+  const [then, setThen] = useState<Then>(now?.forward ? 'forward' : (start?.action ?? ''));
   const [markRead, setMarkRead] = useState(now?.markRead ?? false);
   const [unsubscribe, setUnsubscribe] = useState(now?.unsubscribe ?? false);
+  // Never filled in by the model: only the reader says where their mail goes.
+  const [forward, setForward] = useState(now?.forward ?? '');
+  const keyed = useSession().data?.keys === true;
   const [offer, setOffer] = useState<{ id: string; filter: RuleFilter } | null>(null);
   // A rule being changed has likely seen the inbox already.
   const [applyNow, setApplyNow] = useState(!editing);
@@ -172,7 +181,9 @@ export function RuleDialog({
   const waitsFor = labels.find((l) => l.id === whenLabel);
   const chosen = waitsFor ? undefined : labels.find((l) => l.id === label);
   // A rule with no label is only an action, so it needs one; a condition in words needs a label to describe.
-  const action: '' | Action = chosen ? '' : waitsFor ? then || 'archive' : then === 'spam' ? 'spam' : 'archive';
+  const action: '' | Action = chosen ? '' : waitsFor ? (then === 'forward' ? '' : then) || 'archive' : then === 'spam' ? 'spam' : 'archive';
+  // Forwarding is a rule's action alone, about named senders, and archives what it sends.
+  const forwarding = !chosen && !waitsFor && then === 'forward';
   const needsLabel = !waitsFor && condition.trim() !== '' && !chosen;
   // A label that leaves mail in the inbox, or an action alone that keeps it, changes nothing there; the rule's panel says the same.
   const moves = chosen ? chosen.disposition !== 'keep' : waitsFor !== undefined || action !== 'keep';
@@ -189,6 +200,7 @@ export function RuleDialog({
   const nameAlone = (named.fromName !== undefined || named.fromNameContains !== undefined) && named.from === undefined && named.fromDomain === undefined;
   const values = Object.values(named).flat().length;
   const ready = Object.keys(match).length > 0 && !needsLabel && !nameAlone;
+  const sendable = ready && (!forwarding || (keyed && forward.trim() !== ''));
   // Read back what is not plain from the lines: who a domain takes in, and that values of a kind are alternatives.
   const readBack =
     values === 0
@@ -240,6 +252,7 @@ export function RuleDialog({
     ...(!chosen && markRead ? { markRead } : {}),
     ...(!chosen && unsubscribe ? { unsubscribe } : {}),
     ...(chosen && condition.trim() !== '' ? { when: condition.trim() } : {}),
+    ...(forwarding && forward.trim() !== '' ? { forward: forward.trim() } : {}),
     // Sent empty too: a rule this replaces is called what the reader left here.
     name: name.trim(),
   });
@@ -262,7 +275,7 @@ export function RuleDialog({
         () => toast('Rule put back'),
       );
     run(
-      () => api.editRule(rule.id, body()),
+      () => withKey(() => api.editRule(rule.id, body())),
       () => {
         toast(addedWords(said(), labels, { name, when: condition }), { kind: 'Rule changed', undo: putBack });
         if (applyNow && moves) openRule(rule.id, true);
@@ -286,7 +299,7 @@ export function RuleDialog({
       );
     run(
       async () => {
-        added = await api.addRule({ ...body(), ...(proposal === undefined ? {} : { proposal }) });
+        added = await withKey(() => api.addRule({ ...body(), ...(proposal === undefined ? {} : { proposal }) }));
       },
       () => {
         // Removing a rule that replaced another would not bring the other back, so only a new one can be undone.
@@ -329,7 +342,7 @@ export function RuleDialog({
       title={editing ? 'Change this rule' : 'Add a rule'}
       footer={
         <>
-          <Button variant="ink" busy={busy} disabled={!ready || twin !== undefined} onClick={go}>
+          <Button variant="ink" busy={busy} disabled={!sendable || twin !== undefined} onClick={go}>
             {editing ? 'Save' : 'Add rule'}
           </Button>
           {editing ? (
@@ -345,7 +358,7 @@ export function RuleDialog({
         </>
       }
     >
-      <Form onSubmit={() => ready && twin === undefined && go()}>
+      <Form onSubmit={() => sendable && twin === undefined && go()}>
         {note ? (
           <Note tone="look" title="Not in this rule">
             {note}
@@ -455,13 +468,36 @@ export function RuleDialog({
             {chosen ? null : (
               <>
                 <Field inline label="Then">
-                  <Select
+                  <Select<Then>
                     label="What happens to it"
-                    value={action || 'archive'}
-                    options={(waitsFor ? ACTIONS : ALONE).map((a) => [a, outcomeName(a)] as const)}
+                    value={forwarding ? 'forward' : action || 'archive'}
+                    options={
+                      waitsFor ? ACTIONS.map((a) => [a, outcomeName(a)] as const) : [...ALONE.map((a) => [a, outcomeName(a)] as const), ['forward', 'Forward']]
+                    }
                     onChange={setThen}
                   />
                 </Field>
+                {forwarding ? (
+                  <Field
+                    inline
+                    label="To"
+                    hint={
+                      keyed
+                        ? 'New mail it matches is sent there and archived, while Mild is on and if its sender is proven. Saving asks for your security key.'
+                        : 'Add a security key in Settings to forward mail.'
+                    }
+                  >
+                    <Input
+                      className="w-full"
+                      type="email"
+                      aria-label="Forward to"
+                      placeholder="receipts@example.com"
+                      disabled={!keyed}
+                      value={forward}
+                      onChange={(event) => setForward(event.target.value)}
+                    />
+                  </Field>
+                ) : null}
                 <Field inline label="Also">
                   <div className="flex flex-col gap-2">
                     <Check checked={markRead} onChange={setMarkRead}>

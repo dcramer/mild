@@ -6,10 +6,14 @@ export class Refused extends Error {
   status: number;
   /** The settings a deploy still needs, when that is why. */
   missing: string[] | null;
+  /** The person's security key is wanted: today's check, one just now, or a first one this Mild requires. */
+  key: 'day' | 'fresh' | 'add' | null;
   constructor(status: number, said: Said = {}) {
     super(said.error ?? `The server answered ${status}.`);
     this.status = status;
     this.missing = said.missing ?? null;
+    this.key = said.key ?? null;
+    if (this.key === 'day' || this.key === 'add') keyNeeded();
   }
 }
 
@@ -109,6 +113,7 @@ export async function get<T>(path: string, params: Record<string, string | numbe
 interface Said {
   error?: string;
   missing?: string[];
+  key?: 'day' | 'fresh' | 'add';
 }
 
 /** What Mild said when it refused. A gateway's or a crash's page says nothing of the kind. */
@@ -123,6 +128,10 @@ export async function reason(response: Response): Promise<Said> {
 /** Told which build Mild is, as every reply says (`x-sift-build`): `web/src/lib/build.ts` listens. */
 let heardBuild: (build: string | null) => void = () => {};
 export const onBuild = (heard: (build: string | null) => void) => void (heardBuild = heard);
+
+/** Told when Mild wants today's security key check: the page asks who is signed in again, and shows the check. */
+let keyNeeded: () => void = () => {};
+export const onKeyNeeded = (heard: () => void) => void (keyNeeded = heard);
 
 /** Told the person's counter after each write Mild took (`x-sift-seq`): the page's copy holds the change once it has read that far (docs/sync.md). */
 let wrote: (seq: number) => void = () => {};

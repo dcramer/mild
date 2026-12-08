@@ -16,6 +16,12 @@ import feedbackWrite from './routes/feedback/post.ts';
 import inboxRead from './routes/inbox/get.ts';
 import inboxStartWrite from './routes/inbox/start/post.ts';
 import inboxStopWrite from './routes/inbox/stop/post.ts';
+import keysRead from './routes/keys/get.ts';
+import keysAddStartWrite from './routes/keys/add/start/post.ts';
+import keysAddWrite from './routes/keys/add/post.ts';
+import keysCheckStartWrite from './routes/keys/check/start/post.ts';
+import keysCheckWrite from './routes/keys/check/post.ts';
+import keysRemoveWrite from './routes/keys/remove/post.ts';
 import labelsAcceptWrite from './routes/labels/accept/post.ts';
 import labelsAddWrite from './routes/labels/add/post.ts';
 import labelsWrite from './routes/labels/post.ts';
@@ -89,6 +95,7 @@ export const READS: readonly Read[] = [
   evalsRead,
   examplesRead,
   inboxRead,
+  keysRead,
   labelsProposalRead,
   mailReachRead,
   mailAddressesRead,
@@ -121,6 +128,11 @@ export const WRITES: readonly Write[] = [
   feedbackWrite,
   inboxStartWrite,
   inboxStopWrite,
+  keysAddStartWrite,
+  keysAddWrite,
+  keysCheckStartWrite,
+  keysCheckWrite,
+  keysRemoveWrite,
   labelsWrite,
   labelsAddWrite,
   labelsAcceptWrite,

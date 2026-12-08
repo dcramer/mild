@@ -400,7 +400,7 @@ export function RulePanel({
             </Fact>
           ) : null}
           <Fact term="Then">
-            <Verdict labelId={labelId} labelName={labelId === null ? null : rule.labelName} disposition={action} />
+            <Verdict labelId={labelId} labelName={labelId === null ? null : rule.labelName} disposition={rule.forward ? 'forward' : action} />
             {rule.override && rule.kind === 'label' ? <span className="text-muted-foreground">, instead of the label’s</span> : null}
             {[rule.markRead ? 'marked read' : null, rule.unsubscribe ? 'unsubscribed' : null].filter(Boolean).map((extra) => (
               <span key={extra} className="text-muted-foreground">
@@ -408,6 +408,7 @@ export function RulePanel({
               </span>
             ))}
           </Fact>
+          {rule.forward ? <Fact term="To">{reveal(rule.forward)}</Fact> : null}
           <Fact term="Made by">
             {madeBy(rule.source)}, {shortDate(rule.createdAt)}
           </Fact>

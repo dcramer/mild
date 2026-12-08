@@ -19,6 +19,7 @@ import {
   modelRuns,
   ne,
   not,
+  notInArray,
   ruleDrafts,
   sql,
 } from '../../store/query.ts';
@@ -190,7 +191,7 @@ export async function summarize(db: Sql, scope: Scope, days: number, now: number
         db
           .select({ id: max(latest.id) })
           .from(latest)
-          .where(and(eq(latest.decisionId, decisions.id), ne(latest.type, 'unsubscribe'))),
+          .where(and(eq(latest.decisionId, decisions.id), notInArray(latest.type, ['unsubscribe', 'forward']))),
       ),
     )
     .where(

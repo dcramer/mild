@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { eq, rules } from '../../../store/query.ts';
 import { ruleFilterStatus } from '../../../store/filters.ts';
-import { type RuleSays, removeRule } from '../../../store/rules.ts';
+import { type RuleSays, forwardOf, removeRule } from '../../../store/rules.ts';
+import { hasSecurityKey } from '../../../store/security-keys.ts';
 import { nameAlone, tidyMatch } from '../../../triage/rule.ts';
 import { RuleFacts, type RuleMatch } from '../../types.ts';
 import { type Context, decided, labelId, redecide, text } from '../route.ts';
@@ -39,6 +40,8 @@ export const ruleBody = z.strictObject({
   when: z.string().max(200).optional(),
   /** What the user calls it; empty for none, which also takes away the name of a rule this replaces. */
   name: z.string().max(80).optional(),
+  /** Where to send a copy of new mail it decides; empty for nowhere. */
+  forward: z.string().max(254).optional(),
 });
 
 /** What a rule must say, checked on the whole body. */
@@ -53,15 +56,29 @@ export const saysEnough = <T extends z.ZodType<z.infer<typeof ruleBody>>>(body: 
     });
 
 /** The body's rule, apart from its conditions, as the store takes it. */
-export const saysOf = ({ label, whenLabel, disposition, markRead, unsubscribe, when, name }: Omit<z.infer<typeof ruleBody>, 'match'>): RuleSays => ({
+export const saysOf = ({ label, whenLabel, disposition, markRead, unsubscribe, when, name, forward }: Omit<z.infer<typeof ruleBody>, 'match'>): RuleSays => ({
   ...(label === undefined ? {} : { labelId: label }),
   ...(whenLabel === undefined ? {} : { whenLabel }),
   ...(disposition ? { disposition } : {}),
   ...(markRead ? { markRead } : {}),
   ...(unsubscribe ? { subscription: 'unsubscribe' as const } : {}),
   ...(when !== undefined && when.trim() !== '' ? { when } : {}),
+  ...(forward?.trim() ? { forward: forward.trim() } : {}),
   name: name ?? null,
 });
+
+/**
+ * A change to where a rule forwards: a rule given an address, or any change to one that forwards now. It needs the
+ * person's security key just before, so nobody who only has their session can send their mail elsewhere.
+ */
+export const changesForwarding = async ({ db }: Context, body: { forward?: string | undefined; id?: string }) =>
+  Boolean(body.forward?.trim()) || (body.id !== undefined && (await forwardOf(db, body.id)) !== null);
+
+/** Forwarding is only for someone with a security key. */
+export async function mayForward(ctx: Context, body: { forward?: string | undefined }): Promise<void> {
+  if (body.forward?.trim() && !(await hasSecurityKey(ctx.db)))
+    throw new Refusal('Add a security key in Settings first. Mild forwards mail only for someone with one.');
+}
 
 /**
  * Take out the Gmail filters written for a rule that is about to go, in every mailbox: one left behind would

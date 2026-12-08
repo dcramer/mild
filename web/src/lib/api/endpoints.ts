@@ -35,6 +35,8 @@ import type {
   RuleWaiting,
   SendRequest,
   SenderPage,
+  KeyOptions,
+  SecurityKeys,
   Session,
   SignInCode,
   SuggestionDetail,
@@ -71,6 +73,7 @@ export type {
   RuleSummary,
   SenderPage,
   SenderProfile,
+  SecurityKeys,
   Session,
   StageKey,
   SuggestionDetail,
@@ -301,6 +304,12 @@ export const api = {
   removeMailbox: (address: string) => post<Removed>('/api/mailbox/remove', { address }),
   makePrimary: (address: string) => post('/api/mailbox/primary', { address }),
   deleteAccount: (address: string) => leaving(() => post<Removed>('/api/account/delete', { address })),
+  securityKeys: (signal: AbortSignal) => get<SecurityKeys>('/api/keys', {}, signal),
+  startKeyCheck: () => post<KeyOptions>('/api/keys/check/start', {}),
+  checkKey: (response: unknown) => post('/api/keys/check', { response }),
+  startKeyAdd: () => post<KeyOptions>('/api/keys/add/start', {}),
+  addKey: (response: unknown) => post('/api/keys/add', { response }),
+  removeKey: (id: string) => post('/api/keys/remove', { id }),
 };
 
 /** Ends the session with `send`: nothing is asked meanwhile, or after, that would be refused as nobody's. */

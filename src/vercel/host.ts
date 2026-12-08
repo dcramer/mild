@@ -55,6 +55,7 @@ export async function vercelHost(): Promise<Host> {
     allowedHosts: [process.env['VERCEL_URL'], process.env['VERCEL_BRANCH_URL'], production, url && new URL(url).hostname].filter((name) => name !== undefined),
     signInAddresses: url ? [url] : [],
     forwarded: true,
+    requireKey: true,
     log: (line) => process.stdout.write(`${line}\n`),
     begin,
     limitMs: LIMIT_MS,

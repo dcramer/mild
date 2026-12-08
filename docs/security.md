@@ -12,6 +12,7 @@ Everything stored or sent (a column, a log line, telemetry, what the model is se
 | --- | --- | --- |
 | Message text, HTML and headers | Encrypted, bound to person, mailbox, message and part | The server |
 | Gmail tokens, model sign-ins | Encrypted, bound to person and purpose | The server, which uses them while the person is away |
+| Security keys' public keys, where a rule forwards | Encrypted, bound to person and key or rule | The server |
 | Inbox's search index | A keyed Bloom filter per message ([below](#the-search-index)) | The server; the database shows how alike two of one person's messages are, not which words |
 | Sender addresses and domains | A keyed hash per person | Nobody, from the hash |
 | Rule conditions and names, proposals, a change's details, a decision's reason, the person's words to the models and what they suggested, digest reasons | Encrypted; conditions found by keyed hash | The server |
@@ -45,6 +46,10 @@ Decided 2026-11-16: mail isn't sealed to a key only the browser holds. Mild read
 2. **Row-level security** is the second line: forced on every person's table, with Mild connected as a role that owns nothing and can't bypass it. Migrations run as another role (`DATABASE_MIGRATION_URL`). With that set, Mild refuses to run as a superuser, a BYPASSRLS role or an owner; without it, it runs as the owner and warns. PGlite runs as its superuser inside Mild's own process, where anyone who could run a statement could read the folder anyway.
 3. **Encryption** means a leaked database without the key shows labels, the person's own condition words, and what was decided and done, but no sender, content or credential.
 4. **The host's** encryption at rest and TLS.
+
+## A stolen session
+
+A session cookie alone reads the person's mail and can change what Mild does with it. On Vercel everyone must have a security key; elsewhere it's optional. Someone with one is asked for it once a day in each browser, so a copied cookie reads nothing on its own, and again just before anything that would send their mail elsewhere (a rule that forwards). The first key needs a Google sign-in made just then. This doesn't stop someone who has the person's Google account, or the server and its key: either can already read and send their mail.
 
 ## What it doesn't cover
 

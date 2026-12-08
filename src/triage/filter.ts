@@ -61,6 +61,7 @@ export function filterFor(rule: Rule, labels: readonly Label[], rules: readonly 
   const label = rule.labelId === undefined ? undefined : labels.find((l) => l.id === rule.labelId);
   if (rule.labelId !== undefined && !label) return no('Its label has been removed.');
   if (rule.when !== undefined) return no('It has a condition in plain language, which Gmail cannot match.');
+  if (rule.forward !== undefined) return no('It forwards mail, which only Mild does, and only while it is on.');
 
   const outcome = does(rule, label);
   if (!label?.gmailLabel && outcome.disposition === 'keep') return no('It only keeps mail in your inbox, which Gmail does anyway.');

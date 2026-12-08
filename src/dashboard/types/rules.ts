@@ -57,6 +57,8 @@ export const RuleSummary = z.object({
   unsubscribe: z.boolean(),
   /** A plain-language condition only the model can apply. */
   when: z.string().nullable(),
+  /** Where new mail it decides is forwarded, while Mild is on. */
+  forward: held.nullable(),
   /** `user`: written by the user. `correction`: made by correcting Mild. `learned`: made by Mild when it blocked the sender. */
   source: z.string(),
   hits: z.number(),

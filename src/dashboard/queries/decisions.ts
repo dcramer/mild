@@ -13,7 +13,7 @@ import {
   max,
   messages,
   modelRuns,
-  ne,
+  notInArray,
   or,
   sql,
   count,
@@ -26,13 +26,23 @@ import { type DecisionRow, FACT_FILTERS, FACT_FILTER_KEYS, type ListedDecision }
 import { factsWhere } from '../../store/messages.ts';
 import { contacts } from '../../store/senders.ts';
 import { LEAVE_IN_INBOX } from '../../triage/types.ts';
-import { plain } from '../../plain.ts';
+import { held, plain } from '../../plain.ts';
+import { openPayload } from '../../store/actions.ts';
 import { ofMessage } from '../../store/decisions.ts';
 import { DAY_MS } from '../../time.ts';
 
 const isOneOf = <T extends string>(values: readonly T[], value: string): value is T => (values as readonly string[]).includes(value);
 
 const latest = alias(actions, 'latest');
+const forwarded = alias(actions, 'forwarded');
+/** The copy a rule sent of the decided message, if one was tried: the newest try. */
+const forwardOf = (db: Sql, column: typeof forwarded.status | typeof forwarded.payload) =>
+  sql<string | null>`${db
+    .select({ value: column })
+    .from(forwarded)
+    .where(and(eq(forwarded.decisionId, decisions.id), eq(forwarded.type, 'forward')))
+    .orderBy(desc(forwarded.id))
+    .limit(1)}`;
 
 /** The columns a decision is shown with. */
 const DECISION_FIELDS = {
@@ -65,7 +75,7 @@ const DECISION_FIELDS = {
 /** Decisions with their message, their label, and the last change made for each other than unsubscribing. */
 export const decisionsJoined = (db: Sql) =>
   db
-    .select(DECISION_FIELDS)
+    .select({ ...DECISION_FIELDS, forwardStatus: forwardOf(db, forwarded.status), forwardPayload: forwardOf(db, forwarded.payload) })
     .from(decisions)
     .innerJoin(messages, ofMessage)
     .leftJoin(labels, eq(labels.id, decisions.labelId))
@@ -77,7 +87,7 @@ export const decisionsJoined = (db: Sql) =>
         db
           .select({ id: max(latest.id) })
           .from(latest)
-          .where(and(eq(latest.decisionId, decisions.id), ne(latest.type, 'unsubscribe'))),
+          .where(and(eq(latest.decisionId, decisions.id), notInArray(latest.type, ['unsubscribe', 'forward']))),
       ),
     );
 
@@ -92,8 +102,15 @@ const STATUS_WHERE: Record<string, SQL | undefined> = {
 
 type DecisionFields = Awaited<ReturnType<typeof decisionsJoined>>[number];
 
-export const toDecisionRow = (db: Sql, { block, digest, subscription, ...r }: DecisionFields): DecisionRow => ({
+export const toDecisionRow = (db: Sql, { block, digest, subscription, forwardStatus, forwardPayload, ...r }: DecisionFields): DecisionRow => ({
   ...openEnvelope(db, r.accountId, r.messageId, r),
+  forwarded:
+    forwardStatus && forwardPayload
+      ? {
+          to: held(openPayload(db, r.accountId, forwardPayload).send?.to[0] ?? ''),
+          status: forwardStatus === 'done' ? 'done' : forwardStatus === 'failed' ? 'failed' : 'unknown',
+        }
+      : null,
   disposition: block ? 'block' : digest ? 'digest' : r.disposition,
   unsubscribe: subscription === 'unsubscribe',
   // Anything but a skip's own sentence can be the text of an error from Gmail.

@@ -4,7 +4,7 @@ import { costOf } from './runs.ts';
 import type { Sql } from './sql.ts';
 import { conditionsHash, openJson, ruleDraftName, ruleName, sealJson } from './content.ts';
 import type { RuleDraft } from '../prompts/rule-draft.ts';
-import { type Rule, type RuleMatch, tidyMatch } from '../triage/rule.ts';
+import { type Rule, type RuleMatch, forwardRefusal, tidyMatch } from '../triage/rule.ts';
 import { listLabels } from './labels.ts';
 import { LEAVE_IN_INBOX, type Usage } from '../triage/types.ts';
 import { type Given, givenBy } from '../triage/standing.ts';
@@ -33,6 +33,7 @@ export async function listRules(db: Sql): Promise<StoredRule[]> {
       markRead: rules.markRead,
       condition: rules.condition,
       name: rules.name,
+      forward: rules.forward,
       source: rules.source,
       hits: rules.hits,
     })
@@ -52,6 +53,7 @@ export async function listRules(db: Sql): Promise<StoredRule[]> {
       ...(r.condition ? { when: r.condition } : {}),
       ...(r.source === 'learned' ? { learned: true } : {}),
       ...(r.name === null ? {} : { name: plain(openJson<string>(db, ruleName(db, r.id, 'name'), r.name)) }),
+      ...(r.forward === null ? {} : { forward: plain(openJson<string>(db, ruleName(db, r.id, 'forward'), r.forward)) }),
       source: r.source,
       hits: r.hits,
     };
@@ -59,7 +61,7 @@ export async function listRules(db: Sql): Promise<StoredRule[]> {
 }
 
 /** What a rule says, apart from its conditions. */
-export type RuleSays = Pick<Rule, 'labelId' | 'whenLabel' | 'disposition' | 'subscription' | 'markRead' | 'when'> & {
+export type RuleSays = Pick<Rule, 'labelId' | 'whenLabel' | 'disposition' | 'subscription' | 'markRead' | 'when' | 'forward'> & {
   /** Null takes a name away; left out, a rule replaced keeps its own. */
   name?: string | null;
 };
@@ -75,19 +77,30 @@ const sealName = (db: Sql, id: string, name: string | null | undefined) => {
  */
 function leaveInInbox<T extends RuleSays>(rule: T): T {
   const alone = rule.labelId === undefined && rule.whenLabel === undefined && rule.disposition === 'keep';
-  if (!alone || rule.markRead || rule.subscription === 'unsubscribe') return rule;
+  if (!alone || rule.markRead || rule.subscription === 'unsubscribe' || rule.forward) return rule;
   const { disposition, ...rest } = rule;
   return { ...rest, labelId: LEAVE_IN_INBOX } as T;
 }
 
 /** Throws, with a sentence for the user, unless `rule` says something Mild can act on with the person's labels. */
-async function check(db: Sql, rule: RuleSays): Promise<void> {
+async function check(db: Sql, rule: RuleSays, match: RuleMatch): Promise<void> {
   if (rule.labelId === undefined && rule.whenLabel === undefined && rule.disposition === undefined)
     throw new Refusal('A rule needs a label, an action, or both.');
   if (rule.labelId !== undefined && rule.whenLabel !== undefined) throw new Refusal('A rule either says what mail is or waits for a label, not both.');
   if (rule.when?.trim() && rule.labelId === undefined) throw new Refusal('A condition in your own words needs a label for the mail it describes.');
   const named = rule.labelId ?? rule.whenLabel;
   if (named !== undefined && !(await listLabels(db)).some((l) => l.id === named)) throw new Refusal(`There is no label "${named}".`);
+  const forwarding = rule.forward ? forwardRefusal({ ...rule, match, forward: rule.forward }) : null;
+  if (forwarding) throw new Refusal(forwarding);
+}
+
+const sealForward = (db: Sql, id: string, forward: string | undefined) =>
+  forward ? sealJson(db, ruleName(db, id, 'forward'), forward.trim().toLowerCase()) : null;
+
+/** Where the rule sends a copy of the mail it decides, if anywhere. */
+export async function forwardOf(db: Sql, id: string): Promise<string | null> {
+  const [row] = await db.select({ forward: rules.forward }).from(rules).where(eq(rules.id, id));
+  return row?.forward ? plain(openJson<string>(db, ruleName(db, id, 'forward'), row.forward)) : null;
 }
 
 /** Append a rule after the person's existing ones. Returns its id. Throws if it has no condition, says nothing, or names no label of theirs. */
@@ -99,7 +112,7 @@ export async function addRule(
 ): Promise<string> {
   const rule = leaveInInbox({ ...given, match: tidyMatch(given.match), ...(given.except ? { except: given.except.map(tidyMatch) } : {}) });
   if (Object.keys(rule.match).length === 0) throw new Refusal('A rule needs at least one condition.');
-  await check(db, rule);
+  await check(db, rule, rule.match);
   const id = `r-${randomBytes(4).toString('hex')}`;
   const [{ next }] = (await db.select({ next: sql<number>`coalesce(max(${rules.position}), 0) + 1`.mapWith(Number) }).from(rules)) as [{ next: number }];
   await db.insert(rules).values({
@@ -115,6 +128,7 @@ export async function addRule(
     subscription: rule.subscription ?? 'preserve',
     markRead: rule.markRead ?? false,
     condition: rule.when?.trim() || null,
+    forward: sealForward(db, id, rule.forward),
     source,
     createdAt: now,
   });
@@ -168,7 +182,7 @@ export async function setRule(db: Sql, match: RuleMatch, says: RuleSays, source:
   await settleProposals(db, match, now);
   const existing = await ruleMatching(db, match, rule.whenLabel ?? null);
   if (!existing) return await addRule(db, { match, ...rule }, source, now);
-  await check(db, rule);
+  await check(db, rule, match);
   await db
     .update(rules)
     .set({
@@ -178,6 +192,7 @@ export async function setRule(db: Sql, match: RuleMatch, says: RuleSays, source:
       markRead: rule.markRead ?? false,
       condition: rule.when?.trim() || null,
       ...(rule.name === undefined ? {} : { name: sealName(db, existing.id, rule.name) }),
+      forward: sealForward(db, existing.id, rule.forward),
       source,
     })
     .where(eq(rules.id, existing.id));
@@ -203,7 +218,7 @@ export async function editRule(db: Sql, id: string, match: RuleMatch, says: Rule
   if (Object.keys(tidy).length === 0) throw new Refusal('A rule needs at least one condition.');
   const [row] = await db.select({ except: rules.except }).from(rules).where(eq(rules.id, id));
   if (!row) throw new Refusal('That rule no longer exists.');
-  await check(db, rule);
+  await check(db, rule, tidy);
   const except = plain(openJson<RuleMatch[]>(db, ruleName(db, id, 'except'), row.except));
   const conditions = conditionsHash(db, tidy, except);
   const [twin] = await db
@@ -225,6 +240,7 @@ export async function editRule(db: Sql, id: string, match: RuleMatch, says: Rule
       subscription: rule.subscription ?? 'preserve',
       markRead: rule.markRead ?? false,
       condition: rule.when?.trim() || null,
+      forward: sealForward(db, id, rule.forward),
       source: 'user',
     })
     .where(eq(rules.id, id));

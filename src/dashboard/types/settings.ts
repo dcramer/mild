@@ -115,8 +115,28 @@ export const Session = z.object({
   telemetry: z.object({ dsn: z.string(), release: z.string().nullable(), environment: z.string().nullable() }).nullable(),
   /** Whether Mild knows this browser's device (`sift_device`): one it does not wipes what it kept, and is made again. */
   device: z.boolean(),
+  /** They have a security key, so the page asks for it once a day. */
+  keys: z.boolean(),
+  /** When this browser's check of it runs out; null when it has none. */
+  keyUntil: z.number().nullable(),
+  /** This Mild requires a security key, and they have none yet: adding one is all they can do. */
+  keyMissing: z.boolean(),
+  /** One of their keys works at this address; with keys and none here, they add one here as they would a first. */
+  keyHere: z.boolean(),
 });
 export type Session = z.infer<typeof Session>;
+
+/** GET /api/keys: the person's security keys. `here`: added at this address, the only one it works at. */
+export const SecurityKeys = z.object({
+  keys: z.array(z.object({ id: z.string(), added: z.number(), used: z.number().nullable(), address: z.string(), here: z.boolean() })),
+  /** They signed in with Google just now, so may add their first key. */
+  mayAddFirst: z.boolean(),
+});
+export type SecurityKeys = z.infer<typeof SecurityKeys>;
+
+/** What the browser hands `navigator.credentials`: WebAuthn's own JSON, made and checked by the server's WebAuthn library. */
+export const KeyOptions = z.object({ options: z.record(z.string(), z.unknown()) });
+export type KeyOptions = z.infer<typeof KeyOptions>;
 
 /** What POST /api/mailbox/remove and /api/account/delete answer. */
 export const Removed = z.object({

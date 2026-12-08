@@ -420,6 +420,7 @@ describe('the list of rules', () => {
         name: null,
         whenLabel: null,
         when: null,
+        forward: null,
         source: 'user',
         hits: 1,
         lastHitAt: decided!.decidedAt,

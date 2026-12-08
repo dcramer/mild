@@ -10,12 +10,16 @@ import type { Controls, SignIn } from './controls.ts';
 import { type Scope, narrow, scopeFor, sees } from './scope.ts';
 import { NOSNIFF } from './policy.ts';
 import { cookie, fileHeaders, frameHeaders, json, readJson, refusedBy, replied, streamed } from './http.ts';
-import { DEVICE_ID, cookies, readSession } from './session.ts';
+import { DEVICE_ID, FRESH_KEY_MS, KEY_CHECK_MS, cookies, readKeyCheck, readSession, signKeyCheck } from './session.ts';
+import { hasSecurityKey, hasSecurityKeyAt } from '../store/security-keys.ts';
 import { SIGN_IN_PATHS, type SignInOptions, type Visit, answerDevice, answerSignIn } from './sign-in.ts';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 const MAX_BODY = 20_000;
+
+/** All someone signed in without the key they must have may do: add one, or leave. */
+const ADDING_KEY = new Set(['/api/keys', '/api/keys/add/start', '/api/keys/add', '/api/signout', '/api/device']);
 
 export interface DashboardOptions {
   /** Names and addresses, besides localhost, that the dashboard answers to. */
@@ -35,6 +39,8 @@ export interface DashboardOptions {
   signInAddresses?: readonly string[];
   /** `MILD_CLOUD`: this Mild is a service for other people, with terms, a privacy policy and a security page. */
   cloud?: boolean;
+  /** On the internet (Vercel): everyone signed in adds a security key before anything else. */
+  requireKey?: boolean;
   /**
    * Which build of the page this server came with (`MILD_BUILD`, next.config.js), said on every `/api/` reply
    * (`x-sift-build`) so a page left open across an update notices at its next call.
@@ -80,6 +86,7 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
   if (signIn && !ephemeral) throw new Error('signIn needs an ephemeral store');
   const log = options.log ?? (() => {});
   const cloud = options.cloud ?? false;
+  const requireKey = Boolean(options.signIn) && options.requireKey === true;
   const build = options.build ?? null;
   const report = (request: Request, error: unknown) =>
     log(`${request.method} ${new URL(request.url).pathname}: ${error instanceof Error ? error.message : String(error)}`);
@@ -115,6 +122,7 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
     secret,
     signInAddresses: options.signInAddresses ?? [],
     cloud,
+    requireKey,
     now,
     report,
     fromOwnPage,
@@ -166,14 +174,26 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
     const person = signIn ? known : await people.owner();
     if (person) identify({ id: person.id, email: session });
     const whole = person ? scopeFor(person.accounts, person.owner) : scopeFor([], !signIn);
+    const db = person ? await person.open(person.id) : people.nobody;
+    // Someone with a security key proves they hold it once a day, and again just before a change that needs it fresh.
+    const keyed = Boolean(signIn) && session !== null && person !== null && (await hasSecurityKey(db));
+    const keyCheckedAt = keyed ? readKeyCheck(cookie(request, 'sift_key'), person.id, secret, now()) : null;
+    const keyMissing = requireKey && session !== null && person !== null && !keyed;
+    // Their keys were all added at another of this Mild's addresses, so none can answer here: they add one, as a first.
+    const keyHere = keyed && (await hasSecurityKeyAt(db, host));
     const ctx: Context = {
-      db: person ? await person.open(person.id) : people.nobody,
+      db,
       open: person ? person.open : refuse,
       person,
       signedInAs: session,
       controls,
       said: (error) => failed(request, error).error,
       now,
+      host,
+      origin,
+      ephemeral,
+      keyCheckedAt,
+      requireKey,
     };
     const given = cookie(request, 'sift_device') ?? '';
     const visit: Visit = {
@@ -187,12 +207,26 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
       person,
       db: ctx.db,
       device: DEVICE_ID.test(given) ? given : null,
+      keyed,
+      keyCheckedAt,
+      keyMissing,
+      keyHere,
     };
     const { method } = request;
 
     const signedOut = await answerSignIn(visit, signInOptions);
     if (signedOut) return signedOut;
     if (signIn && session === null && url.pathname.startsWith('/api/')) return json(401, { error: 'Sign in to use the dashboard.' });
+    const toCheck = method === 'POST' && writes.get(url.pathname)?.beforeKey === true;
+    if (
+      keyed &&
+      keyCheckedAt === null &&
+      url.pathname.startsWith('/api/') &&
+      !toCheck &&
+      !(keyHere ? url.pathname === '/api/signout' : ADDING_KEY.has(url.pathname))
+    )
+      return json(403, { error: 'Use your security key.', key: 'day' });
+    if (keyMissing && url.pathname.startsWith('/api/') && !ADDING_KEY.has(url.pathname)) return json(403, { error: 'Add a security key first.', key: 'add' });
     const device = await answerDevice(visit, signInOptions);
     if (device) return device;
 
@@ -207,10 +241,15 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
         if (!body.success) return json(400, { error: refusedBy(body.error) });
         const refused = await refusal(handler, ctx, body.data, whole, person !== null);
         if (refused) return json(refused.status, { error: refused.error });
+        const fresh = handler.fresh === true || (handler.fresh !== undefined && (await handler.fresh(ctx, body.data)));
+        if (fresh && keyed && (keyCheckedAt === null || now() - keyCheckedAt > FRESH_KEY_MS))
+          return json(403, { error: 'Use your security key again first.', key: 'fresh' });
         const result: unknown = await handler.run(ctx, body.data, whole);
         if (result === null) return json(400, { error: 'That request is not well formed.' });
         const reply = replied(handler.reply, result);
         if (reply.status === 200 && handler.endsSession?.(reply.body)) return json(200, reply.body, { 'set-cookie': cookies(https).session('', 0) });
+        if (reply.status === 200 && person && handler.checksKey?.(reply.body))
+          return json(200, reply.body, { 'set-cookie': cookies(https).key(signKeyCheck(person.id, now(), secret), KEY_CHECK_MS / 1000) });
         // How far this write brought the person's copy: the page's copy holds its change once it has read that far.
         return json(reply.status, reply.body, person ? { 'x-sift-seq': String((await headOf(ctx.db)).seq) } : {});
       } catch (error) {
