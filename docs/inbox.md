@@ -71,7 +71,7 @@ One reader for every list (`web/src/views/reader/index.tsx`). It opens in the li
 
 New mail opens in a panel (C, or Compose); a reply or forward opens at the foot of the conversation. Where it's open is in the address, so a reload keeps it. With Inbox off nothing offers it.
 
-- **From:** every mailbox and alias. One Mild can't send from yet says so and offers to ask Google. A reply goes from the mailbox and address its message came to.
+- **From:** every mailbox and alias. One Mild can't send from yet says so and offers to ask Google. A reply or forward goes from the mailbox and address its message came to. Always shown while the lines are (a reply's fold hides it), as text where there's no choice: which address it goes from is never a guess.
 - **To, Cc, Bcc:** each recipient a chip. An invalid address is marked red and holds Send. Bcc is delivered but removed from what everyone receives.
 - **Address suggestions** come from the person's address book: everyone they've written to or had non-bulk, non-spam mail from, people they wrote to first. Addresses are sealed and found by a keyed Bloom filter of word starts, so a new key empties the book until the pass refills it. A reply starts To on Reply-To or the sender; Reply all keeps everyone else on the line they were on, To or Cc, as Gmail does. A reply to the person's own message goes to whom it went.
 - **Subject:** a reply's is set by the server ("Re: "); a forward starts on "Fwd: ".
