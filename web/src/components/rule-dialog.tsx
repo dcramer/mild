@@ -20,7 +20,7 @@ import {
   inboxFirst,
   outcomeName,
 } from '@/lib/words.ts';
-import { Button, Check, Dialog, Does, Failure, Field, FieldGroup, Form, Input, Note, Select, useToast } from '@/system';
+import { Button, Check, Dialog, Does, Failure, Field, FieldGroup, Form, Input, Note, Select, TextLink, useToast } from '@/system';
 import { useFilterOffer } from './gmail-filter.tsx';
 import { DescribeStep } from '@/components/describe.tsx';
 import { reveal } from '@/lib/reveal.ts';
@@ -153,7 +153,7 @@ export function RuleDialog({
   const [then, setThen] = useState<Then>(now?.forward ? 'forward' : (start?.action ?? ''));
   const [markRead, setMarkRead] = useState(now?.markRead ?? false);
   const [unsubscribe, setUnsubscribe] = useState(now?.unsubscribe ?? false);
-  // Never filled in by the model: only the reader says where their mail goes.
+  // The model fills it in only with an address the reader wrote, and the reader saves it with their key.
   const [forward, setForward] = useState(now?.forward ?? '');
   const keyed = useSession().data?.keys === true;
   const [offer, setOffer] = useState<{ id: string; filter: RuleFilter } | null>(null);
@@ -170,7 +170,8 @@ export function RuleDialog({
     setWhenLabel(reveal(rule.whenLabel) ?? '');
     setCondition(reveal(rule.when) ?? '');
     setName(reveal(rule.name) ?? '');
-    setThen(rule.disposition ?? '');
+    setThen(rule.forward ? 'forward' : (rule.disposition ?? ''));
+    setForward(reveal(rule.forward) ?? '');
     setMarkRead(rule.markRead ?? false);
     setUnsubscribe(rule.unsubscribe ?? false);
     setNote(reveal(rule.note) ?? null);
@@ -182,8 +183,8 @@ export function RuleDialog({
   const chosen = waitsFor ? undefined : labels.find((l) => l.id === label);
   // A rule with no label is only an action, so it needs one; a condition in words needs a label to describe.
   const action: '' | Action = chosen ? '' : waitsFor ? (then === 'forward' ? '' : then) || 'archive' : then === 'spam' ? 'spam' : 'archive';
-  // Forwarding is a rule's action alone, about named senders, and archives what it sends.
-  const forwarding = !chosen && !waitsFor && then === 'forward';
+  // Forwarding is a rule's action, about named senders, and archives what it sends; it may wait for a label.
+  const forwarding = !chosen && then === 'forward';
   const needsLabel = !waitsFor && condition.trim() !== '' && !chosen;
   // A label that leaves mail in the inbox, or an action alone that keeps it, changes nothing there; the rule's panel says the same.
   const moves = chosen ? chosen.disposition !== 'keep' : waitsFor !== undefined || action !== 'keep';
@@ -462,63 +463,76 @@ export function RuleDialog({
             </>
           )}
         </FieldGroup>
-        {/* Leave in inbox brings its action, and moves nothing: there is nothing to say here. */}
-        {chosen && !moves ? null : (
-          <FieldGroup title="What happens">
-            {chosen ? null : (
-              <>
-                <Field inline label="Then">
-                  <Select<Then>
-                    label="What happens to it"
-                    value={forwarding ? 'forward' : action || 'archive'}
-                    options={
-                      waitsFor ? ACTIONS.map((a) => [a, outcomeName(a)] as const) : [...ALONE.map((a) => [a, outcomeName(a)] as const), ['forward', 'Forward']]
-                    }
-                    onChange={setThen}
+        <FieldGroup title="What happens">
+          {chosen ? (
+            // A label brings its own action; forwarding is an action alone, so it is offered here rather than hidden behind "No label".
+            <Field inline label="Forward" hint="A rule that forwards gives the mail no label: it is sent on, then archived.">
+              <Button
+                onClick={() => {
+                  setLabel('');
+                  setCondition('');
+                  setThen('forward');
+                }}
+              >
+                Forward instead
+              </Button>
+            </Field>
+          ) : null}
+          {chosen ? null : (
+            <>
+              <Field inline label="Then">
+                <Select<Then>
+                  label="What happens to it"
+                  value={forwarding ? 'forward' : action || 'archive'}
+                  options={[...(waitsFor ? ACTIONS : ALONE).map((a) => [a, outcomeName(a)] as const), ['forward', 'Forward']]}
+                  onChange={setThen}
+                />
+              </Field>
+              {forwarding ? (
+                <Field
+                  inline
+                  label="To"
+                  hint={
+                    keyed ? (
+                      'New mail it matches is sent there and archived, while Mild is on and if its sender is proven. Saving asks for your security key.'
+                    ) : (
+                      <>
+                        Add a security key in <TextLink href="?settings=1">Settings</TextLink> to forward mail.
+                      </>
+                    )
+                  }
+                >
+                  <Input
+                    className="w-full"
+                    type="email"
+                    aria-label="Forward to"
+                    placeholder="receipts@example.com"
+                    disabled={!keyed}
+                    value={forward}
+                    onChange={(event) => setForward(event.target.value)}
                   />
                 </Field>
-                {forwarding ? (
-                  <Field
-                    inline
-                    label="To"
-                    hint={
-                      keyed
-                        ? 'New mail it matches is sent there and archived, while Mild is on and if its sender is proven. Saving asks for your security key.'
-                        : 'Add a security key in Settings to forward mail.'
-                    }
-                  >
-                    <Input
-                      className="w-full"
-                      type="email"
-                      aria-label="Forward to"
-                      placeholder="receipts@example.com"
-                      disabled={!keyed}
-                      value={forward}
-                      onChange={(event) => setForward(event.target.value)}
-                    />
-                  </Field>
-                ) : null}
-                <Field inline label="Also">
-                  <div className="flex flex-col gap-2">
-                    <Check checked={markRead} onChange={setMarkRead}>
-                      Mark it read
-                    </Check>
-                    <Check checked={unsubscribe} onChange={setUnsubscribe}>
-                      Unsubscribe, when the sender offers a safe way
-                    </Check>
-                  </div>
-                </Field>
-              </>
-            )}
-            {moves ? (
-              <Field inline label="Inbox" hint="You see what it covers before anything moves.">
-                <Check checked={applyNow} onChange={setApplyNow}>
-                  Apply to mail already there
-                </Check>
+              ) : null}
+              <Field inline label="Also">
+                <div className="flex flex-col gap-2">
+                  <Check checked={markRead} onChange={setMarkRead}>
+                    Mark it read
+                  </Check>
+                  <Check checked={unsubscribe} onChange={setUnsubscribe}>
+                    Unsubscribe, when the sender offers a safe way
+                  </Check>
+                </div>
               </Field>
-            ) : null}
-          </FieldGroup>
-        )}
+            </>
+          )}
+          {moves ? (
+            <Field inline label="Inbox" hint="You see what it covers before anything moves.">
+              <Check checked={applyNow} onChange={setApplyNow}>
+                Apply to mail already there
+              </Check>
+            </Field>
+          ) : null}
+        </FieldGroup>
       </Form>
     </Dialog>
   );

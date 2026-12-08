@@ -100,7 +100,7 @@ describe('a rule that forwards', () => {
     expect(await app.me.call('POST', '/api/rules/edit', edit)).toMatchObject({ status: 403, body: { key: 'fresh' } });
   });
 
-  it('names a sender or domain, only archives, and is never decided by a model', async () => {
+  it('names a sender or domain, only archives, and never hangs on a condition in words', async () => {
     const { me } = await ready();
     expect(await me.call('POST', '/api/rules', { ...FORWARD, match: { subjectContains: ['receipt'] } })).toMatchObject({
       status: 409,
@@ -111,7 +111,7 @@ describe('a rule that forwards', () => {
     for (const says of [{ disposition: 'spam' }, { label: 'receipts', disposition: undefined }])
       expect(await me.call('POST', '/api/rules', { ...FORWARD, ...says })).toMatchObject({
         status: 409,
-        body: { error: 'A rule that forwards archives what it sends, and gives it no label.' },
+        body: { error: 'A rule that forwards archives what it sends, and gives it no label of its own.' },
       });
   });
 });

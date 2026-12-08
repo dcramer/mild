@@ -384,7 +384,8 @@ export async function deciderFor(
       report.blocked++;
     if ((status === 'done' || status === 'none') && decision.subscription === 'unsubscribe') await leaveList(deps, report, facts);
     // New mail only, decided by a rule alone, carried out because Mild is on: never what a press applied to the inbox.
-    if ((status === 'done' || status === 'none') && into === mailbox && !pressed && decision.stage === 'rules' && decision.ruleId && deps.forward)
+    // A rule that waits for a label decides after the model, so the decision is the model's stage with the rule's id.
+    if ((status === 'done' || status === 'none') && into === mailbox && !pressed && decision.ruleId && deps.forward)
       await deps.forward(facts, decision.ruleId, decisionId).catch(reportError);
     return 'decided';
   };

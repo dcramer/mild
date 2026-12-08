@@ -124,5 +124,7 @@ export const RuleDraft = z.object({
   unsubscribe: z.literal(true).optional(),
   /** What else they need, or what a rule cannot do. */
   note: held.optional(),
+  /** An address they wrote, to forward to. */
+  forward: held.optional(),
 });
 export type RuleDraft = z.infer<typeof RuleDraft>;

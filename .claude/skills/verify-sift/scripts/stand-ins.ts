@@ -10,7 +10,8 @@
  *   under way until it is stopped.
  * - The model that suggests labels, drafts rules and asks Inbox (`StandIns`, src/sift/sift.ts). Drafting looks up the second
  *   line of its prompt (the words the person typed), then fills in a rule archiving and marking read mail from the
- *   first sender found, with a note naming the second; nothing found fills in `nobody@example.com`. Asking looks up
+ *   first sender found, with a note naming the second; nothing found fills in `nobody@example.com`. Words with
+ *   `to <address>` forward there too. Asking looks up
  *   the words before any "about" the same way and narrows Inbox to the first sender found, searching for the words after it,
  *   or with neither says Mild cannot tell which mail you have answered. Suggesting gives Sales pitches when
  *   the words name pitches, Build results (Digest) when they name builds, and notes that Receipts and transactions
@@ -102,9 +103,11 @@ const answer = (context: Context) => {
   if (tools.has(FILL_TOOL) && context.messages.at(-1)?.role === 'toolResult') {
     const [first, second] = found();
     const note = second ? `Add another rule for ${second}.` : '';
-    return toolReply(FILL_TOOL, { ...blank, conditions: [{ by: 'from', value: first ?? 'nobody@example.com' }], action: 'archive', note });
+    const forward = /\bto (\S+@\S+)/.exec(typed(context))?.[1] ?? '';
+    return toolReply(FILL_TOOL, { ...blank, conditions: [{ by: 'from', value: first ?? 'nobody@example.com' }], action: 'archive', note, forward });
   }
-  if (tools.has(FIND_TOOL)) return toolReply(FIND_TOOL, { query: tools.has(ASK_TOOL) ? typed(context).split(' about ')[0]! : typed(context) });
+  if (tools.has(FIND_TOOL))
+    return toolReply(FIND_TOOL, { query: tools.has(ASK_TOOL) ? typed(context).split(' about ')[0]! : typed(context).replace(/\s+to \S+@\S+/, '') });
   return fauxAssistantMessage('The stand-in model answers only for labels, rules and Ask.', { stopReason: 'error', errorMessage: 'stand-in' });
 };
 faux.setResponses([answer, answer]);
