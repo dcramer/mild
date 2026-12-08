@@ -21,7 +21,7 @@ Every list shows all of a person's mailboxes unless the switcher narrows it to o
 Conversations, newest first, one line each as in Gmail: who, how many, subject and preview, and when. A yellow question mark marks mail Mild couldn't place. Unread is bold.
 
 - **Pointing at a row** shows Mild's label with a meter, a dropdown to change it, and Archive, Spam and Block sender. The label has no column of its own, so the subject keeps the room.
-- **Selected rows** get Archive, Spam, Block, Mark read, and under More, Mark unread and Mute. Label for selected rows isn't built.
+- **Selected rows** get Archive, Spam, Block, Mute, and under More, Mark read and Mark unread (David: Mute matters more than Mark read). On a phone, Archive, Mute, Read or Unread, Spam and Block. Label for selected rows isn't built.
 - **Rules Mild proposes** appear as rows from Mild, with Make a rule… and Dismiss.
 - **Keys** follow Gmail's, except a key that changes mail is held with Shift: J/K, O or Enter, X, Shift+E, Shift+I, Shift+U, C, /, Z; in the reader R, A, F.
 - **On a phone** a row is three lines with no check. Swipe left to archive, right to label; hold to select.
@@ -124,5 +124,5 @@ Archive, Spam, Read and Unread (`POST /api/mail/change`) go through the executor
 - **Archive and Spam also record the row's label as the person's answer** (David's choice). Where the label does what was pressed, Mild carries out the label's own action instead, so the mail gets its Gmail label and digest. Otherwise the label is recorded and the press goes ahead as pressed.
 - **Block** gives each sender the Blocked standing and marks the conversation spam, with one Undo. If the sender's own rule says more, the rule dialog opens instead.
 - Spam here isn't refused for people the person wrote to, since it's their own word.
-- **Mute** (Shift+M; in the reader, and under More for selected rows) archives the conversation and records it in `muted_threads`, recording no label, since it says nothing of what the mail is. Gmail's API can't mute, so Mild does it: each later reply is archived as it arrives, Mild on or off ([architecture.md](architecture.md#how-a-message-is-decided)). It isn't muted in Gmail itself, so a reply sits in Gmail's inbox until the next pass. Unmute in the reader (`POST /api/mail/unmute`) leaves what was archived where it is, as Gmail's does. Not on a phone yet.
+- **Mute** (Shift+M; in the reader, its phone presses, and for selected rows) archives the conversation and records it in `muted_threads`, recording no label, since it says nothing of what the mail is. Gmail's API can't mute, so Mild does it: each later reply is archived as it arrives, Mild on or off ([architecture.md](architecture.md#how-a-message-is-decided)). It isn't muted in Gmail itself, so a reply sits in Gmail's inbox until the next pass. Unmute in the reader (`POST /api/mail/unmute`) leaves what was archived where it is, as Gmail's does.
 - The page sends presses through its outbox ([sync.md](sync.md#in-the-browser)): shown at once, held while the toast shows, so Undo sends nothing.

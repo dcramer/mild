@@ -483,7 +483,8 @@ test.describe('Inbox', () => {
     await page.route('**/api/mail/change', () => {});
     await page.goto('/inbox');
     await inboxRow(page, 'This week in widgets').getByRole('checkbox').check();
-    await page.getByRole('toolbar', { name: 'Selected rows' }).getByRole('button', { name: 'Mark read' }).click();
+    await page.getByRole('toolbar', { name: 'Selected rows' }).getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Mark read' }).click();
     await read;
     await expect(inboxLink(page)).toHaveAccessibleName(`Inbox ${unread - 1}`);
     const widgets = inboxRow(page, 'Widgets, part two');

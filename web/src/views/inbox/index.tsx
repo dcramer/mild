@@ -1,5 +1,5 @@
 'use client';
-import { ArchiveIcon, BanIcon, MailIcon, MailOpenIcon, ShieldAlertIcon } from 'lucide-react';
+import { ArchiveIcon, BanIcon, BellOffIcon, MailIcon, MailOpenIcon, ShieldAlertIcon } from 'lucide-react';
 import { type ReactNode, useContext, useDeferredValue, useEffect } from 'react';
 import { RuleDialog } from '@/components/rule-dialog.tsx';
 import { standingStart } from '@/lib/rule-start.ts';
@@ -144,12 +144,13 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
             { label: 'Archive', key: 'Shift+e', onPress: () => act('archive') },
             { label: 'Spam', key: '!', onPress: () => act('spam') },
             { label: chosen.length === 1 ? 'Block sender' : 'Block senders', key: 'Shift+b', onPress: () => block(chosen, () => setSelected(new Set())) },
-            { label: 'Mark read', key: 'Shift+i', onPress: () => act('read') },
+            { label: 'Mute', key: 'Shift+m', onPress: () => act('mute') },
+            { label: 'Mark read', key: 'Shift+i', onPress: () => act('read'), tucked: true },
             { label: 'Mark unread', key: 'Shift+u', onPress: () => act('unread'), tucked: true },
-            { label: 'Mute', key: 'Shift+m', onPress: () => act('mute'), tucked: true },
           ],
           thumbs: [
             { label: 'Archive', icon: <ArchiveIcon />, onPress: () => act('archive') },
+            { label: 'Mute', icon: <BellOffIcon />, onPress: () => act('mute') },
             chosen.some((t) => t.unread)
               ? { label: 'Read', icon: <MailOpenIcon />, onPress: () => act('read') }
               : { label: 'Unread', icon: <MailIcon />, onPress: () => act('unread') },

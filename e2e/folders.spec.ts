@@ -91,8 +91,7 @@ test.describe('with Inbox on', () => {
 
     await widgets.getByRole('checkbox').check();
     const bar = page.getByRole('toolbar', { name: 'Selected rows' });
-    await bar.getByRole('button', { name: 'More' }).click();
-    await page.getByRole('menuitem', { name: 'Mute' }).click();
+    await bar.getByRole('button', { name: 'Mute' }).click();
     await expect(widgets).toHaveCount(0);
     await dismiss(page, 'This week in widgets');
     await expect.poll(() => sift.google().mailbox(ME).labelsOf(id)).not.toContain('INBOX');

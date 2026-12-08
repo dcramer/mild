@@ -116,6 +116,9 @@ export function MessageReader({
   const thumbs: Thumb[] = threadId
     ? [
         { label: 'Archive', icon: <ArchiveIcon aria-hidden />, disabled: !pressed, onPress: archive },
+        data?.muted
+          ? { label: 'Unmute', icon: <BellIcon aria-hidden />, onPress: unmute }
+          : { label: 'Mute', icon: <BellOffIcon aria-hidden />, disabled: !pressed || !data, onPress: mute },
         ...(data?.digest ? [] : [{ label: 'Label', icon: <TagIcon aria-hidden />, disabled: !data, onPress: () => setLabelling(true) }]),
         ...(compose && !data?.digest
           ? [

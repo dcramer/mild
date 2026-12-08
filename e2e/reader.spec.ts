@@ -311,17 +311,21 @@ test.describe('The reader, from Inbox', () => {
       const open = reader(page);
       await expect(readerHeading(page, 'Lunch on Thursday?')).toBeVisible();
       // One of each, and none at the top or under the conversation.
-      await expect(open.getByRole('button', { name: /^(Archive|Label|Unread|Mark unread|Reply|Reply all|Forward)$/ })).toHaveText([
+      await expect(open.getByRole('button', { name: /^(Archive|Mute|Label|Unread|Mark unread|Reply|Reply all|Forward)$/ })).toHaveText([
         'Archive',
+        'Mute',
         'Label',
         'Reply',
       ]);
-      const [archive, label, reply] = await Promise.all(['Archive', 'Label', 'Reply'].map((name) => boxOf(open.getByRole('button', { name, exact: true }))));
-      for (const press of [archive!, label!, reply!]) {
+      const [archive, mute, label, reply] = await Promise.all(
+        ['Archive', 'Mute', 'Label', 'Reply'].map((name) => boxOf(open.getByRole('button', { name, exact: true }))),
+      );
+      for (const press of [archive!, mute!, label!, reply!]) {
         expect(press.y + press.height).toBeCloseTo(PHONE.height, 0);
         expect(press.height).toBeGreaterThanOrEqual(44);
       }
-      expect(archive!.x + archive!.width).toBeLessThanOrEqual(label!.x);
+      expect(archive!.x + archive!.width).toBeLessThanOrEqual(mute!.x);
+      expect(mute!.x + mute!.width).toBeLessThanOrEqual(label!.x);
       expect(label!.x + label!.width).toBeLessThanOrEqual(reply!.x);
 
       await open.getByRole('button', { name: 'Reply', exact: true }).click();

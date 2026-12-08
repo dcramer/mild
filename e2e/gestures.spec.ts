@@ -177,6 +177,17 @@ test.describe('Inbox by touch, on a phone', () => {
     await expect(reader(page)).toBeVisible();
   });
 
+  test('the bar along the bottom mutes what is held, with Undo', async ({ page, sift }) => {
+    await page.goto('/inbox');
+    const id = await idOf(page, 'Your order has shipped');
+    await hold(rowAbout(page, 'Your order has shipped'), page.getByText('1 selected').filter({ visible: true }));
+    await page.getByRole('button', { name: 'Mute', exact: true }).filter({ visible: true }).last().tap();
+    await expect(toast(page, 'Your order has shipped')).toContainText('Muted');
+    await expect(rowAbout(page, 'Your order has shipped')).toHaveCount(0);
+    await dismiss(page, 'Your order has shipped');
+    await expect.poll(() => sift.google().mailbox(ME).labelsOf(id)).not.toContain('INBOX');
+  });
+
   test('a finger left on a row while the list scrolls under it selects nothing; one held still selects', async ({ page }) => {
     await page.goto('/inbox');
     const selected = page.getByText('1 selected').filter({ visible: true });
