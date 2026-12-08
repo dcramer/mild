@@ -276,7 +276,7 @@ export function RuleDialog({
         () => toast('Rule put back'),
       );
     run(
-      () => withKey(() => api.editRule(rule.id, body())),
+      () => withKey(() => api.editRule(rule.id, body()), 'Changing a rule that forwards mail'),
       () => {
         toast(addedWords(said(), labels, { name, when: condition }), { kind: 'Rule changed', undo: putBack });
         if (applyNow && moves) openRule(rule.id, true);
@@ -300,7 +300,7 @@ export function RuleDialog({
       );
     run(
       async () => {
-        added = await withKey(() => api.addRule({ ...body(), ...(proposal === undefined ? {} : { proposal }) }));
+        added = await withKey(() => api.addRule({ ...body(), ...(proposal === undefined ? {} : { proposal }) }), 'Adding a rule that forwards mail');
       },
       () => {
         // Removing a rule that replaced another would not bring the other back, so only a new one can be undone.

@@ -14,10 +14,13 @@ const answered = (credential: Credential | null) => {
 };
 
 /** Prove to Mild that the person holds one of their keys: the day's check, or one just before a change that needs it. False if they closed the prompt. */
-export async function checkKey(): Promise<boolean> {
+export async function checkKey(signal?: AbortSignal): Promise<boolean> {
   const { options } = await api.startKeyCheck();
   try {
-    const credential = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options as never) });
+    const credential = await navigator.credentials.get({
+      publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options as never),
+      ...(signal ? { signal } : {}),
+    });
     await api.checkKey(answered(credential));
     return true;
   } catch (error) {
@@ -39,13 +42,62 @@ export async function addKey(): Promise<boolean> {
   }
 }
 
-/** `work`, and if Mild wants the key just before it, the key and then `work` again. */
-export async function withKey<T>(work: () => Promise<T>): Promise<T> {
+/**
+ * A key asked for before a change, shown in Mild while the browser (or a password manager) asks, since its prompt
+ * alone doesn't say what the key is for. `what` names the change: "Adding a rule that forwards mail".
+ */
+type KeyAsk = { what: string; state: 'waiting' | 'failed' | 'cancelled'; error: string; retry: () => void; cancel: () => void };
+
+let asking: KeyAsk | null = null;
+const listeners = new Set<() => void>();
+const show = (next: KeyAsk | null) => {
+  asking = next;
+  for (const listener of listeners) listener();
+};
+export const subscribeKeyAsk = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+export const keyAsk = () => asking;
+
+/** Ask for the key for `what` until it is used or they cancel, which rejects. */
+function askForKey(what: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let stop = new AbortController();
+    const done = () => asking?.what === what && asking.retry === attempt;
+    const at = (state: KeyAsk['state'], error = '') => show({ what, state, error, retry: attempt, cancel });
+    const cancel = () => {
+      stop.abort();
+      show(null);
+      reject(new Error('This needs your security key.'));
+    };
+    function attempt() {
+      stop = new AbortController();
+      const { signal } = stop;
+      at('waiting');
+      checkKey(signal).then(
+        (checked) => {
+          if (signal.aborted || !done()) return;
+          if (!checked) return at('cancelled');
+          show(null);
+          resolve();
+        },
+        (failure: unknown) => {
+          if (!signal.aborted && done()) at('failed', failure instanceof Error ? failure.message : String(failure));
+        },
+      );
+    }
+    attempt();
+  });
+}
+
+/** `work`, and if Mild wants the key just before it, the key (asked for `what`) and then `work` again. */
+export async function withKey<T>(work: () => Promise<T>, what: string): Promise<T> {
   try {
     return await work();
   } catch (error) {
     if (!(error instanceof Refused) || error.key !== 'fresh') throw error;
-    if (!(await checkKey())) throw new Error('This needs your security key.', { cause: error });
+    await askForKey(what);
     return await work();
   }
 }
