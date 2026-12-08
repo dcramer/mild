@@ -6,7 +6,7 @@ What Mild can use directly, and what it has to do itself. From Google's document
 
 | Need | API | Units | Notes |
 | --- | --- | --- | --- |
-| Find new mail | `users.history.list` | 2 | A history id usually lasts a week, sometimes only hours; a 404 means resync with a bounded search. Lists label changes too, with no time and no word on who made them. New mail isn't always listed as added (undocumented), so Mild also reads any unrecorded message history names and takes it as new if it's in the inbox and recent. |
+| Find new mail | `users.history.list` | 2 | A history id usually lasts a week, sometimes only hours; a 404 means resync with a bounded search. Lists label changes too, with no time and no word on who made them. New mail isn't always listed as added (undocumented), so Mild also reads any unrecorded message history names and takes it as new if it's in the inbox and recent. New mail can also be listed as added before it has `INBOX`; with Inbox on it's then recorded as kept, so when `INBOX` comes and it's recent and never decided, it goes back to triage. |
 | Where history starts | `users.getProfile` | 1 | The current history id, and how many messages the mailbox holds. |
 | Search | `users.messages.list` | 5 | Resyncs, going through the inbox, applying a rule, "has the owner written to them", finding a digest or sent mail by Message-ID, copying for Inbox, searching older mail. `after:`/`before:` take epoch seconds (a date means midnight Pacific). `resultSizeEstimate` can be well off. |
 | Read a message | `users.messages.get` | 20 / 60 | Metadata (headers and labels) is 20; `full` is 60. Attachments need `full`. Mail read whole anyway is read once at 60, not 20 then 60. |
