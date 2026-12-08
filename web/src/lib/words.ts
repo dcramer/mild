@@ -85,7 +85,8 @@ export function labelDid(disposition: string, labelName: string): [{ action: str
 }
 
 /** `review`: no tier was sure which label, so Mild leaves the message alone and asks. Not a failure, so never drawn as one. */
-const OUTCOMES: Record<string, string> = { ...Object.fromEntries(ACTIONS), review: 'Unlabelled' };
+// Forward is a rule's alone, never a label's, so it is not among the actions a label offers.
+const OUTCOMES: Record<string, string> = { ...Object.fromEntries(ACTIONS), review: 'Unlabelled', forward: 'Forward' };
 export const outcomeName = (key: string) => OUTCOMES[key] ?? key;
 
 /** What a label's action does, in a sentence, so a choice says what follows from it before it is made. */

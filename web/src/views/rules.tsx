@@ -40,7 +40,7 @@ const own = (rule: RuleSummary) => (rule.kind === 'label' ? rule.override : rule
 /** What the rule makes of the mail: its label, then an action only where the rule has its own. */
 function Result({ rule }: { rule: RuleSummary }) {
   // Leave in inbox says what happens itself.
-  const action = rule.labelId === INBOX ? undefined : own(rule);
+  const action = rule.forward ? 'forward' : rule.labelId === INBOX ? undefined : own(rule);
   return (
     <>
       {rule.kind === 'label' ? <NamedLabel id={rule.labelId}>{rule.labelName}</NamedLabel> : null}
@@ -152,7 +152,7 @@ export function Rules({ loading: loadingRows }: { loading: ReactNode }) {
                     <FilterMark rule={rule} />
                   </span>
                   {rule.when ? <Sub className="whitespace-normal">only when it is {rule.when}</Sub> : null}
-                  {rule.forward ? <Sub className="whitespace-normal">forwarded to {reveal(rule.forward)}</Sub> : null}
+                  {rule.forward ? <Sub className="whitespace-normal">to {reveal(rule.forward)}</Sub> : null}
                 </Td>
                 <Td phone="hide" num className="md:w-28">
                   {count(rule.hits)}

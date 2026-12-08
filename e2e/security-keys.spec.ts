@@ -4,7 +4,7 @@ import { expect, test } from './fixture.ts';
 import { patchJson } from './network.ts';
 import { settings } from './settings.ts';
 import { section } from './parts.ts';
-import { writeRule } from './rule.ts';
+import { rulePanel, writeRule } from './rule.ts';
 
 const DAY = 86_400_000;
 
@@ -141,6 +141,23 @@ test.describe('Security keys', () => {
     await expect(page.getByText('Add a security key for this address.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Rules' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Sign in with Google again' })).toHaveAttribute('href', '/auth/login?for=key');
+  });
+
+  test('a rule that forwards says Forward, and where to, on Rules and in its panel', async ({ page }) => {
+    await patchJson(page, '**/api/rules?*', (reply) => ({
+      ...reply,
+      rules: reply.rules.map((rule: { match: { fromDomain?: string[] } }) =>
+        rule.match.fromDomain?.includes('ci.example.org') ? { ...rule, forward: 'receipts@expenses.example.net' } : rule,
+      ),
+    }));
+    await page.goto('/rules');
+    const row = page.getByRole('row').filter({ hasText: 'ci.example.org' });
+    await expect(row).toContainText('Forward');
+    await expect(row).toContainText('to receipts@expenses.example.net');
+    await row.getByRole('cell', { name: 'anyone at ci.example.org' }).click();
+    const panel = rulePanel(page, 'anyone at ci.example.org');
+    await expect(panel.getByText('receipts@expenses.example.net')).toBeVisible();
+    await expect(panel.getByText('Forward', { exact: true })).toBeVisible();
   });
 
   test('Forward is what a rule does, archiving what it sends, and only for someone with a key', async ({ page }) => {

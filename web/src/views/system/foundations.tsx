@@ -131,6 +131,7 @@ export function Foundations() {
               </Does>
             ))}
             <Does action="review">{outcomeName('review')}</Does>
+            <Does action="forward">{outcomeName('forward')}</Does>
           </Row>
           <Row label="undone" note="A change that was taken back, in a log.">
             <Does action="archive" struck>
