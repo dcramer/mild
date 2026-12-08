@@ -113,7 +113,7 @@ export const ThreadRow = memo(function ThreadRow({
       onFocusCapture={() => ahead(thread)}
       holds={thread.messageIds.map((messageId) => messageKey({ accountId: thread.accountId, messageId }))}
     >
-      {still ? null : <RowCheck checked={selected} onChange={(on) => hands.select(thread, on)} label={`Select ${subject}`} />}
+      {still ? null : <RowCheck checked={selected} onChange={(on, range) => hands.select(thread, on, range)} label={`Select ${subject}`} />}
       <Td className="max-w-0 phone:py-2 md:w-[18%] md:min-w-40">
         <span className={`flex min-w-0 items-baseline gap-1.5 phone:hidden ${ink}`}>
           <span className="truncate">

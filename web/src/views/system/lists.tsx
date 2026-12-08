@@ -2,6 +2,7 @@
 import { ArchiveIcon, CircleHelpIcon, PlusIcon, ShieldAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Mailbox } from '@/lib/narrowed.ts';
+import { pressCheck } from '@/lib/select.ts';
 import { ACTIONS, inboxFirst, outcomeName } from '@/lib/words.ts';
 import {
   Heads,
@@ -52,6 +53,7 @@ export function Lists({
   const toast = useToast();
   const [shown, setShown] = useState('');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [pickedFrom, setPickedFrom] = useState<string | null>(null);
   const [made, setMade] = useState('');
   const [offset, setOffset] = useState(0);
   return (
@@ -214,7 +216,7 @@ export function Lists({
 
       <Section
         title="Rows to select"
-        meta="dense: a line of small type each; a check on each row (X on the one the keys are on), which fills it; what to do with them takes the search's place, with a check that selects every row and a menu for what is seldom wanted; pointed at, a row's presses take its time's place; more rows load as the end is reached; words typed can be asked"
+        meta="dense: a line of small type each; a check on each row (X on the one the keys are on), which fills it, and with Shift every row from the check pressed before; what to do with them takes the search's place, with a check that selects every row and a menu for what is seldom wanted; pointed at, a row's presses take its time's place; more rows load as the end is reached; words typed can be asked"
       >
         <Sheet className="p-5">
           <ListPage title="Inbox">
@@ -249,7 +251,10 @@ export function Lists({
                       <RowCheck
                         label={`Select ${row.subject}`}
                         checked={picked.has(row.address)}
-                        onChange={(on) => setPicked((was) => new Set(on ? [...was, row.address] : [...was].filter((a) => a !== row.address)))}
+                        onChange={(on, range) => {
+                          setPicked((was) => pressCheck(was, { order: ROWS.map((r) => r.address), from: pickedFrom, key: row.address, on, range }));
+                          setPickedFrom(row.address);
+                        }}
                       />
                       <Td className="max-w-0 md:w-1/3">
                         <span className="name block truncate">{row.sender}</span>

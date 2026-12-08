@@ -477,14 +477,27 @@ export function RowPresses({ lead, mark, presses, children }: { lead?: ReactNode
  * Archive). Pressing it, or X on the row the reader is on, selects the row without opening it. Dropped on a phone,
  * where the row opens to the same presses.
  */
-export function RowCheck({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
+export function RowCheck({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  /** `range`: Shift was held, so every row from the check pressed before to this one follows it (`pressCheck`). */
+  onChange: (checked: boolean, range: boolean) => void;
+  label: string;
+}) {
   // X selects the row the keys are on; it is in the list of every key, and nothing is drawn beside the check.
-  void useShortcut('x', 'Select', () => onChange(!checked));
+  void useShortcut('x', 'Select', () => onChange(!checked, false));
   return (
     <td
       className={cn('w-px py-1.5 pr-1 align-middle', PHONE.hide, EDGES)}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
+      // Shift on a press would otherwise select the page's text from the last press to this one.
+      onMouseDown={(event) => {
+        if (event.shiftKey) event.preventDefault();
+      }}
     >
       <label className="flex h-(--control) cursor-pointer items-center">
         <input
@@ -492,7 +505,7 @@ export function RowCheck({ checked, onChange, label }: { checked: boolean; onCha
           aria-label={label}
           className="size-3.5 cursor-pointer accent-foreground"
           checked={checked}
-          onChange={(event) => onChange(event.target.checked)}
+          onChange={(event) => onChange(event.target.checked, event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey)}
         />
       </label>
     </td>

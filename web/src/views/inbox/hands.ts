@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { type MessageRef, useOpenMessages } from '@/lib/open-messages.ts';
 import { threadKey } from '@/lib/rows.ts';
+import { pressCheck } from '@/lib/select.ts';
 import { usePhone } from '@/system';
 import type { Listed } from './listed.ts';
 
@@ -9,7 +10,8 @@ type Press = 'archive' | 'spam' | 'read' | 'unread';
 
 /** What a row's presses do, the same from one draw to the next, so a row is drawn again only when its own conversation changes. */
 export type Hands = {
-  select: (thread: Listed, on: boolean) => void;
+  /** `range`: Shift was held on its check. */
+  select: (thread: Listed, on: boolean, range?: boolean) => void;
   hold: (thread: Listed) => void;
   open: (thread: Listed) => void;
   press: (threads: readonly Listed[], what: Press) => void;
@@ -40,14 +42,16 @@ export function useHands({
   useLayoutEffect(() => {
     drawn.current = { threads, refs, press, block, onOpen, opened, choosing, selected };
   });
+  // The check pressed last, where a Shift-press's run starts.
+  const from = useRef<string | null>(null);
   const [hands] = useState<Hands>(() => {
-    const select = (thread: Listed, on: boolean) =>
-      setSelected((was) => {
-        const changed = new Set(was);
-        if (on) changed.add(threadKey(thread));
-        else changed.delete(threadKey(thread));
-        return changed;
-      });
+    const select = (thread: Listed, on: boolean, range = false) => {
+      const key = threadKey(thread);
+      const order = drawn.current.threads.map(threadKey);
+      const start = from.current;
+      from.current = key;
+      setSelected((was) => pressCheck(was, { order, from: start, key, on, range }));
+    };
     return {
       select,
       hold: (thread) => select(thread, true),
