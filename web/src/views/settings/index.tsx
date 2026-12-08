@@ -8,6 +8,7 @@ import { Keys } from './keys.tsx';
 import { Mail } from './mail.tsx';
 import { Mailboxes } from './mailboxes.tsx';
 import { Model } from './model.tsx';
+import { SecurityKeys } from './security-keys.tsx';
 
 /** How mild runs, most used first. What it does with mail is under Labels and Rules. */
 /** Settings, over whatever is showing. Opened from the account menu, or from the setting-up page, so nothing has to be set up first. */
@@ -28,6 +29,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <Mail state={data} reload={reload} />
             <Model state={data} reload={reload} onConnect={onClose} />
             <Mailboxes state={data} signedInAs={signedInAs} reload={reload} />
+            <SecurityKeys />
             <Keys />
             <Account state={data} signedInAs={signedInAs} />
           </>

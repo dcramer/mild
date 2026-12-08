@@ -8,6 +8,7 @@ import { text } from '../types.ts';
 import { redecideWaiting } from '../../learn/redecide.ts';
 import { listAccounts } from '../../store/accounts.ts';
 import type { Controls } from '../controls.ts';
+import type { Ephemeral } from '../../ephemeral/ephemeral.ts';
 import type { Scope } from '../scope.ts';
 
 /** What a route is given besides the request: the database, what the process lets the dashboard do, and the clock. */
@@ -25,6 +26,13 @@ export interface Context {
   /** What the page may be told of an error the request goes on past: a refusal's own words, anything else (logged and reported) only that it failed. */
   said: (error: unknown) => string;
   now: () => number;
+  /** This dashboard's address as the browser reached it: the name alone, and with scheme and port. */
+  host: string;
+  origin: string;
+  /** Absent without Google sign-in. */
+  ephemeral: Ephemeral | undefined;
+  /** When the person last checked one of their security keys in this browser, within a day; null if not. */
+  keyCheckedAt: number | null;
 }
 
 export type Reply<T = unknown> = { status: 200; body: T } | { status: 400 | 404; body: { error: string } };
@@ -89,6 +97,12 @@ export interface Write<B extends z.ZodType = z.ZodType, R extends z.ZodType = z.
   run(ctx: Context, body: z.output<B>, scope: Scope): z.input<R> | null | Promise<z.input<R> | null>;
   /** The reply means the session has ended: the server clears its cookie. */
   endsSession?(reply: z.output<R>): boolean;
+  /** The reply means the person just proved they hold a security key: the server says so in a cookie for the day. */
+  checksKey?(reply: z.output<R>): boolean;
+  /** Taken before the day's security key check, for someone who has a key: the check itself. */
+  beforeKey?: true;
+  /** For someone with a security key, needs a check in the last few minutes (`FRESH_KEY_MS`). */
+  fresh?: true;
 }
 
 /** A read, with its query and reply typed from its schemas. */

@@ -80,6 +80,7 @@
     "@googleapis/gmail": "^22.1.0",
     "@sentry/browser": "11.13.0",
     "@sentry/node": "11.13.0",
+    "@simplewebauthn/server": "14.1.0",
     "@vercel/functions": "^3.11.3",
     "drizzle-orm": "0.45.4",
     "google-auth-library": "^11.3.4",

@@ -10,6 +10,7 @@ import type { Store } from '../src/store/store.ts';
 import { freshStore, googleSignIn, raw, rowsBy, startDashboard } from './fixtures.ts';
 import { recordDecision } from '../src/store/decisions.ts';
 import { addRule, listRules } from '../src/store/rules.ts';
+import { keepSecurityKey, removeSecurityKey, securityKeys } from '../src/store/security-keys.ts';
 import { codeSignIn, facts, withSampleLabels } from './helpers.ts';
 import { conditionsHash, sealPart } from '../src/store/content.ts';
 import { mailBodies } from '../src/store/query.ts';
@@ -553,6 +554,23 @@ describe("nobody sees or changes another person's mail", () => {
     // Asking Mild to look now is nobody's secret.
     expect((await call('POST', '/api/check', BRAVO, {})).status).toBe(200);
     expect((await call('POST', '/api/look', BRAVO, {})).body).toMatchObject({ passing: [] });
+  });
+
+  it("keeps each person's security keys their own", async () => {
+    const alpha = await dbOf(ALPHA);
+    await keepSecurityKey(alpha, { id: 'alpha-key', publicKey: 'cHVibGlj', counter: 0, transports: [], rpId: 'localhost', added: 1, used: null });
+    expect((await call('GET', '/api/keys', BRAVO)).body).toEqual({ keys: [], mayAddFirst: false });
+    expect((await call('POST', '/api/keys/remove', BRAVO, { id: 'alpha-key' })).status).toBe(400);
+    expect((await call('POST', '/api/keys/check/start', BRAVO, {})).status).toBe(409);
+    expect((await call('POST', '/api/keys/check', BRAVO, { response: { id: 'alpha-key' } })).status).toBe(409);
+    expect((await call('POST', '/api/keys/add/start', BRAVO, {})).status).toBe(409);
+    expect((await call('POST', '/api/keys/add', BRAVO, { response: { id: 'bravo-key' } })).status).toBe(409);
+    // Alpha's key asks Alpha for it, and nobody else.
+    expect((await call('GET', '/api/manage', ALPHA)).status).toBe(403);
+    expect((await call('GET', '/api/manage', BRAVO)).status).toBe(200);
+    expect((await securityKeys(alpha)).map((key) => key.id)).toEqual(['alpha-key']);
+    expect(await securityKeys(await dbOf(BRAVO))).toEqual([]);
+    await removeSecurityKey(alpha, 'alpha-key');
   });
 
   it("will not delete someone else's account, even given their address", async () => {

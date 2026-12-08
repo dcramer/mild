@@ -6,6 +6,7 @@ import type { FactFilter } from './endpoints.ts';
  */
 export const keys = {
   session: 'session',
+  securityKeys: 'security-keys',
   manage: 'manage',
   usage: 'usage',
   rules: 'rules',

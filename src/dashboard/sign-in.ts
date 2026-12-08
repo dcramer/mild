@@ -8,14 +8,15 @@ import { forThePage } from '../telemetry.ts';
 import type { SignIn } from './controls.ts';
 import { cookie, json, redirect } from './http.ts';
 import { NOSNIFF } from './policy.ts';
-import { DEVICE_DAYS, RENEW_MS, SESSION_DAYS, cookies, signSession } from './session.ts';
+import { DEVICE_DAYS, KEY_CHECK_MS, RENEW_MS, SESSION_DAYS, cookies, signSession } from './session.ts';
+import { GOOGLE_FOR_KEY_MS, googleForKey } from './security-key.ts';
 import { DAY_MS } from '../time.ts';
 
 /** Answered here rather than by a route module. */
 export const SIGN_IN_PATHS = new Set(['/auth/login', '/auth/callback', '/api/session', '/api/signout', '/api/device']);
 
 /** A sign-in in flight: the PKCE verifier, whose mailbox it adds or lets send, and where to return to. */
-type PendingSignIn = { verifier: string; redirectUri: string; addTo: string | null; send: string | null; to: string; expires: number };
+type PendingSignIn = { verifier: string; redirectUri: string; addTo: string | null; send: string | null; forKey: boolean; to: string; expires: number };
 
 /** How long a sign-in started here may take to come back from Google. */
 const SIGN_IN_MS = 600_000;
@@ -46,6 +47,10 @@ export interface Visit {
   db: Sql;
   /** This browser's device id, from its cookie. */
   device: string | null;
+  /** The person has a security key. */
+  keyed: boolean;
+  /** When they last checked it here, within the day. */
+  keyCheckedAt: number | null;
 }
 
 export interface SignInOptions {
@@ -88,6 +93,8 @@ export async function answerSignIn(visit: Visit, options: SignInOptions): Promis
         cloud: options.cloud,
         telemetry: forThePage(),
         device: await hasDevice(visit),
+        keys: visit.keyed,
+        keyUntil: visit.keyCheckedAt === null ? null : visit.keyCheckedAt + KEY_CHECK_MS,
       },
       renewed,
     );
@@ -108,6 +115,8 @@ export async function answerSignIn(visit: Visit, options: SignInOptions): Promis
       redirectUri,
       addTo: query.get('add') === '1' && send === null ? session : null,
       send,
+      // Signing in again just before adding a first security key, which a session cookie alone must not be able to do.
+      forKey: query.get('for') === 'key' && send === null && person !== null,
       to: LOCAL_PATH.test(to) ? to : '/',
       expires: now() + SIGN_IN_MS,
     };
@@ -126,10 +135,16 @@ export async function answerSignIn(visit: Visit, options: SignInOptions): Promis
     // A mailbox joins whoever started adding it, so that person must still be the one signed in here.
     if (entry.addTo !== null && session !== entry.addTo) return fail('Sign in again, then add the mailbox.');
     if (entry.send !== null && !person?.accounts.includes(entry.send)) return fail('Sign in again, then let Mild send.');
+    if (entry.forKey && !person) return fail('Sign in, then add the security key.');
     if (!code) return fail(query.get('error') === 'access_denied' ? 'Google did not grant access.' : 'Google did not complete the sign-in.');
     try {
       const email = await signIn.complete(entry.redirectUri, code, entry.verifier, entry.addTo, entry.send);
       if (entry.send !== null) return redirect(entry.to, set.signIn('', 0));
+      if (entry.forKey) {
+        if (!person!.accounts.includes(email)) return fail(`Sign in as one of your own mailboxes to add a security key, not ${email}.`);
+        await options.ephemeral!.set(googleForKey(person!.id), true, GOOGLE_FOR_KEY_MS);
+        return redirect('/?settings=1&key=add', set.signIn('', 0));
+      }
       const who = await options.people.signedIn(email);
       if (!who) return fail('Google did not complete the sign-in.');
       // A mailbox added joins whoever is signed in, who stays signed in as themselves, back in Settings where they added it.

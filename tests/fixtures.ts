@@ -374,9 +374,12 @@ export async function startSift(google: FakeGoogle, options: { model?: ChosenMod
       }
       return { status: response.status, body: parsed, location: response.headers.get('location'), headers: response.headers };
     };
-    /** Through Google's consent screen as `address`: `add` a mailbox to whoever is signed in, or `send` let it send. */
-    const signIn = async (address: string, how: { add?: boolean; send?: boolean } = {}) => {
-      const login = await call('GET', `/auth/login?${how.add ? 'add=1' : how.send ? `grant=send&mailbox=${encodeURIComponent(address)}` : ''}`);
+    /** Through Google's consent screen as `address`: `add` a mailbox to whoever is signed in, `send` let it send, or sign in again `forKey`, to add a first security key. */
+    const signIn = async (address: string, how: { add?: boolean; send?: boolean; forKey?: boolean } = {}) => {
+      const login = await call(
+        'GET',
+        `/auth/login?${how.add ? 'add=1' : how.send ? `grant=send&mailbox=${encodeURIComponent(address)}` : how.forKey ? 'for=key' : ''}`,
+      );
       const state = new URL(login.location ?? '').searchParams.get('state');
       if (!state) throw new Error(`/auth/login did not go to Google: ${login.status} ${login.location}`);
       const back = await call('GET', `/auth/callback?state=${state}&code=${encodeURIComponent(google.consent(address, { send: how.send ?? false }))}`);

@@ -90,6 +90,7 @@ export const AREAS = {
     'GET /api/eval',
   ],
   sync: ['GET /api/sync'],
+  keys: ['GET /api/keys', 'POST /api/keys/check/start', 'POST /api/keys/check', 'POST /api/keys/add/start', 'POST /api/keys/add', 'POST /api/keys/remove'],
   senders: ['GET /api/sender', 'GET /api/domain', 'GET /api/contacts', 'POST /api/standing', 'POST /api/standing/clear'],
 } as const satisfies Record<string, readonly string[]>;
 

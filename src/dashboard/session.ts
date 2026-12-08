@@ -31,6 +31,34 @@ export function readSession(value: string | undefined, secret: string, now: numb
   }
 }
 
+/** How long a security key's check lasts before Mild asks for the key again. */
+export const KEY_CHECK_MS = DAY_MS;
+/** How recent a check must be for a change that could send mail away (a forwarding address) or change the keys themselves. */
+export const FRESH_KEY_MS = 5 * 60_000;
+
+const signed = (purpose: string, body: string, secret: string) => createHmac('sha256', secret).update(`${purpose}.${body}`).digest('base64url');
+
+/** When this person last proved they hold one of their security keys in this browser, signed so it cannot be forged or moved to someone else. */
+export function signKeyCheck(person: number, at: number, secret: string): string {
+  const body = b64(JSON.stringify({ p: person, a: at }));
+  return `${body}.${signed('key', body, secret)}`;
+}
+
+/** When `person` last checked a security key here, or null if never, for someone else, forged, or longer ago than a check lasts. */
+export function readKeyCheck(value: string | undefined, person: number, secret: string, now: number): number | null {
+  const [body, signature] = (value ?? '').split('.');
+  if (!body || !signature) return null;
+  const expected = Buffer.from(signed('key', body, secret));
+  const given = Buffer.from(signature);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  try {
+    const { p, a } = JSON.parse(Buffer.from(body, 'base64url').toString()) as { p?: unknown; a?: unknown };
+    return p === person && typeof a === 'number' && a <= now && now - a < KEY_CHECK_MS ? a : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The cookies a browser holds for Mild, `Secure` where it was reached over HTTPS. */
 export const cookies = (https: boolean) => {
   const set = (name: string, path: string) => (value: string, maxAge: number) =>
@@ -41,5 +69,6 @@ export const cookies = (https: boolean) => {
     // started the sign-in also holds it here, so a consent link sent to someone else completes nothing.
     signIn: set('sift_signin', '/auth'),
     device: set('sift_device', '/'),
+    key: set('sift_key', '/'),
   };
 };

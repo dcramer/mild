@@ -10,7 +10,8 @@ import type { Controls, SignIn } from './controls.ts';
 import { type Scope, narrow, scopeFor, sees } from './scope.ts';
 import { NOSNIFF } from './policy.ts';
 import { cookie, fileHeaders, frameHeaders, json, readJson, refusedBy, replied, streamed } from './http.ts';
-import { DEVICE_ID, cookies, readSession } from './session.ts';
+import { DEVICE_ID, FRESH_KEY_MS, KEY_CHECK_MS, cookies, readKeyCheck, readSession, signKeyCheck } from './session.ts';
+import { hasSecurityKey } from '../store/security-keys.ts';
 import { SIGN_IN_PATHS, type SignInOptions, type Visit, answerDevice, answerSignIn } from './sign-in.ts';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -166,14 +167,22 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
     const person = signIn ? known : await people.owner();
     if (person) identify({ id: person.id, email: session });
     const whole = person ? scopeFor(person.accounts, person.owner) : scopeFor([], !signIn);
+    const db = person ? await person.open(person.id) : people.nobody;
+    // Someone with a security key proves they hold it once a day, and again just before a change that needs it fresh.
+    const keyed = Boolean(signIn) && session !== null && person !== null && (await hasSecurityKey(db));
+    const keyCheckedAt = keyed ? readKeyCheck(cookie(request, 'sift_key'), person.id, secret, now()) : null;
     const ctx: Context = {
-      db: person ? await person.open(person.id) : people.nobody,
+      db,
       open: person ? person.open : refuse,
       person,
       signedInAs: session,
       controls,
       said: (error) => failed(request, error).error,
       now,
+      host,
+      origin,
+      ephemeral,
+      keyCheckedAt,
     };
     const given = cookie(request, 'sift_device') ?? '';
     const visit: Visit = {
@@ -187,12 +196,17 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
       person,
       db: ctx.db,
       device: DEVICE_ID.test(given) ? given : null,
+      keyed,
+      keyCheckedAt,
     };
     const { method } = request;
 
     const signedOut = await answerSignIn(visit, signInOptions);
     if (signedOut) return signedOut;
     if (signIn && session === null && url.pathname.startsWith('/api/')) return json(401, { error: 'Sign in to use the dashboard.' });
+    const toCheck = method === 'POST' && writes.get(url.pathname)?.beforeKey === true;
+    if (keyed && keyCheckedAt === null && url.pathname.startsWith('/api/') && !toCheck && url.pathname !== '/api/signout')
+      return json(403, { error: 'Use your security key.', key: 'day' });
     const device = await answerDevice(visit, signInOptions);
     if (device) return device;
 
@@ -207,10 +221,14 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
         if (!body.success) return json(400, { error: refusedBy(body.error) });
         const refused = await refusal(handler, ctx, body.data, whole, person !== null);
         if (refused) return json(refused.status, { error: refused.error });
+        if (handler.fresh && keyed && (keyCheckedAt === null || now() - keyCheckedAt > FRESH_KEY_MS))
+          return json(403, { error: 'Use your security key again first.', key: 'fresh' });
         const result: unknown = await handler.run(ctx, body.data, whole);
         if (result === null) return json(400, { error: 'That request is not well formed.' });
         const reply = replied(handler.reply, result);
         if (reply.status === 200 && handler.endsSession?.(reply.body)) return json(200, reply.body, { 'set-cookie': cookies(https).session('', 0) });
+        if (reply.status === 200 && person && handler.checksKey?.(reply.body))
+          return json(200, reply.body, { 'set-cookie': cookies(https).key(signKeyCheck(person.id, now(), secret), KEY_CHECK_MS / 1000) });
         // How far this write brought the person's copy: the page's copy holds its change once it has read that far.
         return json(reply.status, reply.body, person ? { 'x-sift-seq': String((await headOf(ctx.db)).seq) } : {});
       } catch (error) {

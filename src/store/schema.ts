@@ -39,8 +39,8 @@ import type { Facts } from '../triage/facts.ts';
 import { DECIDED, DISPOSITIONS, LEAVE_IN_INBOX, STAGE_NAMES, SUBSCRIPTION_ACTIONS } from '../triage/types.ts';
 import { EVAL_STATUSES, EXAMPLE_STATUSES, FILTER_STATES } from './states.ts';
 
-/** `device`: the key one browser's copy of the person's mail is encrypted with (docs/sync.md), by the id its cookie holds. */
-export const CREDENTIAL_KINDS = ['gmail', 'model', 'device'] as const;
+/** `device`: the key one browser's copy of the person's mail is encrypted with (docs/sync.md), by the id its cookie holds. `key`: a security key's public key, by its credential id. */
+export const CREDENTIAL_KINDS = ['gmail', 'model', 'device', 'key'] as const;
 export const DECISION_OUTCOMES = ['none', 'done', 'skipped', 'failed', 'unknown'] as const;
 /**
  * `digest`: a digest put into the mailbox, which changes no message Mild recorded. `send`: mail the person sent through Mild.

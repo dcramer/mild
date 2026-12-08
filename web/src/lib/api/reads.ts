@@ -10,6 +10,8 @@ import { queryClientFor, readAhead, readAheadOnRest, useLoaded, usePages } from 
 
 export const useSession = (mailbox?: string) => useLoaded(keys.session, (signal) => api.session(signal), 300_000, mailbox);
 
+export const useSecurityKeys = () => useLoaded(keys.securityKeys, (signal) => api.securityKeys(signal), 300_000);
+
 /** Settings' data, which most screens draw from: read every minute, or as often as `refreshMs` where it is being changed. */
 export const useManage = ({ refreshMs = 60_000, mailbox }: { refreshMs?: number; mailbox?: string } = {}) =>
   useLoaded(keys.manage, (signal) => api.manage(signal), refreshMs, mailbox);

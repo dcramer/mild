@@ -39,6 +39,8 @@ import { BarSlot, Cloud, Loading, LoadingBar, Masthead, Notice, PageFoot, Rail, 
 import { Boot } from '@/views/boot.tsx';
 import type * as ReaderModule from '@/views/reader/index.tsx';
 import { SignInScreen } from '@/views/sign-in.tsx';
+import { KeyCheckScreen } from '@/views/key-check.tsx';
+import { onKeyNeeded } from '@/lib/api/client.ts';
 import { useSession, useManage, useUsage } from '@/lib/api/reads.ts';
 import { usePlan } from '@/lib/prices.ts';
 import { useDeviceFrame, useFrameRead } from '@/lib/frame.ts';
@@ -166,6 +168,10 @@ function Signed({ addressed, children }: { addressed: boolean; children: ReactNo
     if (standIn && answered) window.location.reload();
   }, [standIn, answered]);
   const nobody = known?.required === true && known.email === null;
+  const reloadSession = session.reload;
+  useEffect(() => onKeyNeeded(reloadSession), [reloadSession]);
+  const now = useNow();
+  const keyDue = known !== null && known.keys && (known.keyUntil === null || (now !== null && known.keyUntil <= now));
   // Until the device's kept frame is read and it or Mild has said who is signed in: only the opening, so a sign-in screen is not drawn
   // over a dashboard, nor one over the other. Not set up, or not answering, it says so.
   if (!known || standIn)
@@ -174,6 +180,12 @@ function Signed({ addressed, children }: { addressed: boolean; children: ReactNo
     return (
       <Cloud value={known.cloud}>
         <SignInScreen session={known} error={signin || null} />
+      </Cloud>
+    );
+  if (keyDue)
+    return (
+      <Cloud value={known.cloud}>
+        <KeyCheckScreen onChecked={reloadSession} />
       </Cloud>
     );
   return (
