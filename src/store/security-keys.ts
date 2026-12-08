@@ -29,6 +29,9 @@ export async function securityKeys(db: Sql): Promise<SecurityKey[]> {
 
 export const hasSecurityKey = async (db: Sql) => (await (await credentials(db, 'key')).keys()).length > 0;
 
+/** Whether one of their keys works at this address: a key is bound to the name it was added at. */
+export const hasSecurityKeyAt = async (db: Sql, host: string) => (await securityKeys(db)).some((key) => key.rpId === host);
+
 export async function keepSecurityKey(db: Sql, { id, ...key }: SecurityKey): Promise<void> {
   await (await credentials(db, 'key')).write(id, JSON.stringify(key));
 }

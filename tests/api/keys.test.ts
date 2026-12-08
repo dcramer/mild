@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Browser } from '../fixtures.ts';
 import { DAY, MINUTE } from '../helpers.ts';
+import { keepSecurityKey } from '../../src/store/security-keys.ts';
 import { softKey } from '../security-key.ts';
 import { AT, ME, OTHER, theApp } from './app.ts';
 import { everyRouteAnswered } from './areas.ts';
@@ -112,6 +113,22 @@ describe('with a security key', () => {
     const answer = key.get(options(asked));
     expect((await me.call('POST', '/api/keys/check', { response: answer })).status).toBe(200);
     expect((await me.call('POST', '/api/keys/check', { response: answer })).status).toBe(409);
+  });
+
+  it('added only at another address, is added again here as a first one is', async () => {
+    const sift = await start();
+    const me = await sift.settled(ME);
+    await keepSecurityKey(await sift.db(ME), { id: 'elsewhere', publicKey: 'AA', counter: 0, transports: [], rpId: 'mild.example.com', added: AT, used: null });
+    expect((await me.call('GET', '/api/session')).body).toMatchObject({ keys: true, keyHere: false, keyUntil: null });
+    expect(await me.call('GET', '/api/manage')).toMatchObject({ status: 403, body: { key: 'day' } });
+    expect(await me.call('POST', '/api/keys/add/start', {})).toMatchObject({ status: 409, body: { error: 'Sign in with Google again, then add the key.' } });
+
+    await me.signIn(ME, { forKey: true });
+    const key = softKey(ORIGIN);
+    const asked = await me.call('POST', '/api/keys/add/start', {});
+    expect((await me.call('POST', '/api/keys/add', { response: key.create(options(asked)) })).status).toBe(200);
+    expect((await me.call('GET', '/api/session')).body).toMatchObject({ keyHere: true, keyUntil: expect.any(Number) });
+    expect((await me.call('GET', '/api/manage')).status).toBe(200);
   });
 
   it('once the last is removed, nothing is asked for', async () => {

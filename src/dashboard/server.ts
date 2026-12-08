@@ -11,7 +11,7 @@ import { type Scope, narrow, scopeFor, sees } from './scope.ts';
 import { NOSNIFF } from './policy.ts';
 import { cookie, fileHeaders, frameHeaders, json, readJson, refusedBy, replied, streamed } from './http.ts';
 import { DEVICE_ID, FRESH_KEY_MS, KEY_CHECK_MS, cookies, readKeyCheck, readSession, signKeyCheck } from './session.ts';
-import { hasSecurityKey } from '../store/security-keys.ts';
+import { hasSecurityKey, hasSecurityKeyAt } from '../store/security-keys.ts';
 import { SIGN_IN_PATHS, type SignInOptions, type Visit, answerDevice, answerSignIn } from './sign-in.ts';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -179,6 +179,8 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
     const keyed = Boolean(signIn) && session !== null && person !== null && (await hasSecurityKey(db));
     const keyCheckedAt = keyed ? readKeyCheck(cookie(request, 'sift_key'), person.id, secret, now()) : null;
     const keyMissing = requireKey && session !== null && person !== null && !keyed;
+    // Their keys were all added at another of this Mild's addresses, so none can answer here: they add one, as a first.
+    const keyHere = keyed && (await hasSecurityKeyAt(db, host));
     const ctx: Context = {
       db,
       open: person ? person.open : refuse,
@@ -208,6 +210,7 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
       keyed,
       keyCheckedAt,
       keyMissing,
+      keyHere,
     };
     const { method } = request;
 
@@ -215,7 +218,13 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
     if (signedOut) return signedOut;
     if (signIn && session === null && url.pathname.startsWith('/api/')) return json(401, { error: 'Sign in to use the dashboard.' });
     const toCheck = method === 'POST' && writes.get(url.pathname)?.beforeKey === true;
-    if (keyed && keyCheckedAt === null && url.pathname.startsWith('/api/') && !toCheck && url.pathname !== '/api/signout')
+    if (
+      keyed &&
+      keyCheckedAt === null &&
+      url.pathname.startsWith('/api/') &&
+      !toCheck &&
+      !(keyHere ? url.pathname === '/api/signout' : ADDING_KEY.has(url.pathname))
+    )
       return json(403, { error: 'Use your security key.', key: 'day' });
     if (keyMissing && url.pathname.startsWith('/api/') && !ADDING_KEY.has(url.pathname)) return json(403, { error: 'Add a security key first.', key: 'add' });
     const device = await answerDevice(visit, signInOptions);

@@ -54,6 +54,8 @@ export interface Visit {
   keyCheckedAt: number | null;
   /** They must have a key, and have none yet. */
   keyMissing: boolean;
+  /** One of their keys works at this address. */
+  keyHere: boolean;
 }
 
 export interface SignInOptions {
@@ -100,6 +102,7 @@ export async function answerSignIn(visit: Visit, options: SignInOptions): Promis
         keys: visit.keyed,
         keyUntil: visit.keyCheckedAt === null ? null : visit.keyCheckedAt + KEY_CHECK_MS,
         keyMissing: visit.keyMissing,
+        keyHere: visit.keyHere,
       },
       renewed,
     );

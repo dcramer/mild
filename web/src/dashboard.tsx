@@ -183,10 +183,10 @@ function Signed({ addressed, children }: { addressed: boolean; children: ReactNo
         <SignInScreen session={known} error={signin || null} />
       </Cloud>
     );
-  if (known.keyMissing)
+  if (known.keyMissing || (keyDue && !known.keyHere))
     return (
       <Cloud value={known.cloud}>
-        <KeySetUpScreen onAdded={reloadSession} />
+        <KeySetUpScreen elsewhere={!known.keyMissing} onAdded={reloadSession} />
       </Cloud>
     );
   if (keyDue)

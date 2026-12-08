@@ -19,9 +19,10 @@ export function SecurityKeys() {
     reload();
     session.reload();
   };
+  const here = data.keys.some((key) => key.here);
   const add = () => run(() => withKey(addKey), done);
   const adding =
-    data.keys.length > 0 || data.mayAddFirst ? (
+    here || data.mayAddFirst ? (
       <Button onClick={add} disabled={busy || !keysWork()}>
         Add key
       </Button>
@@ -69,7 +70,7 @@ export function SecurityKeys() {
           title={data.keys.length === 0 ? 'Add a security key' : 'Another key'}
           note={
             <>
-              {data.keys.length === 0 && !data.mayAddFirst ? 'You sign in with Google again first.' : null}
+              {here || data.mayAddFirst ? null : 'You sign in with Google again first.'}
               {keysWork() ? null : "This browser can't use security keys."}
               <Failure>{error}</Failure>
             </>

@@ -55,7 +55,7 @@ test.describe('Security keys', () => {
     const id = await keyInBrowser(page);
     let checked = false;
     const answered: unknown[] = [];
-    await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: true, keyUntil: checked ? Date.now() + DAY : null }));
+    await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: true, keyHere: true, keyUntil: checked ? Date.now() + DAY : null }));
     await page.route('**/api/keys/check/start', (route) =>
       route.fulfill({
         json: {
@@ -135,6 +135,14 @@ test.describe('Security keys', () => {
     expect(answered).toEqual([{ response: expect.objectContaining({ type: 'public-key' }) }]);
   });
 
+  test('with keys only for another address, adding one here is all the page offers', async ({ page }) => {
+    await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: true, keyHere: false, keyUntil: null }));
+    await page.goto('/rules');
+    await expect(page.getByText('Add a security key for this address.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Rules' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Sign in with Google again' })).toHaveAttribute('href', '/auth/login?for=key');
+  });
+
   test('Forward is what a rule does, archiving what it sends, and only for someone with a key', async ({ page }) => {
     const forward = async () => {
       const dialog = await writeRule(page);
@@ -150,7 +158,7 @@ test.describe('Security keys', () => {
     await expect(dialog.getByRole('button', { name: 'Add rule' })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Close' }).click();
 
-    await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: true, keyUntil: Date.now() + DAY }));
+    await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: true, keyHere: true, keyUntil: Date.now() + DAY }));
     await page.reload();
     dialog = await forward();
     await expect(dialog.getByText(/sent there and archived.*Saving asks for your security key\./)).toBeVisible();

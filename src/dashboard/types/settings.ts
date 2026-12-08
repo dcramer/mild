@@ -121,6 +121,8 @@ export const Session = z.object({
   keyUntil: z.number().nullable(),
   /** This Mild requires a security key, and they have none yet: adding one is all they can do. */
   keyMissing: z.boolean(),
+  /** One of their keys works at this address; with keys and none here, they add one here as they would a first. */
+  keyHere: z.boolean(),
 });
 export type Session = z.infer<typeof Session>;
 

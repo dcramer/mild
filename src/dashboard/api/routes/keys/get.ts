@@ -13,7 +13,7 @@ export default read({
     const google = ctx.person && ctx.ephemeral ? await ctx.ephemeral.get<boolean>(googleForKey(ctx.person.id)) : null;
     return ok({
       keys: keys.map((key) => ({ id: key.id, added: key.added, used: key.used, address: key.rpId, here: key.rpId === ctx.host })),
-      mayAddFirst: keys.length === 0 && google === true,
+      mayAddFirst: !keys.some((key) => key.rpId === ctx.host) && google === true,
     });
   },
 });
