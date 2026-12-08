@@ -82,17 +82,28 @@ test.describe('Security keys', () => {
     expect(answered).toEqual([{ response: expect.objectContaining({ id, type: 'public-key' }) }]);
   });
 
-  test('a rule forwards only for someone with a key, and saving one asks for it', async ({ page }) => {
+  test('Forward is what a rule does, archiving what it sends, and only for someone with a key', async ({ page }) => {
+    const forward = async () => {
+      const dialog = await writeRule(page);
+      await dialog.getByRole('combobox', { name: 'What happens to it' }).click();
+      await page.getByRole('option', { name: 'Forward', exact: true }).click();
+      return dialog;
+    };
     await page.goto('/rules');
-    let dialog = await writeRule(page);
+    let dialog = await forward();
     await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toBeDisabled();
     await expect(dialog.getByText('Add a security key in Settings to forward mail.')).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('shop@example.com');
+    await expect(dialog.getByRole('button', { name: 'Add rule' })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Close' }).click();
 
     await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: true, keyUntil: Date.now() + DAY }));
     await page.reload();
-    dialog = await writeRule(page);
-    await expect(dialog.getByText('Saving asks for your security key.')).toBeVisible();
+    dialog = await forward();
+    await expect(dialog.getByText(/sent there and archived.*Saving asks for your security key\./)).toBeVisible();
     await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toBeEnabled();
+    await dialog.getByRole('combobox', { name: 'What happens to it' }).click();
+    await page.getByRole('option', { name: 'Archive', exact: true }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toHaveCount(0);
   });
 });

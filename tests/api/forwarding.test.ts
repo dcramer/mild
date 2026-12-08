@@ -9,7 +9,7 @@ const { withInbox } = theApp();
 const SHOP = 'shop@example.com';
 const EXPENSES = 'receipts@expenses.example.net';
 const PASSED = { 'Authentication-Results': 'mx.google.com; dmarc=pass' };
-const FORWARD = { match: { from: [SHOP] }, label: 'receipts', forward: EXPENSES };
+const FORWARD = { match: { from: [SHOP] }, disposition: 'archive', forward: EXPENSES };
 
 const options = (reply: { body: Record<string, unknown> }) => reply.body['options'] as Record<string, unknown>;
 
@@ -39,12 +39,12 @@ const partsOf = (raw: string) =>
 const activity = async (me: Browser) => (await me.call('GET', '/api/decisions?days=7')).body['rows'] as ListedDecision[];
 
 describe('a rule that forwards', () => {
-  it('sends new mail it decides to the address it names, with its text and HTML, and says so in Activity', async () => {
+  it('sends new mail it decides to the address it names, with its text and HTML, archives it, and says so in Activity', async () => {
     const { box, me, arrives } = await ready();
     expect((await me.call('POST', '/api/rules', FORWARD)).status).toBe(200);
     expect((await me.call('GET', '/api/rules')).body['rules']).toContainEqual(expect.objectContaining<Partial<RuleSummary>>({ forward: EXPENSES as never }));
 
-    box.deliver({ from: `Shop <${SHOP}>`, subject: 'Your receipt', text: 'Total $12', html: '<p>Total <b>$12</b></p>', headers: PASSED });
+    const id = box.deliver({ from: `Shop <${SHOP}>`, subject: 'Your receipt', text: 'Total $12', html: '<p>Total <b>$12</b></p>', headers: PASSED });
     await arrives();
     const [sent] = box.sent();
     expect(sent!.header('to')).toBe(EXPENSES);
@@ -54,6 +54,7 @@ describe('a rule that forwards', () => {
     expect(parts[0]).toContain('From: Shop <shop@example.com>');
     expect(parts[0]).toContain('Total $12');
     expect(parts[1]).toContain('<p>Total <b>$12</b></p>');
+    expect(box.labelsOf(id)).not.toContain('INBOX');
     expect((await activity(me)).find((d) => d.subject === ('Your receipt' as never))).toMatchObject({ forwarded: { to: EXPENSES, status: 'done' } });
 
     // A pass run again sends nothing twice.
@@ -99,7 +100,7 @@ describe('a rule that forwards', () => {
     expect(await app.me.call('POST', '/api/rules/edit', edit)).toMatchObject({ status: 403, body: { key: 'fresh' } });
   });
 
-  it('names a sender or domain, and is never decided by a model', async () => {
+  it('names a sender or domain, only archives, and is never decided by a model', async () => {
     const { me } = await ready();
     expect(await me.call('POST', '/api/rules', { ...FORWARD, match: { subjectContains: ['receipt'] } })).toMatchObject({
       status: 409,
@@ -107,5 +108,10 @@ describe('a rule that forwards', () => {
     });
     expect((await me.call('POST', '/api/rules', { ...FORWARD, when: 'receipts over $100' })).status).toBe(409);
     expect((await me.call('POST', '/api/rules', { ...FORWARD, forward: 'not an address' })).status).toBe(409);
+    for (const says of [{ disposition: 'spam' }, { label: 'receipts', disposition: undefined }])
+      expect(await me.call('POST', '/api/rules', { ...FORWARD, ...says })).toMatchObject({
+        status: 409,
+        body: { error: 'A rule that forwards archives what it sends, and gives it no label.' },
+      });
   });
 });

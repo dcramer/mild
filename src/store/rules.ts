@@ -192,7 +192,7 @@ export async function setRule(db: Sql, match: RuleMatch, says: RuleSays, source:
       markRead: rule.markRead ?? false,
       condition: rule.when?.trim() || null,
       ...(rule.name === undefined ? {} : { name: sealName(db, existing.id, rule.name) }),
-      ...(rule.forward === undefined ? {} : { forward: sealForward(db, existing.id, rule.forward) }),
+      forward: sealForward(db, existing.id, rule.forward),
       source,
     })
     .where(eq(rules.id, existing.id));
