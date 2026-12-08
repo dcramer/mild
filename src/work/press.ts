@@ -6,6 +6,7 @@ import { refreshPressed } from '../store/changes.ts';
 import { openEnvelope } from '../store/content.ts';
 import { listUnsettledDecisions } from '../store/decisions.ts';
 import { listLabels } from '../store/labels.ts';
+import { mute } from '../store/muted.ts';
 import { and, asc, decisions, desc, eq, feedback, inArray, messages } from '../store/query.ts';
 import type { Sql } from '../store/sql.ts';
 import type { Label } from '../triage/types.ts';
@@ -23,17 +24,26 @@ interface Deps {
  * The person's own presses in Inbox. Archive and Spam (Block's too) also settle what each conversation is: the label its
  * row shows becomes their answer about its newest message. Where that label does what was pressed, Mild does the label's
  * own action to that message in its place (its Gmail label, the digest), as picking the label would; otherwise the press
- * goes ahead and the label is only recorded. Each change that landed is returned for Undo.
+ * goes ahead and the label is only recorded. Mute archives and mutes the conversation (src/triage/muted.ts). Each change
+ * that landed is returned for Undo.
  */
-export async function pressMail(deps: Deps, accountId: string, messageIds: readonly string[], change: Press): Promise<{ actions: number[]; missed: number }> {
+export async function pressMail(
+  deps: Deps,
+  accountId: string,
+  messageIds: readonly string[],
+  pressed: Press | 'mute',
+): Promise<{ actions: number[]; missed: number }> {
+  // Mute archives the conversation, and says nothing of what it is.
+  if (pressed === 'mute') await mute(deps.db, accountId, messageIds, (deps.now ?? Date.now)());
+  const change = pressed === 'mute' ? 'archive' : pressed;
   const landed: number[] = [];
   let missed = 0;
   const skipped: string[] = [];
   const done = new Set<string>();
-  if (change === 'archive' || change === 'spam') {
+  if (pressed === 'archive' || pressed === 'spam') {
     for (const shown of await shownLabels(deps.db, accountId, messageIds)) {
       try {
-        const actionId = await settleLabel(deps, accountId, shown, change);
+        const actionId = await settleLabel(deps, accountId, shown, pressed);
         if (actionId === null) continue;
         landed.push(actionId);
         done.add(shown.messageId);

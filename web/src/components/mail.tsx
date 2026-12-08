@@ -16,12 +16,13 @@ import { type Did, Meter, useToast } from '@/system';
  */
 export type Pressed = Pick<MailThread, 'accountId' | 'threadId' | 'messageIds' | 'subject'> & { label?: Shown | null };
 type Shown = { name: string; does: string };
-type Press = 'archive' | 'spam' | 'read' | 'unread';
+type Press = 'archive' | 'spam' | 'read' | 'unread' | 'mute';
 
 /** What a press that takes conversations out of the inbox is said as, on one and on several. */
 const DONE = {
   archive: (n: number) => (n === 1 ? 'Archived' : `Archived ${plural(n, 'conversation')}`),
   spam: (n: number) => (n === 1 ? 'Marked spam' : `Marked ${plural(n, 'conversation')} as spam`),
+  mute: (n: number) => (n === 1 ? 'Muted' : `Muted ${plural(n, 'conversation')}`),
 } as const;
 /** The labels whose own action is the press, which the press carries out; any other is only recorded, so not shown. */
 const MATCHES = { archive: ['archive', 'digest'], spam: ['spam', 'block'] } as const;
@@ -42,8 +43,8 @@ function didOf(threads: readonly Pressed[], what: 'archive' | 'spam', first: Did
 
 /**
  * The reader's own presses on conversations in their inbox, Mild on or off, through the outbox (`web/src/lib/outbox.ts`):
- * each shows at once. Archive and Spam say so with Undo, and go once the toast does, so Undo sends nothing; read and
- * unread go at once. Block gives each sender the Blocked standing and marks their conversation spam, with one Undo for
+ * each shows at once. Archive, Spam and Mute say so with Undo, and go once the toast does, so Undo sends nothing; read and
+ * unread go at once. Mute gives no label: it says nothing of what the mail is. Block gives each sender the Blocked standing and marks their conversation spam, with one Undo for
  * both; where a sender's own rule says more than Block would, nothing is given and `ruling` names them, for the rule
  * dialog. What comes back is said by `onOutboxFailed` (`web/src/lib/waiting.ts`).
  */
@@ -97,6 +98,7 @@ export function useMailPress(): {
     press: (threads, what, then) => {
       if (threads.length === 0) return;
       if (what === 'archive' || what === 'spam') held(threads, what, said(threads), didOf(threads, what));
+      else if (what === 'mute') held(threads, what, said(threads), [{ action: 'archive', word: DONE.mute(threads.length) }]);
       else outbox(what, threads, false);
       then?.();
     },

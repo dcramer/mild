@@ -459,6 +459,7 @@ describe('accuracy', () => {
     const summary = await summarize(db, await everything(db), 7, 200);
     expect(summary.accuracy).toMatchObject({ reviewed: 4, right: 3, confusion: [{ suggested: 'newsletter', correct: 'marketing', count: 1 }] });
     expect(summary.accuracy.byStage).toEqual([
+      { stage: 'muted', reviewed: 0, right: 0 },
       { stage: 'rules', reviewed: 1, right: 1 },
       { stage: 'classifier', reviewed: 0, right: 0 },
       { stage: 'model', reviewed: 3, right: 2 },

@@ -434,11 +434,11 @@ function caughtUp(wanted: number): Promise<void> {
 }
 
 /** What a press does to a conversation: unread is on its newest message only, as Gmail marks it. */
-type Change = 'archive' | 'spam' | 'read' | 'unread';
+type Change = 'archive' | 'spam' | 'read' | 'unread' | 'mute';
 
 function changed(labelIds: readonly string[], change: Change, newest: boolean): string[] {
   const without = (...labels: string[]) => labelIds.filter((l) => !labels.includes(l));
-  if (change === 'archive') return without('INBOX');
+  if (change === 'archive' || change === 'mute') return without('INBOX');
   if (change === 'spam') return [...without('INBOX', 'SPAM'), 'SPAM'];
   if (change === 'read') return without('UNREAD');
   return newest && !labelIds.includes('UNREAD') ? [...labelIds, 'UNREAD'] : [...labelIds];

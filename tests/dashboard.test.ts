@@ -179,6 +179,7 @@ describe('tracking', () => {
     const summary = await summarize(db, await everything(db), 7, NOW);
     expect(summary.totals).toEqual({ messages: 4, decided: 3, withoutInference: 2, judged: 2, costUsd: 0.03, awaitingTriage: 1 });
     expect(summary.byStage.map((s) => [s.stage, s.decisions])).toEqual([
+      ['muted', 0],
       ['rules', 1],
       ['classifier', 1],
       ['model', 1],
@@ -208,7 +209,7 @@ describe('tracking', () => {
     const summary = await summarize(db, await everything(db), 7, NOW);
     expect(summary.totals).toMatchObject({ decided: 3, withoutInference: 2, judged: 3, costUsd: expect.closeTo(0.04) });
     expect(summary.daily.reduce((sum, d) => sum + Object.values(d.counts).reduce((a, b) => a + b, 0), 0)).toBe(3);
-    expect(summary.byStage.map((s) => s.decisions)).toEqual([1, 1, 1, 0]);
+    expect(summary.byStage.map((s) => s.decisions)).toEqual([0, 1, 1, 1, 0]);
   });
 
   it('returns one entry per day, including empty days', async () => {
@@ -216,7 +217,7 @@ describe('tracking', () => {
     const { daily } = await summarize(db, await everything(db), 7, NOW);
     expect(daily).toHaveLength(7);
     expect(daily.reduce((sum, d) => sum + Object.values(d.counts).reduce((a, b) => a + b, 0), 0)).toBe(3);
-    expect(daily.at(-1)?.counts).toEqual({ rules: 0, classifier: 0, model: 0, fallback: 0 });
+    expect(daily.at(-1)?.counts).toEqual({ muted: 0, rules: 0, classifier: 0, model: 0, fallback: 0 });
   });
 
   it('says per day how much of the mail was one label, only when asked', async () => {

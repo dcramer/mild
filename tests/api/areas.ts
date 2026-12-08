@@ -18,6 +18,7 @@ export const AREAS = {
     'POST /api/mail/attachments',
     'POST /api/mail/older',
     'POST /api/mail/keep',
+    'POST /api/mail/unmute',
     'POST /api/mail/upload',
     'POST /api/mail/upload/piece',
     'POST /api/mail/upload/remove',

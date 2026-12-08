@@ -62,7 +62,8 @@ In any mode a token also ends when revoked, after six months unused, when the pa
 | **Block a sender** | Not exposed. Mild marks the message spam and writes a rule for the sender. |
 | **Unsubscribe** | No API. Mild sends the one-click request itself (RFC 8058, `src/actions/unsubscribe.ts`). Lists that need an email can't be left. |
 | **Report spam or phishing** | Only by applying `SPAM`. |
-| **Mute, snooze** | Not in the API. |
+| **Mute** | Not in the API. Mild keeps its own and archives each later reply ([inbox.md](inbox.md#the-readers-presses)). |
+| **Snooze** | Not in the API. |
 | **"People I've emailed"** | Not in the API. Mild searches sent mail per address and caches it. |
 | **Forward** | Needs a verified forwarding address. Mild doesn't forward. |
 | **Delete** | Trash is possible, permanent deletion needs full access. Mild does neither. |

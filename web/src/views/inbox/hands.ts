@@ -6,7 +6,7 @@ import { pressCheck } from '@/lib/select.ts';
 import { usePhone } from '@/system';
 import type { Listed } from './listed.ts';
 
-type Press = 'archive' | 'spam' | 'read' | 'unread';
+type Press = 'archive' | 'spam' | 'read' | 'unread' | 'mute';
 
 /** What a row's presses do, the same from one draw to the next, so a row is drawn again only when its own conversation changes. */
 export type Hands = {

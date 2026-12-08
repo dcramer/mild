@@ -4,7 +4,8 @@ import { composer, recipients, sendNow } from './composer.ts';
 import { inboxRow, inboxRows } from './inbox.ts';
 import { inboxLink, phoneMenu, sections } from './navigation.ts';
 import { back, reader, readerHeading } from './reader.ts';
-import { dismiss } from './toast.ts';
+import { dismiss, toast } from './toast.ts';
+import { ME } from './mailboxes.ts';
 import { path, pointAt } from './wait.ts';
 
 /** A conversation in Archive, Sent or Spam, or a draft, by its subject. */
@@ -73,6 +74,35 @@ test.describe('with Inbox on', () => {
 
     await inboxLink(page).click();
     await path(page).toBe('/inbox');
+  });
+
+  test('Mute archives the conversation with Undo, from the reader or what is selected, and Archive’s reader unmutes it', async ({ page, sift }) => {
+    await page.goto('/inbox');
+    const widgets = inboxRow(page, 'This week in widgets');
+    const id = (await widgets.getAttribute('data-holds'))!.split('/')[1]!;
+    await widgets.getByRole('cell').nth(2).click();
+    await expect(readerHeading(page, 'This week in widgets')).toBeVisible();
+    await expect(reader(page).getByRole('button', { name: 'Mute', exact: true })).toBeEnabled();
+    await page.keyboard.press('Shift+M');
+    await expect(reader(page)).toHaveCount(0);
+    await expect(toast(page, 'This week in widgets')).toContainText('Muted');
+    await toast(page, 'This week in widgets').getByRole('button', { name: /^Undo/ }).click();
+    await expect(widgets).toBeVisible();
+
+    await widgets.getByRole('checkbox').check();
+    const bar = page.getByRole('toolbar', { name: 'Selected rows' });
+    await bar.getByRole('button', { name: 'Mute' }).click();
+    await expect(widgets).toHaveCount(0);
+    await dismiss(page, 'This week in widgets');
+    await expect.poll(() => sift.google().mailbox(ME).labelsOf(id)).not.toContain('INBOX');
+
+    await sections(page).getByRole('link', { name: 'Archive' }).click();
+    await folderRow(page, 'This week in widgets').click();
+    await expect(readerHeading(page, 'This week in widgets')).toBeVisible();
+    await reader(page).getByRole('button', { name: 'Unmute' }).click();
+    await expect(toast(page, 'Unmuted')).toBeVisible();
+    await expect(reader(page).getByRole('button', { name: 'Mute', exact: true })).toBeVisible();
+    await expect(readerHeading(page, 'This week in widgets')).toBeVisible();
   });
 
   test.describe('on a phone', () => {

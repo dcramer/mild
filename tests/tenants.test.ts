@@ -413,6 +413,7 @@ describe("nobody sees or changes another person's mail", () => {
       ['/api/mail/send', { ...mail(BRAVO), subject: 'Hi', uploads: ['up-alpha'] }, { ...mail(BRAVO), subject: 'Hi', uploads: ['up-nobody'] }],
       ['/api/mail/attachments', { accountId: ALPHA, messageId: `m-${MARK[ALPHA]}` }, { accountId: NOBODY, messageId: `m-${MARK[ALPHA]}` }],
       ['/api/mail/keep', { accountId: ALPHA, messageId: `m-${MARK[ALPHA]}` }, { accountId: NOBODY, messageId: `m-${MARK[ALPHA]}` }],
+      ['/api/mail/unmute', { accountId: ALPHA, threadId: `m-${MARK[ALPHA]}` }, { accountId: NOBODY, threadId: `m-${MARK[ALPHA]}` }],
       ['/api/mail/upload/piece', { id: 'up-alpha', piece: 0, data: 'AA==' }, { id: 'up-nobody', piece: 0, data: 'AA==' }],
       ['/api/mail/upload/remove', { id: 'up-alpha' }, { id: 'up-nobody' }],
       ['/api/mail/drafts/save', draftOf(ALPHA), draftOf(NOBODY)],

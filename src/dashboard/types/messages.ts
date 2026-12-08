@@ -81,6 +81,8 @@ export const MessageDetail = z.object({
   unsubscribe: z.enum(['available', 'done', 'manual', 'none']),
   /** Set where the message is one of Mild's digests. */
   digest: DigestShown.nullable(),
+  /** Its conversation is muted: Mild archives each later reply. */
+  muted: z.boolean(),
   /** Every decision made about this message, oldest first. */
   decisions: z.array(
     DecisionRow.extend({
