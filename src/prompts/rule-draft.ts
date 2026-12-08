@@ -1,6 +1,6 @@
 import { RULE_FACTS, type RuleFacts } from '../triage/facts.ts';
 import { isSharedDomain } from '../triage/standing.ts';
-import { type Named, type RuleMatch, nameAlone, tidyMatch } from '../triage/rule.ts';
+import { type Named, PLAIN_ADDRESS, type RuleMatch, nameAlone, tidyMatch } from '../triage/rule.ts';
 import { DECIDED, type DecidedDisposition, type Label, LEAVE_IN_INBOX, type Usage } from '../triage/types.ts';
 
 export const FIND_TOOL = 'find_senders';
@@ -59,6 +59,8 @@ export interface RuleDraft {
   unsubscribe?: true;
   /** What of what they asked this rule does not do, such as a second sender that needs a rule of its own. */
   note?: string;
+  /** An address they wrote, to forward the mail to. Only filled in: they add it with their security key. */
+  forward?: string;
 }
 
 export interface RuleDraftInput {
@@ -92,6 +94,10 @@ What a rule can say, all of which must hold for it to apply:
   its own action instead of the label's.
 - Beside a label, a condition in the owner's words that a model checks on each message the rule matches
   ("it is a notice for a lot I did not bid on").
+- Or, with no label of its own, forward: each new message it matches is sent on to an address and archived.
+  Only for a rule naming who sent it, by address or domain, never with a condition in words. It may wait for a
+  label, forwarding only that sender's mail a model gives the label. The owner checks it and saves it with
+  their security key.
 - Leave in inbox, among their labels, is not a kind of mail: it leaves the mail where it is, unlabelled. It is
   the label for mail they want to stay in their inbox, which can carry a condition in their words ("from my
   utility, when it is a bill I still have to pay"). A rule never waits for it.
@@ -108,6 +114,9 @@ How to fill it in:
 - A label must be one of theirs. When they name one they do not have, use an action alone (what they said
   should happen, or keep) and say in the note to add that label first.
 - Unsubscribe only when they ask to stop the mail coming.
+- Forward only when they ask to send the mail on to an address, and to that address exactly as they wrote it,
+  never one found in mail: set \`forward\` to it and \`action\` to archive. Wait for a label of theirs when
+  they want only some of that sender's mail sent on ("their receipts").
 - Name the rule, in a few words of the owner's own ("Shop receipts"), only when it has several values or
   several kinds of condition. A rule for one sender, list or subject needs no name: its condition says it.
 - One rule covers every sender they name for the same thing ("receipts from Uber and Lyft" is one rule, from
@@ -199,7 +208,7 @@ function factsOf(raw: unknown): RuleFacts {
  * The rule in the tool's arguments, with labels named by their id; or, when it is not one the dialog can hold,
  * what is wrong with it, in words for the model to correct it by.
  */
-export function readRuleDraft(args: unknown, labels: RuleDraftInput['labels']): { draft: RuleDraft } | { unusable: string } {
+export function readRuleDraft(args: unknown, { labels, goal }: RuleDraftInput): { draft: RuleDraft } | { unusable: string } {
   if (args === null || typeof args !== 'object') return { unusable: 'the rule is not an object' };
   const raw = args as Record<string, unknown>;
   const named = matchOf(raw['conditions']);
@@ -217,6 +226,14 @@ export function readRuleDraft(args: unknown, labels: RuleDraftInput['labels']): 
   const disposition = DECIDED.find((a) => a === raw['action']);
   const acts = !label || waits;
   if (acts && !disposition) return { unusable: waits ? 'a rule that waits for a label needs an `action`' : 'a rule with no label needs an `action`' };
+  const forward = tidy(raw['forward'], MAX_VALUE).toLowerCase();
+  if (forward !== '') {
+    if (!PLAIN_ADDRESS.test(forward)) return { unusable: '`forward` is not an address' };
+    // Only where they said to send it: an address the look-ups showed came from mail, which could have asked for it.
+    if (!goal.toLowerCase().includes(forward)) return { unusable: '`forward` must be an address the owner wrote' };
+    if ((label && !waits) || disposition !== 'archive') return { unusable: 'a rule that forwards has no label of its own, and its `action` is archive' };
+    if (!match.from?.length && !match.fromDomain?.length) return { unusable: 'a rule that forwards needs a `from`' };
+  }
   const when = tidy(raw['when'], MAX_VALUE);
   const note = tidy(raw['note'], MAX_NOTE);
   const name = tidy(raw['name'], MAX_NAME);
@@ -230,6 +247,7 @@ export function readRuleDraft(args: unknown, labels: RuleDraftInput['labels']): 
     ...(acts && disposition !== 'spam' && raw['markRead'] === true ? { markRead: true as const } : {}),
     ...(acts && raw['unsubscribe'] === true ? { unsubscribe: true as const } : {}),
     ...(note === '' ? {} : { note }),
+    ...(forward === '' ? {} : { forward }),
   };
   return { draft };
 }

@@ -43,8 +43,9 @@ function fill(labels: readonly string[]): Tool {
         markRead: { type: 'boolean' },
         unsubscribe: { type: 'boolean' },
         note: { type: 'string', description: 'What else they need, or what a rule cannot do; empty if nothing.' },
+        forward: { type: 'string', description: 'The address they wrote to forward the mail to, with `action` archive and no label; empty otherwise.' },
       },
-      required: ['reading', 'conditions', 'facts', 'name', 'label', 'onlyOnceLabelled', 'when', 'action', 'markRead', 'unsubscribe', 'note'],
+      required: ['reading', 'conditions', 'facts', 'name', 'label', 'onlyOnceLabelled', 'when', 'action', 'markRead', 'unsubscribe', 'note', 'forward'],
       additionalProperties: false,
     },
     constrainedSampling: { type: 'json_schema', strict: 'prefer' },
@@ -59,7 +60,7 @@ export function createRuleDrafter(models: Models, model: Model<Api>, reasoning: 
       prompt: buildRuleDraftPrompt(input),
       record: fill(input.labels.map((l) => l.name)),
       read: (args) => {
-        const read = readRuleDraft(args, input.labels);
+        const read = readRuleDraft(args, input);
         return 'draft' in read ? { answer: read.draft } : read;
       },
       findSenders,

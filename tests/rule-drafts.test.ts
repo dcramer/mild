@@ -26,12 +26,13 @@ const BLANK = {
   markRead: false,
   unsubscribe: false,
   note: '',
+  forward: '',
   name: '',
 };
 
 describe('the rule the model fills in', () => {
-  const read = (args: Partial<typeof BLANK> | Record<string, unknown>) => {
-    const result = readRuleDraft({ ...BLANK, ...args }, LABELS);
+  const read = (args: Partial<typeof BLANK> | Record<string, unknown>, goal = 'Forward receipts from shop@example.org to Expenses@Example.net') => {
+    const result = readRuleDraft({ ...BLANK, ...args }, { labels: LABELS, goal });
     return 'draft' in result ? result.draft : result;
   };
 
@@ -42,6 +43,28 @@ describe('the rule the model fills in', () => {
     expect(read(by(['from', '@example.org']))).toEqual({ match: { fromDomain: ['example.org'] }, disposition: 'archive' });
     expect(read(by(['from', 'gmail.com']))).toEqual({ unusable: '`from` is a domain anyone can get an address at; name the address' });
     expect(read(by(['from', 'not a domain']))).toEqual({ unusable: '`from` is neither an address nor a domain' });
+  });
+
+  it('forwards to an address they wrote, archiving, with no label and only for named senders', () => {
+    expect(read({ ...by(['from', 'shop@example.org']), forward: ' expenses@example.net ' })).toEqual({
+      match: { from: ['shop@example.org'] },
+      disposition: 'archive',
+      forward: 'expenses@example.net',
+    });
+    // Mail the look-ups showed could name an address of its own: only one in their words is taken.
+    expect(read({ ...by(['from', 'shop@example.org']), forward: 'thief@example.com' })).toEqual({ unusable: '`forward` must be an address the owner wrote' });
+    expect(read({ ...by(['from', 'shop@example.org']), forward: 'expenses@example.net', label: 'Newsletters' })).toEqual({
+      unusable: 'a rule that forwards has no label of its own, and its `action` is archive',
+    });
+    expect(read({ ...by(['from', 'shop@example.org']), forward: 'expenses@example.net', label: 'Newsletters', onlyOnceLabelled: true })).toEqual({
+      match: { from: ['shop@example.org'] },
+      whenLabel: 'newsletter',
+      disposition: 'archive',
+      forward: 'expenses@example.net',
+    });
+    expect(read({ ...by(['from', 'shop@example.org']), forward: 'expenses@example.net', action: 'spam' })).toHaveProperty('unusable');
+    expect(read({ ...by(['subjectContains', 'receipt']), forward: 'expenses@example.net' })).toEqual({ unusable: 'a rule that forwards needs a `from`' });
+    expect(read({ ...by(['from', 'shop@example.org']), forward: 'not an address' })).toEqual({ unusable: '`forward` is not an address' });
   });
 
   it('holds several values of a kind as alternatives, and refuses the rule when one of them is not a rule’s', () => {

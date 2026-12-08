@@ -4,7 +4,7 @@ import { expect, test } from './fixture.ts';
 import { patchJson } from './network.ts';
 import { settings } from './settings.ts';
 import { section } from './parts.ts';
-import { rulePanel, writeRule } from './rule.ts';
+import { ruleDialog, rulePanel, writeRule } from './rule.ts';
 
 const DAY = 86_400_000;
 
@@ -158,6 +158,39 @@ test.describe('Security keys', () => {
     const panel = rulePanel(page, 'anyone at ci.example.org');
     await expect(panel.getByText('receipts@expenses.example.net')).toBeVisible();
     await expect(panel.getByText('Forward', { exact: true })).toBeVisible();
+  });
+
+  test('Forward is offered beside a label, and after one a model gives', async ({ page }) => {
+    await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: true, keyHere: true, keyUntil: Date.now() + DAY }));
+    await page.goto('/rules');
+    const dialog = await writeRule(page);
+    const pick = async (select: string, option: string) => {
+      await dialog.getByRole('combobox', { name: select }).click();
+      await page.getByRole('option', { name: option, exact: true }).click();
+    };
+    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('noreply@example.com');
+    await pick('Label it as', 'Leave in inbox');
+    await dialog.getByRole('button', { name: 'Forward instead' }).click();
+    await expect(dialog.getByRole('combobox', { name: 'Label it as' })).toContainText('No label, just act');
+    await expect(dialog.getByRole('combobox', { name: 'What happens to it' })).toContainText('Forward');
+    await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toBeEnabled();
+    // Only what a model calls a receipt, of that sender's mail.
+    await pick('Only when it is this label', 'Receipts');
+    await expect(dialog.getByRole('combobox', { name: 'What happens to it' })).toContainText('Forward');
+    await dialog.getByRole('textbox', { name: 'Forward to' }).fill('expenses@example.net');
+    await expect(dialog.getByRole('button', { name: 'Add rule' })).toBeEnabled();
+  });
+
+  test('a rule described as forwarding comes back filled in with the address they wrote', async ({ page }) => {
+    await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: true, keyHere: true, keyUntil: Date.now() + DAY }));
+    await page.goto('/rules');
+    await page.getByRole('button', { name: 'Add a rule' }).click();
+    const dialog = ruleDialog(page);
+    await dialog.getByRole('textbox', { name: 'What should it do?' }).fill('Forward the deals from promo to expenses@example.net');
+    await dialog.getByRole('button', { name: 'Fill in the rule' }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toHaveValue('deals@promo.example.com');
+    await expect(dialog.getByRole('combobox', { name: 'What happens to it' })).toContainText('Forward');
+    await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toHaveValue('expenses@example.net');
   });
 
   test('Forward is what a rule does, archiving what it sends, and only for someone with a key', async ({ page }) => {

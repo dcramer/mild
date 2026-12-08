@@ -100,14 +100,15 @@ export const PLAIN_ADDRESS = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&
 
 /**
  * Why a rule may not forward, or null if it may. Forwarding sends mail out of the mailbox, so only a rule a person
- * wrote about named senders does it: never one a model decides (a condition in words, or a wait for a label), and never
- * one that could take in anyone's mail. What it forwards it archives: that is its action, so it names no label.
+ * wrote about named senders does it, never one that could take in anyone's mail. It may wait for a label (David,
+ * 2026-12-08: receipts among a sender's other mail), since a model then only narrows mail from senders they named;
+ * not for a condition in words, which a model reads as it likes. What it forwards it archives: that is its action.
  */
 export function forwardRefusal(rule: Pick<Rule, 'match' | 'when' | 'whenLabel' | 'labelId' | 'disposition'> & { forward: string }): string | null {
   if (!PLAIN_ADDRESS.test(rule.forward)) return `${JSON.stringify(rule.forward)} is not an address Mild can forward to.`;
-  if (rule.labelId !== undefined || rule.disposition !== 'archive') return 'A rule that forwards archives what it sends, and gives it no label.';
+  if (rule.labelId !== undefined || rule.disposition !== 'archive') return 'A rule that forwards archives what it sends, and gives it no label of its own.';
   if (!rule.match.from?.length && !rule.match.fromDomain?.length) return 'A rule that forwards needs a sender or a domain to match.';
-  if (rule.when?.trim() || rule.whenLabel !== undefined) return "A rule that forwards can't wait for a label or a condition in words: only a rule decides it.";
+  if (rule.when?.trim()) return "A rule that forwards can't have a condition in words.";
   return null;
 }
 
