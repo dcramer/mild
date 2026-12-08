@@ -101,8 +101,8 @@ export interface Write<B extends z.ZodType = z.ZodType, R extends z.ZodType = z.
   checksKey?(reply: z.output<R>): boolean;
   /** Taken before the day's security key check, for someone who has a key: the check itself. */
   beforeKey?: true;
-  /** For someone with a security key, needs a check in the last few minutes (`FRESH_KEY_MS`). */
-  fresh?: true;
+  /** For someone with a security key, needs a check in the last few minutes (`FRESH_KEY_MS`): always, or for the bodies it says. */
+  fresh?: true | ((ctx: Context, body: z.output<B>) => boolean | Promise<boolean>);
 }
 
 /** A read, with its query and reply typed from its schemas. */

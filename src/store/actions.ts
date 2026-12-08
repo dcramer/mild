@@ -1,4 +1,4 @@
-import { type ACTION_STATUSES, type ACTION_TYPES, actions, and, asc, desc, eq, inArray, isNotNull, max, messages, min, notInArray } from './query.ts';
+import { type ACTION_STATUSES, type ACTION_TYPES, actions, and, asc, desc, eq, inArray, isNotNull, max, messages, min, ne, notInArray } from './query.ts';
 import type { Sql } from './sql.ts';
 import { actionName, hashOf, openJson, sealJson } from './content.ts';
 import { plain } from '../plain.ts';
@@ -21,7 +21,7 @@ export interface ActionPayload extends LabelChange {
   filter?: { ruleId: string; id?: string; criteria?: Record<string, unknown>; action?: Record<string, unknown> };
   /** For `digest` actions, which put a message Mild wrote into the mailbox: the digest. */
   digest?: number;
-  /** For `send` actions, which change no message: the mail sent, by its Message-ID, and to whom. */
+  /** For `send` and `forward` actions, which change no message: the mail sent, by its Message-ID, and to whom. */
   send?: { messageId: string; to: string[]; cc: string[]; bcc?: string[]; subject: string };
   /** For `draft` actions, which change no message Mild records: the draft, saved in Gmail's Drafts or (`removed`) taken out. */
   draft?: { id: string; gmailId?: string; removed?: true };
@@ -112,7 +112,10 @@ export async function finishAction(db: Sql, id: number, status: ActionStatus, fi
 
 /** How many times a decision's change was sent to Gmail, and whether one of those landed. */
 export async function changeTries(db: Sql, decisionId: number): Promise<{ tries: number; landed: boolean }> {
-  const rows = await db.select({ status: actions.status }).from(actions).where(eq(actions.decisionId, decisionId));
+  const rows = await db
+    .select({ status: actions.status })
+    .from(actions)
+    .where(and(eq(actions.decisionId, decisionId), ne(actions.type, 'forward')));
   return { tries: rows.length, landed: rows.some((r) => r.status === 'done') };
 }
 
@@ -134,7 +137,7 @@ export async function lastStandingChange(db: Sql, accountId: string, messageId: 
       and(
         eq(actions.accountId, accountId),
         eq(actions.messageId, messageId),
-        notInArray(actions.type, ['undo', 'unsubscribe']),
+        notInArray(actions.type, ['undo', 'unsubscribe', 'forward']),
         eq(actions.status, 'done'),
         isNotNull(actions.decisionId),
       ),
@@ -163,6 +166,8 @@ export async function listOpenActions(db: Sql, scope?: { accountId: string; mess
       and(
         inArray(actions.status, ['pending', 'unknown']),
         isNotNull(actions.messageId),
+        // A copy sent changes no label to check: `sendMail` looks for it by its Message-ID.
+        ne(actions.type, 'forward'),
         scope ? and(eq(actions.accountId, scope.accountId), scope.messageId === undefined ? undefined : eq(actions.messageId, scope.messageId)) : undefined,
       ),
     )
@@ -204,7 +209,7 @@ export async function lastUnsubscribeFailure(db: Sql, accountId: string, sender:
  */
 export async function openTries(
   db: Sql,
-  type: 'digest' | 'send',
+  type: 'digest' | 'send' | 'forward',
   which: (payload: ActionPayload) => boolean,
   done = false,
 ): Promise<{ id: number; status: 'pending' | 'unknown' | 'done'; at: number }[]> {

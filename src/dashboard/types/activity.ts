@@ -23,6 +23,8 @@ export const DecisionRow = z.object({
   gmailLabel: z.string().nullable(),
   /** The decision also says to unsubscribe. */
   unsubscribe: z.boolean(),
+  /** The copy its rule sent elsewhere, and whether it went (`unknown`: the answer never came). */
+  forwarded: z.object({ to: held, status: z.enum(['done', 'failed', 'unknown']) }).nullable(),
   reason: held,
   confidence: z.number().nullable(),
   model: z.string().nullable(),

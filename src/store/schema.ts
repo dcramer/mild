@@ -46,7 +46,21 @@ export const DECISION_OUTCOMES = ['none', 'done', 'skipped', 'failed', 'unknown'
  * `digest`: a digest put into the mailbox, which changes no message Mild recorded. `send`: mail the person sent through Mild.
  * `read` and `unread`: the person's own press in Inbox, as is an `archive` with no decision.
  */
-export const ACTION_TYPES = ['archive', 'spam', 'label', 'undo', 'unsubscribe', 'filter', 'unfilter', 'digest', 'send', 'read', 'unread', 'draft'] as const;
+export const ACTION_TYPES = [
+  'archive',
+  'spam',
+  'label',
+  'undo',
+  'unsubscribe',
+  'filter',
+  'unfilter',
+  'digest',
+  'send',
+  'read',
+  'unread',
+  'draft',
+  'forward',
+] as const;
 export const ACTION_STATUSES = ['pending', 'done', 'failed', 'unknown', 'undone'] as const;
 /** `learned`: Mild made it (blocking a sender). */
 export const RULE_SOURCES = ['user', 'learned', 'correction'] as const;
@@ -434,6 +448,8 @@ export const rules = pgTable(
     subscription: text('subscription', { enum: SUBSCRIPTION_ACTIONS }).notNull().default('preserve'),
     markRead: boolean('mark_read').notNull().default(false),
     condition: text('condition'), // a condition in the user's words; needs label_id
+    // Where to send a copy of new mail it decides, encrypted JSON: an address the person gave (src/actions/forward.ts).
+    forward: text('forward'),
     source: text('source', { enum: RULE_SOURCES }).notNull(),
     hits: integer('hits').notNull().default(0),
     createdAt: time('created_at').notNull(),

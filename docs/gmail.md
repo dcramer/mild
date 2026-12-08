@@ -65,5 +65,5 @@ In any mode a token also ends when revoked, after six months unused, when the pa
 | **Mute** | Not in the API. Mild keeps its own and archives each later reply ([inbox.md](inbox.md#the-readers-presses)). |
 | **Snooze** | Not in the API. |
 | **"People I've emailed"** | Not in the API. Mild searches sent mail per address and caches it. |
-| **Forward** | Needs a verified forwarding address. Mild doesn't forward. |
+| **Forward** | Needs a verified forwarding address, which only a Workspace admin's service account can add (`gmail.settings.sharing`). Mild forwards by sending a copy itself, for a rule that says to ([architecture.md](architecture.md#rules)). |
 | **Delete** | Trash is possible, permanent deletion needs full access. Mild does neither. |

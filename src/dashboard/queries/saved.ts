@@ -15,7 +15,7 @@ import {
   lte,
   max,
   messages,
-  ne,
+  notInArray,
   or,
 } from '../../store/query.ts';
 import type { Sql } from '../../store/sql.ts';
@@ -62,7 +62,7 @@ export async function keptOut(
         db
           .select({ id: max(latest.id) })
           .from(latest)
-          .where(and(eq(latest.decisionId, decisions.id), ne(latest.type, 'unsubscribe'))),
+          .where(and(eq(latest.decisionId, decisions.id), notInArray(latest.type, ['unsubscribe', 'forward']))),
       ),
     )
     .where(

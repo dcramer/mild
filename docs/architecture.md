@@ -52,6 +52,11 @@ Details that matter:
 - **Rules Mild writes itself** (only when it blocks) never hide mail from someone the person has written to.
 - **A rule whose label was removed** does nothing.
 - **The rule dialog** opens on the rule in words, filled in by the person's model from what they said (`POST /api/rules/draft`, recorded in `rule_drafts`). Its only extra tool looks up senders already in the record. Nothing is made until the person adds it.
+- **Forward to** (decided 2026-12-08, mainly for receipts to an expense address) sends a copy of new mail the rule decides, as Gmail's Forward would (text, HTML and files), from that mailbox (`src/work/forward.ts`). Gmail's own forwarding needs a verified address, which its API doesn't offer a personal account. The risk is someone with the person's Mild session quietly sending their mail elsewhere, so:
+  - it's only for someone with a security key ([below](#who-may-use-it)), and a rule that forwards is made or changed only with the key checked in the last five minutes;
+  - the rule names a sender or domain, and waits for no model (no condition in words, no label to wait for); the model never fills the address in;
+  - it forwards only new mail, while Mild is on, with Inbox on and the mailbox allowed to send, and only mail that passed DMARC, so a forged receipt can't send itself anywhere; never mail the rule was applied to in the inbox;
+  - every try is a `forward` action of the decision, sent or refused with why, and Activity says it on the row. One Message-ID per message and address, so a pass run again never sends twice. A rule that forwards is never a Gmail filter.
 
 ### Message facts
 
@@ -239,6 +244,7 @@ One Next.js app serves the API (`src/dashboard/`) and the page (`web/`), under `
 - **Someone signed in with Google as a connected account.** One sign-in both grants Mild access and proves ownership. The first person owns the install. Who may sign in is set by the Google client (test users, or anyone once published); Mild keeps no list of its own.
 - **Each person sees only their own.** A request gets only its person's database, through `People.open(id)`. Every query filters by scope, `?mailbox=` only narrows, and a write to someone else's data is refused as if the thing didn't exist.
 - **Sessions** are a signed cookie, 30 days, renewed daily while used. Removing the mailbox ends it.
+- **Security keys** (passkeys or hardware keys, WebAuthn, `src/dashboard/security-key.ts`), decided 2026-12-08 so that a stolen session can't make Mild forward mail. Optional; forwarding needs one. With a key, every `/api/` route but the check, the session and signing out answers 403 until the key is checked in that browser, once a day (`sift_key`, a signed cookie), and a write marked `fresh` (adding or removing a key, a rule that forwards) wants a check in the last five minutes. The first key is added only straight after signing in with Google again (`/auth/login?for=key`); an emailed link was rejected, since anyone with the session can read the inbox. Google may sign someone already signed in to it straight through. A key works only at the address it was added at, and never at an address by number (127.0.0.1).
 - **Google returns a browser only to `localhost` or HTTPS on a real domain**, so a server is reached through `tailscale serve`. The client must be a Web application.
 - **Checks:** only this machine's own names (against DNS rebinding), and every write from the page itself (Origin, JSON, a custom header).
 - **Public pages:** `/terms`, `/privacy` and `/security`, only with `MILD_CLOUD=true`, for a Mild run as a service for others. Questions go to the repo's issues until there's an address.

@@ -28,6 +28,11 @@ function Happened({ row, stacked, labelled }: { row: DecisionRow; stacked?: bool
         </span>
       )
     ) : null;
+  // A copy sent out of the mailbox is never left to be guessed at: said on every row it went from, and when it did not go.
+  const sent = row.forwarded
+    ? `${row.forwarded.status === 'done' ? 'Forwarded' : row.forwarded.status === 'failed' ? 'Not forwarded' : 'Maybe forwarded'} to ${reveal(row.forwarded.to)}`
+    : null;
+  const forwarded = sent ? stacked ? <Sub>{sent}</Sub> : <span className="text-muted-foreground"> · {sent}</span> : null;
   const what = (
     <>
       <Does action={row.disposition} struck={tone === 'undone'}>
@@ -35,6 +40,7 @@ function Happened({ row, stacked, labelled }: { row: DecisionRow; stacked?: bool
       </Does>
       {row.byUser ? <span className="text-muted-foreground/70"> · you</span> : null}
       {label}
+      {forwarded}
     </>
   );
   if (tone === 'undone') return <span className="text-muted-foreground line-through">{what}</span>;

@@ -24,7 +24,8 @@ import { Button, Check, Dialog, Does, Failure, Field, FieldGroup, Form, Input, N
 import { useFilterOffer } from './gmail-filter.tsx';
 import { DescribeStep } from '@/components/describe.tsx';
 import { reveal } from '@/lib/reveal.ts';
-import { useRules } from '@/lib/api/reads.ts';
+import { useRules, useSession } from '@/lib/api/reads.ts';
+import { withKey } from '@/lib/security-key.ts';
 
 const BY = [
   ['from', 'from'],
@@ -68,6 +69,7 @@ interface RuleNow extends RuleStart {
   when: string;
   markRead: boolean;
   unsubscribe: boolean;
+  forward: string;
 }
 
 /** A rule as it stands. An extra its label brings is shown as the rule's: what the rule does either way. */
@@ -84,6 +86,7 @@ function ruleNow(rule: RuleSummary): RuleNow {
     when: rule.when ?? '',
     markRead: rule.markRead,
     unsubscribe: rule.unsubscribe,
+    forward: reveal(rule.forward) ?? '',
   };
 }
 
@@ -96,6 +99,7 @@ const bodyOf = (rule: RuleSummary): RuleBody => ({
   ...(rule.kind !== 'label' && rule.markRead ? { markRead: true } : {}),
   ...(rule.kind !== 'label' && rule.unsubscribe ? { unsubscribe: true } : {}),
   ...(rule.when === null ? {} : { when: rule.when }),
+  ...(rule.forward === null ? {} : { forward: reveal(rule.forward) }),
   name: reveal(rule.name) ?? '',
 });
 
@@ -147,6 +151,9 @@ export function RuleDialog({
   const [then, setThen] = useState<'' | Action>(start?.action ?? '');
   const [markRead, setMarkRead] = useState(now?.markRead ?? false);
   const [unsubscribe, setUnsubscribe] = useState(now?.unsubscribe ?? false);
+  // Never filled in by the model: only the reader says where their mail goes.
+  const [forward, setForward] = useState(now?.forward ?? '');
+  const keyed = useSession().data?.keys === true;
   const [offer, setOffer] = useState<{ id: string; filter: RuleFilter } | null>(null);
   // A rule being changed has likely seen the inbox already.
   const [applyNow, setApplyNow] = useState(!editing);
@@ -240,6 +247,7 @@ export function RuleDialog({
     ...(!chosen && markRead ? { markRead } : {}),
     ...(!chosen && unsubscribe ? { unsubscribe } : {}),
     ...(chosen && condition.trim() !== '' ? { when: condition.trim() } : {}),
+    ...(!waitsFor && forward.trim() !== '' ? { forward: forward.trim() } : {}),
     // Sent empty too: a rule this replaces is called what the reader left here.
     name: name.trim(),
   });
@@ -262,7 +270,7 @@ export function RuleDialog({
         () => toast('Rule put back'),
       );
     run(
-      () => api.editRule(rule.id, body()),
+      () => withKey(() => api.editRule(rule.id, body())),
       () => {
         toast(addedWords(said(), labels, { name, when: condition }), { kind: 'Rule changed', undo: putBack });
         if (applyNow && moves) openRule(rule.id, true);
@@ -286,7 +294,7 @@ export function RuleDialog({
       );
     run(
       async () => {
-        added = await api.addRule({ ...body(), ...(proposal === undefined ? {} : { proposal }) });
+        added = await withKey(() => api.addRule({ ...body(), ...(proposal === undefined ? {} : { proposal }) }));
       },
       () => {
         // Removing a rule that replaced another would not bring the other back, so only a new one can be undone.
@@ -481,6 +489,29 @@ export function RuleDialog({
                 </Check>
               </Field>
             ) : null}
+          </FieldGroup>
+        )}
+        {waitsFor ? null : (
+          <FieldGroup title="Forward">
+            <Field
+              inline
+              label="Forward to"
+              hint={
+                keyed
+                  ? 'New mail it matches is sent there while Mild is on, if its sender is proven. Saving asks for your security key.'
+                  : 'Add a security key in Settings to forward mail.'
+              }
+            >
+              <Input
+                className="w-full"
+                type="email"
+                aria-label="Forward to"
+                placeholder="optional: receipts@example.com"
+                disabled={!keyed && forward === ''}
+                value={forward}
+                onChange={(event) => setForward(event.target.value)}
+              />
+            </Field>
           </FieldGroup>
         )}
       </Form>

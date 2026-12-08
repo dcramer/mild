@@ -26,7 +26,7 @@ export function KeyCheckScreen({ onChecked }: { onChecked: () => void }) {
     <Entry>
       <p className="statement">Use your security key.</p>
       <p className="text-muted-foreground">Mild asks for it once a day.</p>
-      {keysWork() ? null : <Failure>This browser can't use security keys. Open Mild in one that can.</Failure>}
+      {keysWork() ? null : <p className="text-muted-foreground">This browser can't use security keys. Open Mild in one that can.</p>}
       <Failure>{error}</Failure>
       <div className="flex flex-wrap gap-3">
         <Button variant="mark" size="lg" onClick={check} disabled={busy || !keysWork()}>

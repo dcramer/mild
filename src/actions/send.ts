@@ -7,6 +7,7 @@ import type { Sql } from '../store/sql.ts';
 import { Refusal } from '../refusal.ts';
 import { reportError } from '../telemetry.ts';
 import type { Mailbox } from './mailbox.ts';
+import { PLAIN_ADDRESS } from '../triage/rule.ts';
 
 interface Party {
   address: string;
@@ -29,12 +30,12 @@ export interface Outgoing {
   bcc: Party[];
   subject: string;
   text: string;
+  /** The same as HTML, sent beside the text: only what Mild forwards, never what a person writes. */
+  html?: string;
   inReplyTo?: string;
   references?: string[];
 }
 
-/** Plain ASCII, as a dot-atom local part and a domain of labels: nothing a header could be broken out of. */
-const ADDRESS = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const MESSAGE_ID = /^<[\x21-\x3b\x3d\x3f-\x7e]+@[\x21-\x3b\x3d\x3f-\x7e]+>$/;
 const PRINTABLE = /^[\x20-\x7e]*$/;
 /** A header line may be 998 characters; a longer subject goes as encoded words, a line each. */
@@ -52,7 +53,7 @@ function headerText(value: string, what: string): string {
 }
 
 function address(value: string): string {
-  if (!ADDRESS.test(value)) throw new Refusal(`${JSON.stringify(value)} is not an address Mild can send to.`);
+  if (!PLAIN_ADDRESS.test(value)) throw new Refusal(`${JSON.stringify(value)} is not an address Mild can send to.`);
   return value;
 }
 
@@ -103,11 +104,18 @@ export function buildMessage(mail: Outgoing, id: string, at: number, attached: r
     ...(mail.references?.length ? [`References: ${mail.references.map(messageId).join('\r\n ')}`] : []),
     'MIME-Version: 1.0',
   ];
-  const text = leaf(['Content-Type: text/plain; charset=UTF-8'], Buffer.from(mail.text.replaceAll(/\r\n?/g, '\n').replaceAll('\n', '\r\n')));
+  const plainText = leaf(['Content-Type: text/plain; charset=UTF-8'], Buffer.from(mail.text.replaceAll(/\r\n?/g, '\n').replaceAll('\n', '\r\n')));
+  const text = mail.html === undefined ? plainText : alternative(plainText, leaf(['Content-Type: text/html; charset=UTF-8'], Buffer.from(mail.html)));
   if (attached.length === 0) return `${headers.join('\r\n')}\r\n${text}`;
   const boundary = `mild-${randomBytes(12).toString('hex')}`;
   const parts = [text, ...attached.map((file) => leaf(fileHeaders(file), file.data))];
   return `${headers.join('\r\n')}\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n${parts.map((p) => `--${boundary}\r\n${p}`).join('')}--${boundary}--\r\n`;
+}
+
+/** Text and HTML of the same message, for the reader to show one: the last it can, by RFC 2046. */
+function alternative(text: string, html: string): string {
+  const boundary = `mild-alt-${randomBytes(12).toString('hex')}`;
+  return `Content-Type: multipart/alternative; boundary="${boundary}"\r\n\r\n--${boundary}\r\n${text}--${boundary}\r\n${html}--${boundary}--\r\n`;
 }
 
 /** A part's headers and its bytes as base64, in lines of 76. */
@@ -155,6 +163,12 @@ function sentHeaders(mail: Outgoing, id: string, at: number): Record<string, str
 
 type SendDeps = { db: Sql; mailbox: Mailbox; now?: () => number };
 
+/** A copy of a message a rule forwards (src/actions/forward.ts): recorded as a `forward` of that message, for the decision that said to. */
+interface Forwarding {
+  messageId: string;
+  decisionId: number;
+}
+
 /**
  * Send what the person wrote, as them, and return Gmail's id for it and its conversation. Only for someone with Inbox on,
  * from a mailbox Google let Mild send from, as one of that mailbox's own addresses. Written to the audit log before the call
@@ -163,7 +177,7 @@ type SendDeps = { db: Sql; mailbox: Mailbox; now?: () => number };
  */
 export async function sendMail(
   deps: SendDeps,
-  sending: { accountId: string; id: string; threadId?: string; mail: Outgoing; attach?: () => Promise<Attached[]> },
+  sending: { accountId: string; id: string; threadId?: string; mail: Outgoing; attach?: () => Promise<Attached[]>; byRule?: Forwarding },
 ): Promise<{ id: string; threadId: string }> {
   const { db, mailbox } = deps;
   const now = deps.now ?? Date.now;
@@ -185,13 +199,14 @@ export async function sendMail(
   };
 
   const ours = (payload: ActionPayload) => payload.send?.messageId === id;
+  const type = sending.byRule ? 'forward' : 'send';
   // A try Gmail took whose answer never reached the page: the press is answered with what went, never sent again.
-  if ((await openTries(db, 'send', ours, true)).length > 0) {
+  if ((await openTries(db, type, ours, true)).length > 0) {
     const went = await mailbox.findByMessageId(id);
     if (!went) throw new Refusal('This mail has gone already.');
     return await keep({ ...went, labelIds: ['SENT'] });
   }
-  const earlier = await openTries(db, 'send', ours);
+  const earlier = await openTries(db, type, ours);
   if (earlier.length > 0) {
     const found = await mailbox.findByMessageId(id);
     if (!found && earlier.some((t) => t.status === 'pending' || at - t.at < SETTLE_MS))
@@ -206,8 +221,9 @@ export async function sendMail(
     db,
     {
       accountId,
-      messageId: null,
-      type: 'send',
+      messageId: sending.byRule?.messageId ?? null,
+      type,
+      ...(sending.byRule ? { decisionId: sending.byRule.decisionId } : {}),
       payload: {
         add: [],
         remove: [],

@@ -13,7 +13,8 @@ The working list for Mild. Remove an item when it lands; add what you find. What
 - [ ] **Unsubscribe.** Lists that need an email sent or a page opened are skipped: show their link for the user to open. Show on Labels and Rules how many senders each has unsubscribed from. Say plainly, before Mild is turned on, which labels will start unsubscribing.
 - [ ] **What an answer cannot do.** An answer cannot block or unsubscribe; decide whether those belong on the label only.
 - [ ] **Flag as an extra.** Star or mark important, beside mark read and unsubscribe.
-- [ ] **Custom actions**, such as forwarding phishing to a security address. Forwarding needs permission to send or a verified forwarding address, and AGENTS.md's rule against forwarding would have to say when it is allowed; decide both before building it.
+- [ ] **A summary of what was forwarded**, now each forward is only a line in Activity (David, 2026-12-08: maybe later).
+- [ ] **Forwarding with Inbox off.** It sends from Inbox's copy of the text, and `sendMail` wants Inbox on.
 - [ ] **Is Gmail's importance marker worth anything?** A rule can ask for it; the model is not shown it. Measure on real answers how often mail the user kept was marked and mail they let go was not, before suggesting it in a rule or weighing it in the prompt.
 - [ ] **Per-label trust.** Let Mild act on some labels while the rest stay suggestions, with each person's switch kept as a kill switch. Each label already shows how often Mild has been right about it.
 - [ ] **Show blocked senders plainly.** Today they are found only by filtering Rules to the ones Mild made. A label set to block will block a real sender whose security notice it mislabels.

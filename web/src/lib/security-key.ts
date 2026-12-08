@@ -40,11 +40,12 @@ export async function addKey(): Promise<boolean> {
 }
 
 /** `work`, and if Mild wants the key just before it, the key and then `work` again. */
-export async function withKey<T>(work: () => Promise<T>): Promise<T | null> {
+export async function withKey<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
     if (!(error instanceof Refused) || error.key !== 'fresh') throw error;
-    return (await checkKey()) ? await work() : null;
+    if (!(await checkKey())) throw new Error('This needs your security key.', { cause: error });
+    return await work();
   }
 }

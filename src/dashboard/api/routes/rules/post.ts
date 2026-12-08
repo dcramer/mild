@@ -5,7 +5,7 @@ import { madeFromProposal } from '../../../../store/proposals.ts';
 import { listRules, setRule } from '../../../../store/rules.ts';
 import { RuleFilter } from '../../../types.ts';
 import { id, redecide, self, write } from '../../route.ts';
-import { ruleBody, saysEnough, saysOf } from '../../shared/rules.ts';
+import { changesForwarding, mayForward, ruleBody, saysEnough, saysOf } from '../../shared/rules.ts';
 import { Refusal } from '../../../../refusal.ts';
 
 export default write({
@@ -22,8 +22,10 @@ export default write({
    */
   reply: z.object({ id: z.string(), replaced: z.boolean(), redecided: z.number(), filter: RuleFilter.nullable() }),
   touches: self,
+  fresh: changesForwarding,
   run: async (ctx, { match, proposal, ...rule }) => {
     const { db, now } = ctx;
+    await mayForward(ctx, rule);
     const { created, replaced } = await db.transaction(async (tx) => {
       // First: making the rule also settles any proposal for exactly that mail.
       if (proposal !== undefined && !(await madeFromProposal(tx, proposal, now()))) throw new Refusal('That proposal is no longer open.');

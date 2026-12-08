@@ -152,6 +152,7 @@ export function Rules({ loading: loadingRows }: { loading: ReactNode }) {
                     <FilterMark rule={rule} />
                   </span>
                   {rule.when ? <Sub className="whitespace-normal">only when it is {rule.when}</Sub> : null}
+                  {rule.forward ? <Sub className="whitespace-normal">forwarded to {reveal(rule.forward)}</Sub> : null}
                 </Td>
                 <Td phone="hide" num className="md:w-28">
                   {count(rule.hits)}

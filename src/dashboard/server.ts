@@ -221,7 +221,8 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
         if (!body.success) return json(400, { error: refusedBy(body.error) });
         const refused = await refusal(handler, ctx, body.data, whole, person !== null);
         if (refused) return json(refused.status, { error: refused.error });
-        if (handler.fresh && keyed && (keyCheckedAt === null || now() - keyCheckedAt > FRESH_KEY_MS))
+        const fresh = handler.fresh === true || (handler.fresh !== undefined && (await handler.fresh(ctx, body.data)));
+        if (fresh && keyed && (keyCheckedAt === null || now() - keyCheckedAt > FRESH_KEY_MS))
           return json(403, { error: 'Use your security key again first.', key: 'fresh' });
         const result: unknown = await handler.run(ctx, body.data, whole);
         if (result === null) return json(400, { error: 'That request is not well formed.' });

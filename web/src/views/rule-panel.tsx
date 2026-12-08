@@ -408,6 +408,7 @@ export function RulePanel({
               </span>
             ))}
           </Fact>
+          {rule.forward ? <Fact term="Forwarded to">{reveal(rule.forward)}</Fact> : null}
           <Fact term="Made by">
             {madeBy(rule.source)}, {shortDate(rule.createdAt)}
           </Fact>

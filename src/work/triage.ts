@@ -41,6 +41,8 @@ export type TriageDeps = {
    * gone through. Omitted in tests and tools that must not reach the network.
    */
   unsubscribe?: (accountId: string, messageId: string) => Promise<UnsubscribeOutcome>;
+  /** Sends a copy where the rule that decided new mail says to, after its mailbox change, while Mild is on (src/work/forward.ts). */
+  forward?: (facts: MessageFacts, ruleId: string, decisionId: number) => Promise<unknown>;
   now?: () => number;
   /** Start nothing new from this time on; the report says when work was left. */
   until?: number;
@@ -381,6 +383,9 @@ export async function deciderFor(
     )
       report.blocked++;
     if ((status === 'done' || status === 'none') && decision.subscription === 'unsubscribe') await leaveList(deps, report, facts);
+    // New mail only, decided by a rule alone, carried out because Mild is on: never what a press applied to the inbox.
+    if ((status === 'done' || status === 'none') && into === mailbox && !pressed && decision.stage === 'rules' && decision.ruleId && deps.forward)
+      await deps.forward(facts, decision.ruleId, decisionId).catch(reportError);
     return 'decided';
   };
   return {
