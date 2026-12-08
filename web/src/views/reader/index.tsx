@@ -1,7 +1,9 @@
 'use client';
-import { ArchiveIcon, BanIcon, MailIcon, ReplyAllIcon, ReplyIcon, ShieldAlertIcon, TagIcon } from 'lucide-react';
+import { ArchiveIcon, BanIcon, BellIcon, BellOffIcon, MailIcon, ReplyAllIcon, ReplyIcon, ShieldAlertIcon, TagIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { useAction } from '@/components/action.ts';
 import { useMailPress } from '@/components/mail.tsx';
+import { api } from '@/lib/api/endpoints.ts';
 import { RuleDialog } from '@/components/rule-dialog.tsx';
 import { readMessageAhead, useManage, useMessage } from '@/lib/api/reads.ts';
 import { useCompose } from '@/lib/compose.ts';
@@ -10,7 +12,7 @@ import type { MessageRef } from '@/lib/open-messages.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { messageKey } from '@/lib/rows.ts';
 import { standingStart } from '@/lib/rule-start.ts';
-import { Blank, Loading, Note, Reader, ReaderBar, type Thumb } from '@/system';
+import { Blank, Loading, Note, Reader, ReaderBar, type Thumb, useToast } from '@/system';
 import { useConversation } from './conversation.ts';
 import { Arriving } from './messages.tsx';
 import { OpenedMessage } from './opened-message.tsx';
@@ -99,6 +101,15 @@ export function MessageReader({
   const spam = () => pressed && press([pressed], 'spam', done);
   const blockSender = () => pressed && data && block([{ ...pressed, from: data.fromAddress }], done);
   const unread = () => pressed && press([pressed], 'unread', onBack);
+  const mute = () => pressed && press([pressed], 'mute', done);
+  const { hide } = useAction();
+  const toast = useToast();
+  // What Mute archived stays archived, as in Gmail: only later replies come to the inbox again.
+  const unmute = () => {
+    if (!data || !threadId) return;
+    toast('Unmuted');
+    hide([], 'Could not unmute it', () => api.unmute(data.accountId, threadId));
+  };
   const [labelling, setLabelling] = useState(false);
   // In Inbox, as the bar and the foot of the conversation have them, but Label in Mark unread's place: the answer's
   // dropdown as a sheet the thumb reaches. Label and Reply all (or Reply, when it would go to no one more) act on the newest, once it has loaded; a digest has neither.
@@ -143,6 +154,9 @@ export function MessageReader({
                 icon: <BanIcon aria-hidden />,
               },
               { label: 'Mark unread', key: 'Shift+u', disabled: !pressed, onPress: unread, icon: <MailIcon aria-hidden /> },
+              data?.muted
+                ? { label: 'Unmute', key: 'Shift+m', onPress: unmute, icon: <BellIcon aria-hidden /> }
+                : { label: 'Mute', key: 'Shift+m', disabled: !pressed || !data, onPress: mute, icon: <BellOffIcon aria-hidden /> },
             ]
           : []
       }

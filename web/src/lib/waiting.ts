@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
  * loading the copy of the inbox, which loads only where Inbox is on.
  */
 
-export type Change = 'archive' | 'spam' | 'read' | 'unread';
+export type Change = 'archive' | 'spam' | 'read' | 'unread' | 'mute';
 /** Why a press came back: Mild refused it, or Gmail did not take all of it. */
 export interface Failed {
   change: Change;
@@ -43,6 +43,7 @@ const FAILED = {
   spam: ['Could not mark it spam', 'Could not mark them spam'],
   read: ['Could not mark it read', 'Could not mark them read'],
   unread: ['Could not mark it unread', 'Could not mark them unread'],
+  mute: ['Could not mute it', 'Could not mute them'],
 } as const;
 
 /** Told each press that came back, wherever it was made, until the returned function is called. */

@@ -290,6 +290,52 @@ describe('reading mail', () => {
   });
 });
 
+describe('muting a conversation', () => {
+  it('archives it, sends each later reply to the archive with Mild off, and Unmute lets the next one in', async () => {
+    const { box, me, arrives } = await withInbox();
+    const first = box.deliver({ from: 'list@example.com', subject: 'Plans' });
+    const other = box.deliver({ from: 'ada@example.com', subject: 'Lunch?' });
+    await arrives();
+
+    const muted = await me.call('POST', '/api/mail/change', { accountId: ME, messageIds: [first], change: 'mute' });
+    expect(muted.body).toEqual({ actions: [expect.any(Number)], missed: 0 });
+    expect(box.labelsOf(first)).not.toContain('INBOX');
+    expect((await me.call('GET', `/api/message?id=${first}`)).body).toMatchObject({ muted: true });
+    expect((await me.call('GET', `/api/message?id=${other}`)).body).toMatchObject({ muted: false });
+
+    const reply = box.deliver({ from: 'bo@example.com', subject: 'Re: Plans', threadId: first });
+    await arrives();
+    expect(box.labelsOf(reply)).not.toContain('INBOX');
+    expect(box.labelsOf(other)).toContain('INBOX');
+    expect(threadsOf(await me.call('GET', '/api/mail/threads')).map((t) => t.threadId)).toEqual([other]);
+
+    expect((await me.call('POST', '/api/mail/unmute', { accountId: ME, threadId: first })).status).toBe(200);
+    expect((await me.call('GET', `/api/message?id=${first}`)).body).toMatchObject({ muted: false });
+    expect(box.labelsOf(first)).not.toContain('INBOX');
+    const next = box.deliver({ from: 'bo@example.com', subject: 'Re: Plans', threadId: first });
+    await arrives();
+    expect(box.labelsOf(next)).toContain('INBOX');
+  });
+
+  it('lets in a reply sent to the person alone, or one that names them where nothing before it did, as Gmail does', async () => {
+    const { box, me, arrives } = await withInbox();
+    const first = box.deliver({ from: 'list@example.com', subject: 'Plans' });
+    await arrives();
+    await me.call('POST', '/api/mail/change', { accountId: ME, messageIds: [first], change: 'mute' });
+
+    const named = box.deliver({ from: 'bo@example.com', to: 'list@example.com', cc: ME, subject: 'Re: Plans', threadId: first });
+    const alone = box.deliver({ from: 'cy@example.com', to: ME, subject: 'Re: Plans', threadId: first });
+    await arrives();
+    expect(box.labelsOf(named)).toContain('INBOX');
+    expect(box.labelsOf(alone)).toContain('INBOX');
+
+    // Named before, so naming them again is the conversation going on.
+    const again = box.deliver({ from: 'bo@example.com', to: 'list@example.com', cc: ME, subject: 'Re: Plans', threadId: first });
+    await arrives();
+    expect(box.labelsOf(again)).not.toContain('INBOX');
+  });
+});
+
 describe('changing mail', () => {
   it('archives and marks read in Gmail, as the record then says, and Undo puts it back', async () => {
     const { box, me, arrives } = await withInbox();

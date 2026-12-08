@@ -23,6 +23,7 @@ Cheapest first. Each step names a label or passes; the first answer wins.
 | Step | Where | Cost | Status |
 | --- | --- | --- | --- |
 | Gmail filters | Gmail, even while Mild is down | none | built, when the person asks per rule |
+| Mute | `src/triage/muted.ts` | one indexed read | built |
 | Rules | `src/triage/stages/rules.ts` | none | built |
 | Small classifier | `src/triage/stages/classifier.ts` | ~$0.0001 | built, no provider wired |
 | Model | `src/triage/stages/model.ts`, `src/model/` | one call | built; used only with Mild off so far |
@@ -31,6 +32,7 @@ Cheapest first. Each step names a label or passes; the first answer wins.
 - **When the model isn't sure, the answer is `review`**: the message stays and the person is asked.
 - **A failed model call decides nothing.** The message is tried again next pass. After three failures that were its own fault (`MAX_ATTEMPTS`), only rules run on it, and otherwise it goes to For review as Unlabelled. Provider errors that say nothing about the message don't count; three in a row mean the provider is down, and the pass stops asking. Each call has a 60-second timeout and no retries inside the SDK.
 - **With no model connected**, mail no rule covers waits undecided.
+- **A reply in a conversation the person muted is archived**, with no label, and carried out Mild on or off since the mute was their press (David, 2026-12-08). As in Gmail, it comes to the inbox instead when sent to them alone, or when it names them in To or Cc where nothing earlier in the conversation did.
 
 ### Rules
 

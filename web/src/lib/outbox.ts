@@ -7,7 +7,7 @@ import { changeCopied, copied, copiedKey, lastWrite, opened } from './copy.ts';
 import { type Sealed, device, seal, unseal } from './device.ts';
 import { reportError } from './telemetry.ts';
 import { type Change, tellFailed, tellWaiting } from './waiting.ts';
-import { isMailThreads } from './api/keys.ts';
+import { isMailThreads, keys } from './api/keys.ts';
 
 /**
  * Inbox's presses on the way to Gmail (docs/sync.md): kept on the device before anything is shown, so a press is never
@@ -63,7 +63,7 @@ const entries = new Map<string, Entry>();
 const outcomes = new Map<string, { sent: (seq: number) => void; refused: (error: Error) => void }>();
 const listeners = new Set<() => void>();
 function told() {
-  const hidden = new Set([...entries.values()].filter((e) => e.change === 'archive' || e.change === 'spam').flatMap((e) => e.keys));
+  const hidden = new Set([...entries.values()].filter((e) => e.change !== 'read' && e.change !== 'unread').flatMap((e) => e.keys));
   tellWaiting({ waiting: entries.size, hidden });
   for (const listener of listeners) listener();
 }
@@ -156,6 +156,11 @@ function settle(id: string, refused: string | null, seq: number) {
   told();
   // A list that is not the copy's shows what Mild did once it loads again.
   if (refused === null) void queryClientFor().invalidateQueries({ predicate: (query) => isMailThreads(query.queryKey[0]) });
+  // The reader says whether a conversation is muted.
+  if (refused === null && entry.change === 'mute') {
+    const muted = new Set(entry.conversations.flatMap((c) => c.messageIds.map((id) => keys.message(c.accountId, id))));
+    void queryClientFor().invalidateQueries({ predicate: (query) => muted.has(String(query.queryKey[0])) });
+  }
   pump();
 }
 

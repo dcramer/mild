@@ -14,6 +14,8 @@ import { blockSender, countRuleHit, listRules } from '../store/rules.ts';
 import { cachedCorrespondent } from '../store/senders.ts';
 import { passedDmarc } from '../triage/features.ts';
 import { triage } from '../triage/pipeline.ts';
+import { mutedDecision } from '../triage/muted.ts';
+import { mutedBefore } from '../store/muted.ts';
 import { priorRule, rulesStage, settle } from '../triage/stages/rules.ts';
 import { readsMessage } from '../triage/rule.ts';
 import { type Evidence, type Judge, type JudgeFailure, describeFailure, modelStage } from '../triage/stages/model.ts';
@@ -332,7 +334,10 @@ export async function deciderFor(
   const decideOne = async ({ facts, suggestOnly, applyRule, outOfTries }: QueuedMessage, prior: Prior | undefined, span: Traced): Promise<Decided> => {
     const started = performance.now();
     runId = undefined;
-    const decision = outOfTries ? unjudged(await decideByRules(facts)) : await decide(facts);
+    // The person muted the conversation: nothing cheaper or dearer is asked.
+    const muted = await mutedBefore(db, account.id, facts.threadId, facts.receivedAt);
+    const byMute = muted ? mutedDecision(facts, muted.addressed) : null;
+    const decision = byMute ?? (outOfTries ? unjudged(await decideByRules(facts)) : await decide(facts));
     if ('unfinished' in decision) {
       span.set({ 'sift.outcome': 'unfinished' });
       // Not asked, because the provider is down: it stays in the queue, unrecorded, for the next pass.
@@ -349,8 +354,9 @@ export async function deciderFor(
     // With no model, mail no rule covers is not anyone's to answer yet: it stays in the queue, unrecorded, for a
     // model once one is connected, or a rule added meanwhile. A model's own "unsure" is recorded and asked about.
     if (decision.stage === 'fallback' && !model && !outOfTries) return 'waits';
-    // The user applied this rule to their inbox and the model has now said what the mail is: theirs to carry out, Mild on or off.
-    const pressed = applyRule !== null && decision.ruleId === applyRule && Boolean(box);
+    // The user applied this rule to their inbox and the model has now said what the mail is, or muted the conversation:
+    // theirs to carry out, Mild on or off.
+    const pressed = (byMute !== null || (applyRule !== null && decision.ruleId === applyRule)) && Boolean(box);
     const into = pressed ? box : suggestOnly ? null : mailbox;
     const act = Boolean(into);
     const decisionId = await recordDecision(db, account.id, facts.messageId, decision, {

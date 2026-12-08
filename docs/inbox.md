@@ -21,7 +21,7 @@ Every list shows all of a person's mailboxes unless the switcher narrows it to o
 Conversations, newest first, one line each as in Gmail: who, how many, subject and preview, and when. A yellow question mark marks mail Mild couldn't place. Unread is bold.
 
 - **Pointing at a row** shows Mild's label with a meter, a dropdown to change it, and Archive, Spam and Block sender. The label has no column of its own, so the subject keeps the room.
-- **Selected rows** get Archive, Spam, Block, Mark read and Mark unread. Label for selected rows isn't built.
+- **Selected rows** get Archive, Spam, Block, Mark read, and under More, Mark unread and Mute. Label for selected rows isn't built.
 - **Rules Mild proposes** appear as rows from Mild, with Make a rule… and Dismiss.
 - **Keys** follow Gmail's, except a key that changes mail is held with Shift: J/K, O or Enter, X, Shift+E, Shift+I, Shift+U, C, /, Z; in the reader R, A, F.
 - **On a phone** a row is three lines with no check. Swipe left to archive, right to label; hold to select.
@@ -63,7 +63,7 @@ One reader for every list (`web/src/views/reader/index.tsx`). It opens in the li
 - **Inbox opens a conversation**, oldest first. The newest and unread messages start open; others fold to sender, first line and time. Past five, the middle folds into "N more". Opening marks it read.
 - **Files** are listed by name under the text. Each is fetched from Gmail when pressed and always downloaded, never shown at Mild's address, since an HTML or SVG file would run as the page. It's streamed, since Vercel caps unstreamed bodies at 4.5 MB. Mild keeps only names.
 - **Pictures the HTML draws** (`cid:`) are fetched once after the text is kept, sealed beside it, and drawn as `data:`, so opening mail asks Gmail nothing and tells the sender nothing. Up to 1 MB each and 5 MB a message; larger ones are listed as files.
-- **The bar:** back, Archive, Spam, Block sender, Mark unread, "3 of 19", previous and next, then Mild's answer for the newest message (one press to agree), Why, Keep as …, and the history.
+- **The bar:** back, Archive, Spam, Block sender, Mark unread, Mute (Unmute once muted), "3 of 19", previous and next, then Mild's answer for the newest message (one press to agree), Why, Keep as …, and the history.
 - **Inbox shows nothing beside the conversation.** Other lists add a column with what Mild saw, the sender, their other waiting mail and history.
 - **Answering:** Reply all, Reply and Forward under the conversation answer the newest message, the person's own included, as Gmail's do; each open message has its own. Where Reply all would reach no one extra, the press is Reply.
 
@@ -124,4 +124,5 @@ Archive, Spam, Read and Unread (`POST /api/mail/change`) go through the executor
 - **Archive and Spam also record the row's label as the person's answer** (David's choice). Where the label does what was pressed, Mild carries out the label's own action instead, so the mail gets its Gmail label and digest. Otherwise the label is recorded and the press goes ahead as pressed.
 - **Block** gives each sender the Blocked standing and marks the conversation spam, with one Undo. If the sender's own rule says more, the rule dialog opens instead.
 - Spam here isn't refused for people the person wrote to, since it's their own word.
+- **Mute** (Shift+M; in the reader, and under More for selected rows) archives the conversation and records it in `muted_threads`, recording no label, since it says nothing of what the mail is. Gmail's API can't mute, so Mild does it: each later reply is archived as it arrives, Mild on or off ([architecture.md](architecture.md#how-a-message-is-decided)). It isn't muted in Gmail itself, so a reply sits in Gmail's inbox until the next pass. Unmute in the reader (`POST /api/mail/unmute`) leaves what was archived where it is, as Gmail's does. Not on a phone yet.
 - The page sends presses through its outbox ([sync.md](sync.md#in-the-browser)): shown at once, held while the toast shows, so Undo sends nothing.

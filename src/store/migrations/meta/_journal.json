@@ -603,6 +603,20 @@
       "when": 1796180489100,
       "tag": "0085_opened_text",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796752502640,
+      "tag": "0086_muted_threads",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796752505490,
+      "tag": "0087_muted_threads_row_security",
+      "breakpoints": true
     }
   ]
 }

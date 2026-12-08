@@ -9,6 +9,8 @@ import { capitalised } from './format.ts';
 
 /** Tiers in cascade order, cheapest first. Each has a fixed ink (see index.css); mail no tier decided is highlighted. */
 export const TIERS: { key: StageKey; name: string; color: string }[] = [
+  // The person's own say, like a rule's.
+  { key: 'muted', name: 'Mute', color: 'var(--tier-rules)' },
   { key: 'rules', name: 'Rule', color: 'var(--tier-rules)' },
   { key: 'classifier', name: 'Classifier', color: 'var(--tier-classifier)' },
   { key: 'model', name: 'Model', color: 'var(--tier-model)' },

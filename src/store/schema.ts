@@ -752,6 +752,18 @@ export const conversationChanges = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.accountId, t.threadId] }), mailbox(t), index('conversation_changes_seq').on(t.userId, t.seq), own()],
 ).enableRLS();
 
+/** Conversations the person muted, as Gmail's Mute does: Mild archives each later reply as it arrives (src/triage/muted.ts). */
+export const mutedThreads = pgTable(
+  'muted_threads',
+  {
+    userId: userId(),
+    accountId: text('account_id').notNull(),
+    threadId: text('thread_id').notNull(),
+    mutedAt: time('muted_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.accountId, t.threadId] }), mailbox(t), own()],
+).enableRLS();
+
 /**
  * Copying a mailbox for Inbox: its mail received from `since` (null: all of it) to `before`, and what is in its inbox, listed
  * newest first a page at a time, each message recorded with its text (`copyMail`, src/work/copy.ts). One a mailbox.

@@ -76,7 +76,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
       const label = labels.find((l) => l.id === t.thinks?.labelId);
       return { ...t, label: label ? { name: label.name, does: label.disposition } : null };
     });
-  const press = (rows: readonly Listed[], what: 'archive' | 'spam' | 'read' | 'unread', then?: () => void) => mail.press(labelled(rows), what, then);
+  const press = (rows: readonly Listed[], what: 'archive' | 'spam' | 'read' | 'unread' | 'mute', then?: () => void) => mail.press(labelled(rows), what, then);
   const block = (rows: readonly Listed[], then?: () => void) => mail.block(labelled(rows), then);
   const { ruling, stopRuling } = mail;
   const proposals = (suggestions.data?.proposals ?? []).filter((p) => !hidden.has(proposalKey(p)));
@@ -88,7 +88,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const offered = useSearchSuggestions(typed);
   const { selected, setSelected, hands } = useHands({ threads, refs, press, block, opened: () => rememberSearch(q) });
   const chosen = threads.filter((t) => selected.has(threadKey(t)));
-  const act = (what: 'archive' | 'spam' | 'read' | 'unread') => press(chosen, what, () => setSelected(new Set()));
+  const act = (what: 'archive' | 'spam' | 'read' | 'unread' | 'mute') => press(chosen, what, () => setSelected(new Set()));
 
   const checked = lastChecked(manage.data?.accounts ?? []);
   const { late } = useFreshness(manage.data?.accounts ?? []);
@@ -146,6 +146,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
             { label: chosen.length === 1 ? 'Block sender' : 'Block senders', key: 'Shift+b', onPress: () => block(chosen, () => setSelected(new Set())) },
             { label: 'Mark read', key: 'Shift+i', onPress: () => act('read') },
             { label: 'Mark unread', key: 'Shift+u', onPress: () => act('unread'), tucked: true },
+            { label: 'Mute', key: 'Shift+m', onPress: () => act('mute'), tucked: true },
           ],
           thumbs: [
             { label: 'Archive', icon: <ArchiveIcon />, onPress: () => act('archive') },

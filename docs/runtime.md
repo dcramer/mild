@@ -85,6 +85,7 @@ Cost follows mail, not time ([AGENTS.md](../AGENTS.md#cheap-to-run)). Figures ar
 | Passes | idle: 30 (2,900 while a rule is a Gmail filter); mail spread out: about 8,100; in 6 bursts of 50: about 330 | mail |
 | Workflow events, 6 a pass | idle: about 360; spread out: about 49,000 (about $1); bursts: about 2,200 | mail |
 | Model calls | one per message no rule answers | mail |
+| Mute | one indexed read per new message; a reply in a muted conversation asks no model | mail |
 | Inbox on | every new message read whole (60 units) instead of headers (20). Mail outside the inbox and what the person sends adds about 3,000 reads and passes | mail |
 | Inbox storage | about 30 KB a message: a year at 400 a day is about 4.7 GB | mail kept |
 | Inbox pictures | `cid:` images fetched once, 20 units each, up to 1 MB | mail kept |

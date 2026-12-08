@@ -3,6 +3,7 @@ import { keptAttachments, keptPictures, listed } from '../../store/kept.ts';
 import type { Sql } from '../../store/sql.ts';
 import { unsubscribedAt, openPayload } from '../../store/actions.ts';
 import { storedFacts } from '../../store/messages.ts';
+import { isMuted } from '../../store/muted.ts';
 import { digestShown } from '../../store/digests.ts';
 import { gmailLabelNames } from '../../store/accounts.ts';
 import { openEnvelope, openPart } from '../../store/content.ts';
@@ -46,6 +47,7 @@ export async function messageDetail(db: Sql, scope: Scope, messageId: string, ac
     .select({
       headers: messages.headers,
       receivedAt: messages.receivedAt,
+      threadId: messages.threadId,
     })
     .from(messages)
     .where(and(eq(messages.accountId, accountId), eq(messages.id, messageId)));
@@ -108,6 +110,7 @@ export async function messageDetail(db: Sql, scope: Scope, messageId: string, ac
     unsubscribe: await canUnsubscribe(db, accountId, plain(m.fromAddress), plain(m.headers)),
     sender: (await senderProfile(db, scope, plain(m.fromAddress)))!,
     digest: await digestIn(db, scope, accountId, messageId),
+    muted: await isMuted(db, accountId, stored.threadId),
     decisions: shown.map((r) => ({ ...toDecisionRow(db, r), ...costs.get(r.id)! })),
     actions: changes.map(({ payload: stored, ...a }) => {
       const payload = openPayload(db, accountId, stored);
