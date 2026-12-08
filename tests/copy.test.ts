@@ -278,6 +278,26 @@ describe('sync while Inbox is on', () => {
     expect((await listUndecided(db, ACCOUNT, 10)).map((m) => m.facts.messageId)).toEqual(['new']);
   });
 
+  it('triages new mail Gmail put in the inbox only after Inbox kept it, but not older mail put back or mail the person sent', async () => {
+    await setMail(db, true, { now: NOW });
+    await recordSync(db, ACCOUNT, [], gmail.gmail.cursor(), NOW - DAY);
+    for (const id of ['late', 'sent'])
+      gmail.gmail.deliver({
+        id,
+        from: id === 'sent' ? ACCOUNT : 'News <news@example.com>',
+        to: ACCOUNT,
+        labelIds: [id === 'sent' ? 'SENT' : 'UNREAD'],
+        at: NOW,
+      });
+    gmail.gmail.deliver(archived('old', NOW - 2 * DAY));
+    await syncAccount(db, gmail.api, await firstAccount(db), () => NOW);
+    for (const id of ['late', 'sent', 'old']) gmail.gmail.change(id, { add: ['INBOX'] });
+
+    await syncAccount(db, gmail.api, await firstAccount(db), () => NOW + 60_000);
+    expect((await listUndecided(db, ACCOUNT, 10)).map((m) => m.facts.messageId)).toEqual(['late']);
+    expect(reads().filter((r) => r.endsWith(':late'))).toEqual(['full:late']);
+  });
+
   it('records only the inbox’s while it is off', async () => {
     await arrive();
     await syncAccount(db, gmail.api, await firstAccount(db), () => NOW);

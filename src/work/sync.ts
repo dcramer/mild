@@ -8,7 +8,7 @@ import { preferences } from '../store/preferences.ts';
 import { learnFromGmail, userChanges } from '../learn/gmail.ts';
 import { type Account, lastSyncedAt, setSendAs } from '../store/accounts.ts';
 import { isOwnDigest, knownDigests } from '../store/digests.ts';
-import { followLabels, recordGone, recordSync, recordSynced } from '../store/messages.ts';
+import { followLabels, recordGone, recordSync, recordSynced, requeueArrived } from '../store/messages.ts';
 import type { MessageFacts } from '../triage/types.ts';
 import { DAY_MS } from '../time.ts';
 
@@ -121,6 +121,15 @@ export async function syncAccount(db: Sql, api: GmailApi, account: Account, now:
 
   // Mild's own changes too: the labels are where the mail is now, which is what learning reads.
   await followLabels(db, account.id, pull.labelChanges);
+  // Inbox kept a new message before Gmail put it in the inbox: now it has, it is new inbox mail like any other stray.
+  const late = pull.strays.filter((id) => known.has(id));
+  const digests = await knownDigests(db, account.id, late);
+  await requeueArrived(
+    db,
+    account.id,
+    late.filter((id) => !digests.has(id)),
+    since,
+  );
   await recordGone(db, account.id, pull.deleted, startedAt);
   // Before the cursor moves: a failure here means the same history is read again, which both tolerate.
   const corrections = await learnFromGmail(

@@ -7,6 +7,7 @@ import {
   desc,
   eq,
   feedback,
+  gte,
   inArray,
   isNull,
   lte,
@@ -273,6 +274,32 @@ export async function followLabels(db: Sql, accountId: string, history: readonly
       }
     });
   }
+}
+
+/**
+ * Put back in the triage queue what Inbox recorded as arriving outside the inbox and Gmail then put in it, as new mail
+ * that only came by way of another label: still in the inbox, received since `since`, not sent by the owner, never decided.
+ * Gmail can list a new message before it has the inbox label, and Inbox reads it whole then, so without this it is never
+ * triaged. Mild's own digests are left out by the caller. Returns how many went back.
+ */
+export async function requeueArrived(db: Sql, accountId: string, messageIds: readonly string[], since: number): Promise<number> {
+  if (messageIds.length === 0) return 0;
+  const back = await db
+    .update(messages)
+    .set({ decided: false })
+    .where(
+      and(
+        eq(messages.accountId, accountId),
+        inArray(messages.id, [...messageIds]),
+        eq(messages.decided, true),
+        gte(messages.receivedAt, since),
+        sql`${messages.labelIds} @> '["INBOX"]'::jsonb`,
+        sql`NOT ${messages.labelIds} @> '["SENT"]'::jsonb`,
+        notExists(db.select({ id: decisions.id }).from(decisions).where(ofMessage)),
+      ),
+    )
+    .returning({ id: messages.id });
+  return back.length;
 }
 
 /**
