@@ -320,7 +320,10 @@ export type Browser = Awaited<ReturnType<Awaited<ReturnType<typeof startSift>>['
  * it, as a Workflow run would after the request answered. `browser()` is a browser with nobody signed in; `signIn` signs one
  * in through Google's consent screen as a mailbox: a new person, or with `addTo`, another mailbox of whoever that browser is.
  */
-export async function startSift(google: FakeGoogle, options: { model?: ChosenModel; keys?: Keyring; now?: () => number; env?: Record<string, string> } = {}) {
+export async function startSift(
+  google: FakeGoogle,
+  options: { model?: ChosenModel; keys?: Keyring; now?: () => number; env?: Record<string, string>; requireKey?: boolean } = {},
+) {
   const config = loadConfig({ MILD_HOME: tempDir(), ...options.env });
   installClient(config, JSON.stringify({ web: { client_id: SECRETS.clientId, client_secret: SECRETS.clientSecret } }));
   const store = await freshStore(options.keys);
@@ -340,6 +343,7 @@ export async function startSift(google: FakeGoogle, options: { model?: ChosenMod
       return { begun: true };
     },
     ...(options.model ? { standIns: { model: options.model } } : {}),
+    ...(options.requireKey ? { requireKey: true } : {}),
   });
 
   const browser = () => {

@@ -6,14 +6,14 @@ export class Refused extends Error {
   status: number;
   /** The settings a deploy still needs, when that is why. */
   missing: string[] | null;
-  /** The person's security key is wanted: today's check, or one just now. */
-  key: 'day' | 'fresh' | null;
+  /** The person's security key is wanted: today's check, one just now, or a first one this Mild requires. */
+  key: 'day' | 'fresh' | 'add' | null;
   constructor(status: number, said: Said = {}) {
     super(said.error ?? `The server answered ${status}.`);
     this.status = status;
     this.missing = said.missing ?? null;
     this.key = said.key ?? null;
-    if (this.key === 'day') keyNeeded();
+    if (this.key === 'day' || this.key === 'add') keyNeeded();
   }
 }
 
@@ -113,7 +113,7 @@ export async function get<T>(path: string, params: Record<string, string | numbe
 interface Said {
   error?: string;
   missing?: string[];
-  key?: 'day' | 'fresh';
+  key?: 'day' | 'fresh' | 'add';
 }
 
 /** What Mild said when it refused. A gateway's or a crash's page says nothing of the kind. */

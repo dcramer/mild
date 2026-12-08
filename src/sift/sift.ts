@@ -51,6 +51,8 @@ export interface Host {
   /** How long one piece of work may start work, short of what the host would cut a call off at. */
   limitMs: number;
   standIns?: StandIns;
+  /** Everyone signed in must add a security key: an install on the internet. A local one is reached only by its owner's machines. */
+  requireKey?: boolean;
 }
 
 export interface Sift {
@@ -173,6 +175,7 @@ export async function createSift(host: Host): Promise<Sift> {
     sessionSecret: host.sessionSecret,
     signInAddresses: host.signInAddresses,
     ...(config.settings.cloud ? { cloud: true } : {}),
+    ...(host.requireKey ? { requireKey: true } : {}),
     build: process.env.MILD_BUILD ?? null,
     ephemeral,
     log,

@@ -5,7 +5,7 @@ import { softKey } from '../security-key.ts';
 import { AT, ME, OTHER, theApp } from './app.ts';
 import { everyRouteAnswered } from './areas.ts';
 
-const { settled } = theApp();
+const { settled, start } = theApp();
 const ORIGIN = 'http://localhost:3000';
 
 const options = (reply: { body: Record<string, unknown> }) => reply.body['options'] as Record<string, unknown>;
@@ -118,6 +118,42 @@ describe('with a security key', () => {
     const { me, key } = await withKey();
     expect((await me.call('POST', '/api/keys/remove', { id: key.id })).status).toBe(200);
     vi.setSystemTime(AT + 2 * DAY);
+    expect((await me.call('GET', '/api/manage')).status).toBe(200);
+  });
+});
+
+describe('on the internet, where Mild requires a key', () => {
+  it('lets someone without one only add one, straight after signing in with Google, and never remove the last', async () => {
+    const me = await (await start({ requireKey: true })).settled(ME);
+    expect((await me.call('GET', '/api/session')).body).toMatchObject({ keys: false, keyMissing: true });
+    expect(await me.call('GET', '/api/manage')).toMatchObject({ status: 403, body: { key: 'add' } });
+    expect(await me.call('POST', '/api/rules', { match: { from: ['a@example.com'] }, disposition: 'archive' })).toMatchObject({
+      status: 403,
+      body: { key: 'add' },
+    });
+
+    expect((await me.call('GET', '/api/keys')).body).toMatchObject({ mayAddFirst: true });
+    const key = softKey(ORIGIN);
+    const asked = await me.call('POST', '/api/keys/add/start', {});
+    expect((await me.call('POST', '/api/keys/add', { response: key.create(options(asked)) })).status).toBe(200);
+    expect((await me.call('GET', '/api/session')).body).toMatchObject({ keys: true, keyMissing: false });
+    expect((await me.call('GET', '/api/manage')).status).toBe(200);
+    expect(await me.call('POST', '/api/keys/remove', { id: key.id })).toMatchObject({
+      status: 409,
+      body: { error: 'This Mild needs a security key. Add another before removing this one.' },
+    });
+  });
+
+  it('asks for Google again once the sign-in is more than a few minutes old', async () => {
+    const me = await (await start({ requireKey: true })).settled(ME);
+    vi.setSystemTime(AT + 11 * MINUTE);
+    expect((await me.call('GET', '/api/keys')).body).toMatchObject({ mayAddFirst: false });
+    expect((await me.call('POST', '/api/keys/add/start', {})).status).toBe(409);
+  });
+
+  it('is not required on a machine of its own', async () => {
+    const { me } = await settled();
+    expect((await me.call('GET', '/api/session')).body).toMatchObject({ keys: false, keyMissing: false });
     expect((await me.call('GET', '/api/manage')).status).toBe(200);
   });
 });

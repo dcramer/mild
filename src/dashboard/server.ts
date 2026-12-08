@@ -18,6 +18,9 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 const MAX_BODY = 20_000;
 
+/** All someone signed in without the key they must have may do: add one, or leave. */
+const ADDING_KEY = new Set(['/api/keys', '/api/keys/add/start', '/api/keys/add', '/api/signout', '/api/device']);
+
 export interface DashboardOptions {
   /** Names and addresses, besides localhost, that the dashboard answers to. */
   allowedHosts?: readonly string[];
@@ -36,6 +39,8 @@ export interface DashboardOptions {
   signInAddresses?: readonly string[];
   /** `MILD_CLOUD`: this Mild is a service for other people, with terms, a privacy policy and a security page. */
   cloud?: boolean;
+  /** On the internet (Vercel): everyone signed in adds a security key before anything else. */
+  requireKey?: boolean;
   /**
    * Which build of the page this server came with (`MILD_BUILD`, next.config.js), said on every `/api/` reply
    * (`x-sift-build`) so a page left open across an update notices at its next call.
@@ -81,6 +86,7 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
   if (signIn && !ephemeral) throw new Error('signIn needs an ephemeral store');
   const log = options.log ?? (() => {});
   const cloud = options.cloud ?? false;
+  const requireKey = Boolean(options.signIn) && options.requireKey === true;
   const build = options.build ?? null;
   const report = (request: Request, error: unknown) =>
     log(`${request.method} ${new URL(request.url).pathname}: ${error instanceof Error ? error.message : String(error)}`);
@@ -116,6 +122,7 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
     secret,
     signInAddresses: options.signInAddresses ?? [],
     cloud,
+    requireKey,
     now,
     report,
     fromOwnPage,
@@ -171,6 +178,7 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
     // Someone with a security key proves they hold it once a day, and again just before a change that needs it fresh.
     const keyed = Boolean(signIn) && session !== null && person !== null && (await hasSecurityKey(db));
     const keyCheckedAt = keyed ? readKeyCheck(cookie(request, 'sift_key'), person.id, secret, now()) : null;
+    const keyMissing = requireKey && session !== null && person !== null && !keyed;
     const ctx: Context = {
       db,
       open: person ? person.open : refuse,
@@ -183,6 +191,7 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
       origin,
       ephemeral,
       keyCheckedAt,
+      requireKey,
     };
     const given = cookie(request, 'sift_device') ?? '';
     const visit: Visit = {
@@ -198,6 +207,7 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
       device: DEVICE_ID.test(given) ? given : null,
       keyed,
       keyCheckedAt,
+      keyMissing,
     };
     const { method } = request;
 
@@ -207,6 +217,7 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
     const toCheck = method === 'POST' && writes.get(url.pathname)?.beforeKey === true;
     if (keyed && keyCheckedAt === null && url.pathname.startsWith('/api/') && !toCheck && url.pathname !== '/api/signout')
       return json(403, { error: 'Use your security key.', key: 'day' });
+    if (keyMissing && url.pathname.startsWith('/api/') && !ADDING_KEY.has(url.pathname)) return json(403, { error: 'Add a security key first.', key: 'add' });
     const device = await answerDevice(visit, signInOptions);
     if (device) return device;
 

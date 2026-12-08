@@ -33,6 +33,8 @@ export interface Context {
   ephemeral: Ephemeral | undefined;
   /** When the person last checked one of their security keys in this browser, within a day; null if not. */
   keyCheckedAt: number | null;
+  /** Everyone signed in must keep a security key (`requireKey`). */
+  requireKey: boolean;
 }
 
 export type Reply<T = unknown> = { status: 200; body: T } | { status: 400 | 404; body: { error: string } };

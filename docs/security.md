@@ -49,7 +49,7 @@ Decided 2026-11-16: mail isn't sealed to a key only the browser holds. Mild read
 
 ## A stolen session
 
-A session cookie alone reads the person's mail and can change what Mild does with it. Someone with a security key is asked for it once a day in each browser, so a copied cookie reads nothing on its own, and again just before anything that would send their mail elsewhere (a rule that forwards). The first key needs a Google sign-in made just then. This doesn't stop someone who has the person's Google account, or the server and its key: either can already read and send their mail.
+A session cookie alone reads the person's mail and can change what Mild does with it. On Vercel everyone must have a security key; elsewhere it's optional. Someone with one is asked for it once a day in each browser, so a copied cookie reads nothing on its own, and again just before anything that would send their mail elsewhere (a rule that forwards). The first key needs a Google sign-in made just then. This doesn't stop someone who has the person's Google account, or the server and its key: either can already read and send their mail.
 
 ## What it doesn't cover
 

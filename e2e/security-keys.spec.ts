@@ -82,6 +82,59 @@ test.describe('Security keys', () => {
     expect(answered).toEqual([{ response: expect.objectContaining({ id, type: 'public-key' }) }]);
   });
 
+  test('where Mild requires a key, adding one is all the page offers until it is added', async ({ page, sift }) => {
+    const url = await atLocalhost(page, sift);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('WebAuthn.enable');
+    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+      options: {
+        protocol: 'ctap2',
+        transport: 'usb',
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+    let added = false;
+    let fresh = false;
+    const answered: unknown[] = [];
+    await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: added, keyMissing: !added, keyUntil: added ? Date.now() + DAY : null }));
+    await page.route('**/api/keys?*', (route) => route.fulfill({ json: { keys: [], mayAddFirst: fresh } }));
+    await page.route('**/api/keys/add/start', (route) =>
+      route.fulfill({
+        json: {
+          options: {
+            challenge: randomBytes(32).toString('base64url'),
+            rp: { name: 'Mild', id: 'localhost' },
+            user: { id: Buffer.from('mild-person-1').toString('base64url'), name: 'me@example.com', displayName: 'me@example.com' },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+            timeout: 60_000,
+            attestation: 'none',
+            authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+          },
+        },
+      }),
+    );
+    await page.route('**/api/keys/add', async (route) => {
+      answered.push(route.request().postDataJSON());
+      added = true;
+      await route.fulfill({ json: { ok: true } });
+    });
+
+    await page.goto(`${url}/rules`);
+    await expect(page.getByText('Add a security key.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Rules' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Sign in with Google again' })).toHaveAttribute('href', '/auth/login?for=key');
+
+    // Straight after signing in with Google.
+    fresh = true;
+    await page.reload();
+    await page.getByRole('button', { name: 'Add security key' }).click();
+    await expect(page.getByRole('heading', { name: 'Rules' })).toBeVisible();
+    expect(answered).toEqual([{ response: expect.objectContaining({ type: 'public-key' }) }]);
+  });
+
   test('Forward is what a rule does, archiving what it sends, and only for someone with a key', async ({ page }) => {
     const forward = async () => {
       const dialog = await writeRule(page);

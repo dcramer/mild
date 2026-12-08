@@ -40,6 +40,7 @@ import { Boot } from '@/views/boot.tsx';
 import type * as ReaderModule from '@/views/reader/index.tsx';
 import { SignInScreen } from '@/views/sign-in.tsx';
 import { KeyCheckScreen } from '@/views/key-check.tsx';
+import { KeySetUpScreen } from '@/views/key-set-up.tsx';
 import { onKeyNeeded } from '@/lib/api/client.ts';
 import { useSession, useManage, useUsage } from '@/lib/api/reads.ts';
 import { usePlan } from '@/lib/prices.ts';
@@ -180,6 +181,12 @@ function Signed({ addressed, children }: { addressed: boolean; children: ReactNo
     return (
       <Cloud value={known.cloud}>
         <SignInScreen session={known} error={signin || null} />
+      </Cloud>
+    );
+  if (known.keyMissing)
+    return (
+      <Cloud value={known.cloud}>
+        <KeySetUpScreen onAdded={reloadSession} />
       </Cloud>
     );
   if (keyDue)

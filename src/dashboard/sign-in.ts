@@ -10,6 +10,7 @@ import { cookie, json, redirect } from './http.ts';
 import { NOSNIFF } from './policy.ts';
 import { DEVICE_DAYS, KEY_CHECK_MS, RENEW_MS, SESSION_DAYS, cookies, signSession } from './session.ts';
 import { GOOGLE_FOR_KEY_MS, googleForKey } from './security-key.ts';
+import { hasSecurityKey } from '../store/security-keys.ts';
 import { DAY_MS } from '../time.ts';
 
 /** Answered here rather than by a route module. */
@@ -51,6 +52,8 @@ export interface Visit {
   keyed: boolean;
   /** When they last checked it here, within the day. */
   keyCheckedAt: number | null;
+  /** They must have a key, and have none yet. */
+  keyMissing: boolean;
 }
 
 export interface SignInOptions {
@@ -60,6 +63,7 @@ export interface SignInOptions {
   secret: string;
   signInAddresses: readonly string[];
   cloud: boolean;
+  requireKey: boolean;
   now: () => number;
   report: (request: Request, error: unknown) => void;
   fromOwnPage: (request: Request) => boolean;
@@ -95,6 +99,7 @@ export async function answerSignIn(visit: Visit, options: SignInOptions): Promis
         device: await hasDevice(visit),
         keys: visit.keyed,
         keyUntil: visit.keyCheckedAt === null ? null : visit.keyCheckedAt + KEY_CHECK_MS,
+        keyMissing: visit.keyMissing,
       },
       renewed,
     );
@@ -151,6 +156,8 @@ export async function answerSignIn(visit: Visit, options: SignInOptions): Promis
       // One already someone else's never changes hands, and signing in as them instead is not what was asked.
       if (entry.addTo !== null)
         return who.id === person?.id ? redirect('/?settings=1', set.signIn('', 0)) : fail(`${email} is already connected to Mild by someone else.`);
+      // Someone who must add a key has just signed in with Google, which is all a first key asks.
+      if (options.requireKey && !(await hasSecurityKey(await who.open(who.id)))) await options.ephemeral!.set(googleForKey(who.id), true, GOOGLE_FOR_KEY_MS);
       return redirect(entry.to, set.session(signSession({ email, person: who.id }, secret, now()), SESSION_DAYS * 86_400), set.signIn('', 0));
     } catch (error) {
       if (error instanceof Refusal) return fail(error.message);
