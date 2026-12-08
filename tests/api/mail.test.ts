@@ -330,7 +330,8 @@ describe('muting a conversation', () => {
     expect(box.labelsOf(alone)).toContain('INBOX');
 
     // Named before, so naming them again is the conversation going on.
-    const again = box.deliver({ from: 'bo@example.com', to: 'list@example.com', cc: ME, subject: 'Re: Plans', threadId: first });
+    // The fake clock moves in steps, so it is set apart from the two before it.
+    const again = box.deliver({ from: 'bo@example.com', to: 'list@example.com', cc: ME, subject: 'Re: Plans', threadId: first, at: Date.now() + 1000 });
     await arrives();
     expect(box.labelsOf(again)).not.toContain('INBOX');
   });
