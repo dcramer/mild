@@ -136,11 +136,13 @@ test.describe('Inbox', () => {
       return { ...feed, conversations: [...feed.conversations, ...more] };
     });
     await page.goto('/inbox');
-    await expect(inboxRows(page)).toHaveCount(100);
+    // Which rows come, not how soon: beside three other workers on CI's runner, a hundred can take over 5 s to draw.
+    const drawn = { timeout: 20_000 };
+    await expect(inboxRows(page)).toHaveCount(100, drawn);
     await inboxRows(page).last().scrollIntoViewIfNeeded();
-    await expect(inboxRows(page)).toHaveCount(200);
+    await expect(inboxRows(page)).toHaveCount(200, drawn);
     await inboxRows(page).last().scrollIntoViewIfNeeded();
-    await expect(inboxRows(page)).toHaveCount(249);
+    await expect(inboxRows(page)).toHaveCount(249, drawn);
   });
 
   test('opened again, what the feed changes is not undone by the older rows read from the device after it', async ({ page }) => {

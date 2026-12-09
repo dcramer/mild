@@ -4,6 +4,12 @@ import { TOUCH, pull } from './touch.ts';
 import { pointAt, tooltip } from './wait.ts';
 import { patchJson } from './network.ts';
 
+/**
+ * How long a check may take to settle: the page waits on a whole pass, asking every 1.5 s whether it has ended, and on
+ * CI's runner beside three other workers a pass alone can take over 5 s.
+ */
+const PASS = { timeout: 20_000 };
+
 /** The rail's time, pressed to check Gmail now. */
 const checked = (page: Page) => page.getByRole('button', { name: /Check(ing)? Gmail/ });
 
@@ -14,7 +20,7 @@ test.describe('When Mild last checked Gmail', () => {
     // No tick runs here, so nothing has looked yet: pressed, it says when once the pass that look began has ended.
     await expect(time).toHaveAccessibleName('Check Gmail now, not checked yet');
     await time.click();
-    await expect(time).toHaveAccessibleName('Check Gmail now, last checked just now');
+    await expect(time).toHaveAccessibleName('Check Gmail now, last checked just now', PASS);
     await expect(time).toHaveText(/now$/);
     await pointAt(time);
     await expect(tooltip(page)).toContainText('me@example.org');
@@ -61,7 +67,7 @@ test.describe('Opened on a late time', () => {
     await expect.poll(looks.asked).toBe(1);
 
     await looks.release();
-    await expect(time).toHaveAccessibleName('Check Gmail now, last checked just now');
+    await expect(time).toHaveAccessibleName('Check Gmail now, last checked just now', PASS);
   });
 
   test('come back to after a while, checks again, and is late only if Mild still is once it has', async ({ page }) => {
@@ -69,7 +75,7 @@ test.describe('Opened on a late time', () => {
     await page.goto('/');
     const time = checked(page);
     await time.click();
-    await expect(time).toHaveAccessibleName('Check Gmail now, last checked just now');
+    await expect(time).toHaveAccessibleName('Check Gmail now, last checked just now', PASS);
 
     const looks = await holdLooks(page);
     await away(page, () => page.clock.fastForward('40:00'));
@@ -101,7 +107,7 @@ test.describe('Opened on a late time, on a phone', () => {
     await page.clock.install();
     await looks.release();
     await page.clock.fastForward('00:31');
-    await expect(menu).not.toHaveAttribute('aria-busy');
+    await expect(menu).not.toHaveAttribute('aria-busy', PASS);
   });
 });
 
@@ -117,7 +123,7 @@ test.describe('Pull to refresh', () => {
     await expect(indicator).toHaveCount(0);
 
     await pull(page, 300, 560, () => expect(indicator).toContainText('Release to check'));
-    await expect(indicator).toContainText('Up to date');
+    await expect(indicator).toContainText('Up to date', PASS);
     await expect(indicator).toHaveCount(0);
     await pull(page, 300, 340, () => expect(indicator).toContainText('Checked just now'));
     await expect(indicator).toHaveCount(0);

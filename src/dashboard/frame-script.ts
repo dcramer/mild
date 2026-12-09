@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 /** The dashboard's colours (`--background`, `--foreground`, `--supporting`, `--border`, `--highlight`, `--highlight-ink` in web/src/index.css), which the frame cannot read from the page. */
-export const INK = { background: '#181817', foreground: '#f0eee8', muted: '#a3a198', border: '#32322d', highlight: '#ffe033', highlightInk: '#111110' };
+export const INK = { background: '#141413', foreground: '#f3f1eb', muted: '#b4b2a9', border: '#32322d', highlight: '#ffe033', highlightInk: '#111110' };
 
 const lightness = (hex: string) => {
   const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
