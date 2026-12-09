@@ -13,7 +13,6 @@ A proof sheet on a dark desk: ink on charcoal, one highlighter, hard edges. Calm
 - **Little chrome.** Nothing on the page has a fill. Only what floats (panel, dialog, menu, toast) and the sections on `--rail` have a surface. A sheet is a group of settings set apart by a thin frame; inside it, space separates things before lines do. Controls are filled, not outlined.
 - **Ink at three strengths:** `--foreground` for what a thing says, `--supporting` for what supports it, `--faint` for what only places it (a time, an address, a count).
 - **Lines are ink, thinned:** `--frame` for a sheet's edge, `--rule` between rows.
-- **Contrast holds on every surface:** each ink at 4.5:1 on the page, the rail, what floats and the row the reader is on; a field's edge at 3:1; a row the reader is on, a selected one and a control each a visible step apart (`tests/conventions/contrast.test.ts`). Dark mode loses lines and fills first, so those are set firm.
 - **What floats is lighter than the page**, and what it covers is dimmed (`--scrim`).
 - **One shadow,** `--edge`: hard, offset down and right, on sheets and what floats. Buttons have none.
 - **One word for each thing,** kept in `web/src/lib/words.ts`: the actions (Keep, Archive, Digest, Spam, Block, Leave in inbox, Unlabelled), where a decision got to, how a sender is known. An action is shown alone ("Archive", never "Archive + unsubscribe"). A verdict is the action then the label: "**Archive** as Marketing". Never write one of these words in a view.
