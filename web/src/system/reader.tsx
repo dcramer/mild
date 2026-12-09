@@ -447,7 +447,7 @@ export function MessageHead({
                 label={answers ? 'Reply all, forward and more' : 'More'}
                 align="end"
                 trigger={
-                  <span className="flex size-(--control) items-center justify-center text-foreground/75">
+                  <span className="flex size-(--control) items-center justify-center text-foreground/90">
                     <EllipsisVerticalIcon aria-hidden className="size-[1.15em]" />
                   </span>
                 }

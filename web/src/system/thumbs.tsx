@@ -30,7 +30,7 @@ export function ThumbBar({ thumbs }: { thumbs: readonly Thumb[] }) {
               type="button"
               disabled={t.disabled}
               onClick={t.onPress}
-              className="press inline-flex h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 text-sm font-semibold text-foreground/80 select-none active:bg-(--fill) disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-[1.15em] [&_svg]:shrink-0"
+              className="press inline-flex h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 text-sm font-semibold text-foreground/90 select-none active:bg-(--fill) disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-[1.15em] [&_svg]:shrink-0"
             >
               {t.icon}
               {t.label}
@@ -40,7 +40,7 @@ export function ThumbBar({ thumbs }: { thumbs: readonly Thumb[] }) {
                 label={t.more.label}
                 align="end"
                 trigger={
-                  <span className="relative flex h-12 w-11 items-center justify-center text-foreground/80 before:absolute before:inset-y-3.5 before:left-0 before:w-px before:bg-(--rule)">
+                  <span className="relative flex h-12 w-11 items-center justify-center text-foreground/90 before:absolute before:inset-y-3.5 before:left-0 before:w-px before:bg-(--rule)">
                     <ChevronUpIcon aria-hidden className="size-[1.15em]" />
                   </span>
                 }

@@ -20,7 +20,7 @@ async function lunchArchived(page: Page, sift: { google: () => { mailbox: (addre
   await openArchived(page, 'Lunch on Thursday?');
 }
 /** The page's ink, and its faint ink (`--foreground`, `--supporting`). */
-const INK = 'rgb(240, 238, 232)';
+const INK = 'rgb(243, 241, 235)';
 const FAINT = 'rgb(163, 161, 152)';
 
 test.describe('with Inbox on', () => {

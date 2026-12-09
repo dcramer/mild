@@ -62,7 +62,7 @@ export const ThreadRow = memo(function ThreadRow({
       , <DraftWord />
     </>
   ) : null;
-  const ink = thread.unread ? 'font-semibold text-foreground' : 'text-foreground/70';
+  const ink = thread.unread ? 'font-semibold text-foreground' : 'text-foreground/86';
   // Swiped right it is labelled, from a sheet of every label; swiped left, archived. Neither acts on its sender.
   const [labelling, setLabelling] = useState(false);
   const listAnswer = useListAnswer(labels);
@@ -77,7 +77,7 @@ export const ThreadRow = memo(function ThreadRow({
   const lines = (
     <span className="flex flex-col leading-snug">
       <span className="flex items-baseline gap-3">
-        <span className={`flex min-w-0 flex-1 items-baseline gap-1.5 ${thread.unread ? 'name leading-snug' : 'text-foreground/85'}`}>
+        <span className={`flex min-w-0 flex-1 items-baseline gap-1.5 ${thread.unread ? 'name leading-snug' : 'text-foreground/86'}`}>
           <span className="truncate">
             <WhoWrote writers={who} />
             {drafted}
@@ -88,7 +88,7 @@ export const ThreadRow = memo(function ThreadRow({
           <Arrived at={thread.newestAt} />
         </span>
       </span>
-      <span className={`truncate ${thread.unread ? 'font-semibold text-foreground' : 'text-foreground/85'}`}>
+      <span className={`truncate ${thread.unread ? 'font-semibold text-foreground' : 'text-foreground/86'}`}>
         <Place thread={thread} still={still} />
         <Marked text={subject} words={found} />
       </span>

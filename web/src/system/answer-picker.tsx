@@ -93,7 +93,7 @@ export function AnswerPicker({
           className={cn(
             'press inline-flex h-(--control) min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm whitespace-nowrap select-none',
             toolbar
-              ? 'px-3 text-foreground/75 hover:bg-(--fill) hover:text-foreground data-popup-open:bg-(--fill) data-popup-open:text-foreground'
+              ? 'px-3 text-foreground/90 hover:bg-(--fill) hover:text-foreground data-popup-open:bg-(--fill) data-popup-open:text-foreground'
               : 'border border-transparent bg-(--fill) pr-2 pl-3 hover:bg-(--fill-strong) data-popup-open:bg-(--fill-strong)',
           )}
         >
@@ -187,7 +187,7 @@ export function LabelPick({
           'press inline-flex min-w-0 cursor-pointer items-center gap-2 text-sm',
           size === 'toolbar' ? 'h-(--control) px-3' : 'h-7 px-2',
           size === 'toolbar' ? 'hover:bg-(--fill) data-popup-open:bg-(--fill)' : 'hover:bg-(--fill-strong) data-popup-open:bg-(--fill-strong)',
-          'whitespace-nowrap text-foreground/75 select-none hover:text-foreground data-popup-open:text-foreground',
+          'whitespace-nowrap text-foreground/90 select-none hover:text-foreground data-popup-open:text-foreground',
         )}
       >
         {size === 'toolbar' ? <TagIcon aria-hidden className="size-4 shrink-0" /> : null}
