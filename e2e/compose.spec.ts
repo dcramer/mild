@@ -8,6 +8,7 @@ import { composer, openArchived, readSent, sendNow, recipients } from './compose
 import { WORK, switchMailbox, ME } from './mailboxes.ts';
 import { inboxRow, inboxRows } from './inbox.ts';
 import { sections } from './navigation.ts';
+import { patchJson } from './network.ts';
 
 const compose = (page: Page) => page.getByRole('button', { name: /Compose/ });
 /** Ada's lunch, archived and opened from Archive, where an answer is only sent and the reader stays on it. */
@@ -1058,6 +1059,7 @@ test.describe('with Inbox on', () => {
       .click();
     const writing = composer(page, 'Forward');
     await expect(recipients(writing, 'To').input).toBeFocused();
+    await expect(writing.getByRole('combobox', { name: 'From' })).toContainText(ME);
     await expect(writing.getByRole('textbox', { name: 'Subject' })).toHaveValue('Fwd: Lunch on Thursday?');
     await page.keyboard.type('grace@example.net');
     await page.keyboard.press('Tab');
@@ -1078,6 +1080,25 @@ test.describe('with Inbox on', () => {
     expect(headers['In-Reply-To']).toBe(asked!.header('message-id'));
     expect(text).toMatch(/^Are you free too\?\r\n\r\n---------- Forwarded message ---------\r\nFrom: Ada Lovelace <ada@example\.org>\r\nDate: .+\r\n/);
     expect(text).toContain(`Subject: Lunch on Thursday?\r\nTo: Me <${ME}>\r\n\r\nAre you free for lunch on Thursday?`);
+  });
+
+  test('from a mailbox with one address, a forward and an opened reply still say which address they go from', async ({ page }) => {
+    await patchJson(page, '**/api/manage*', (state) => ({ ...state, accounts: state.accounts.map((a: object) => ({ ...a, aliases: [] })) }));
+    await page.goto('/inbox');
+    await inboxRow(page, 'Lunch on Thursday?').getByRole('cell').nth(2).click();
+    await reader(page)
+      .getByRole('button', { name: /^Forward/ })
+      .click();
+    let writing = composer(page, 'Forward');
+    await expect(writing.getByRole('group', { name: 'From' })).toHaveText(`From${ME}`);
+    await expect(writing.getByRole('combobox', { name: 'From' })).toHaveCount(0);
+
+    await writing.getByRole('button', { name: 'Forward: change it' }).click();
+    await page.getByRole('menuitemradio', { name: 'Reply', exact: true }).click();
+    writing = composer(page, 'Reply');
+    await expect(writing.getByRole('group', { name: 'From' })).toHaveCount(0);
+    await writing.getByRole('button', { name: /^To .*: show who it goes to$/ }).click();
+    await expect(writing.getByRole('group', { name: 'From' })).toHaveText(`From${ME}`);
   });
 
   test('a reply turns into a forward or a reply to all with what was written, and its subject and the files it answers can go with it', async ({
