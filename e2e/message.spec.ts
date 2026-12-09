@@ -211,6 +211,20 @@ test.describe('A message read as part of the page', () => {
     await expect(frame.locator('html')).toHaveCSS('background-color', DARK_GROUND);
     await frameMisfit(page, '48 hours only: 30% off').toBeLessThanOrEqual(1);
   });
+
+  test('designed mail whose template sets its page to the window’s height is still as tall as it is', async ({ page }) => {
+    await replyAs(page, FULL_HEIGHT);
+    await page.goto(RELEASE);
+    const frame = mailFrame(page, RELEASE_SUBJECT);
+    await expect(frame.getByRole('heading', { name: 'Shipping confirmation' })).toBeVisible();
+    const bottom = async (target: Locator) => {
+      const box = await boxOf(target);
+      return box.y + box.height;
+    };
+    await expect
+      .poll(async () => (await bottom(page.locator(`iframe[title="${RELEASE_SUBJECT}"]`))) - (await bottom(frame.getByText('Track your parcel'))))
+      .toBeGreaterThan(0);
+  });
 });
 
 /** Ada's reply shown as `html` instead, cleaned and sent as Mild sends any message's frame. */
@@ -228,6 +242,13 @@ const ASKED = 'Shall we meet at the lake?';
 const REPLIED = 'Works for me.';
 /** What Google Groups adds to every post, after the history. */
 const GROUP_FOOTER = '<p></p>-- <br>You received this message because you are subscribed to the group.<br>To unsubscribe, email list+unsubscribe@example.org.';
+
+/** A store's receipt laid out as many templates are: its page as tall as the window, which in a frame is the frame. */
+const FULL_HEIGHT =
+  '<style>html, body { height: 100% !important; }</style><body bgcolor="#f6f6f6"><table width="660" bgcolor="#ffffff"><tr><td>' +
+  '<h1>Shipping confirmation</h1>' +
+  '<p>We have shipped your order.</p>'.repeat(30) +
+  '<p>Track your parcel</p></td></tr></table></body>';
 
 /** White, darkened by the frame's script: the dashboard's ground. */
 const DARK_GROUND = 'rgb(24, 24, 24)';

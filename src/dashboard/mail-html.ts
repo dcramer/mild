@@ -296,9 +296,6 @@ export function cleanHtml(html: string, images: boolean, pictures = NO_PICTURES)
   return out;
 }
 
-/** Laid out as tall as what it holds, so the frame can be as tall as that: a template's `height: 100%` would be the frame's. */
-const OWN_HEIGHT = 'html,body{height:auto!important;min-height:0!important}';
-
 /** The ••• that history a reply quotes is folded behind (`FRAME_SCRIPT`), drawn as the dashboard's quiet press. */
 const quotePill = (ink: string, rest: string, fill: string) =>
   `details[data-sift-quote]{margin:.5em 0}details[data-sift-quote]>summary{display:inline-block;list-style:none;cursor:pointer;padding:0 .5em;border-radius:3px;font:600 14px/1.6 ui-sans-serif,system-ui,sans-serif;letter-spacing:.1em;background:transparent!important;color:${rest}!important}details[data-sift-quote]>summary::-webkit-details-marker{display:none}details[data-sift-quote]>summary:hover{background:${fill}!important;color:${ink}!important}details[data-sift-quote]>summary:focus-visible{outline:2px solid ${ink};outline-offset:2px}details[data-sift-quote][open]>summary{margin-bottom:.5em}`;
@@ -313,7 +310,7 @@ const SIGNATURES = 'body :is(.gmail_signature,[data-smartmail=gmail_signature],#
  * loads no font, so the face is the system's, not the dashboard's. It is drawn on the page's own ground rather than
  * none, which looks the same but lets a contrast check (axe) read the ink against what is behind it, not white.
  */
-const LETTER = `<style>:root{color-scheme:dark;background:${INK.background};color:${INK.foreground};font:17px/1.625 ui-sans-serif,system-ui,sans-serif;overflow-wrap:break-word}${OWN_HEIGHT}body{margin:0}body,body *{line-height:inherit!important}body *{color:inherit!important;background-color:transparent!important;font-family:inherit!important;border-color:${INK.border}!important}body :is(pre,code,tt,kbd,samp){font-family:ui-monospace,monospace!important}a{text-decoration:underline;text-decoration-color:rgb(240 238 232/.35);text-underline-offset:.2em}a:hover{text-decoration-color:currentColor}body blockquote{margin:0 0 0 .25em!important;padding:0 0 0 1em!important;border-left:2px solid ${INK.border}!important;color:${INK.muted}!important}${SIGNATURES}{color:${INK.muted}!important}${quotePill(INK.foreground, 'rgb(240 238 232/.75)', 'rgb(240 238 232/.1)')}</style>`;
+const LETTER = `<style>:root{color-scheme:dark;background:${INK.background};color:${INK.foreground};font:17px/1.625 ui-sans-serif,system-ui,sans-serif;overflow-wrap:break-word}body{margin:0}body,body *{line-height:inherit!important}body *{color:inherit!important;background-color:transparent!important;font-family:inherit!important;border-color:${INK.border}!important}body :is(pre,code,tt,kbd,samp){font-family:ui-monospace,monospace!important}a{text-decoration:underline;text-decoration-color:rgb(240 238 232/.35);text-underline-offset:.2em}a:hover{text-decoration-color:currentColor}body blockquote{margin:0 0 0 .25em!important;padding:0 0 0 1em!important;border-left:2px solid ${INK.border}!important;color:${INK.muted}!important}${SIGNATURES}{color:${INK.muted}!important}${quotePill(INK.foreground, 'rgb(240 238 232/.75)', 'rgb(240 238 232/.1)')}</style>`;
 
 /**
  * Mail with a design of its own, on the white paper it is written for, which the frame's script darkens unless the reader
@@ -322,7 +319,7 @@ const LETTER = `<style>:root{color-scheme:dark;background:${INK.background};colo
  * `max-width: 100%` shrinks as its sender meant: in a table sized by its content, a percentage resolves against nothing
  * and the card keeps its 600px. Mail that still does not fit is scaled down by `FRAME_SCRIPT`.
  */
-const PAPER = `<style data-sift-paper>:root{color-scheme:light;background:#fff;color:#000;overflow-wrap:break-word;scrollbar-width:thin}${OWN_HEIGHT}@media (max-width:640px){table[width="100%"]{table-layout:fixed}}${quotePill('#000', 'rgb(0 0 0/.6)', 'rgb(0 0 0/.07)')}</style>`;
+const PAPER = `<style data-sift-paper>:root{color-scheme:light;background:#fff;color:#000;overflow-wrap:break-word;scrollbar-width:thin}@media (max-width:640px){table[width="100%"]{table-layout:fixed}}${quotePill('#000', 'rgb(0 0 0/.6)', 'rgb(0 0 0/.07)')}</style>`;
 
 const SCRIPT = `<script>${FRAME_SCRIPT}</script>`;
 

@@ -16,7 +16,7 @@ const lightness = (hex: string) => {
  * It does what a mail app does to a message before showing it: darkens mail designed for white paper, folds the history
  * a reply quotes under it behind •••, scales mail written wider than the column down to fit, and tells the page how tall
  * the message is (whether it asked for images it did not get, and whether it is on paper, which Show original colours
- * shows as sent), so the frame is as tall as the message and the page scrolls as one. Told by the page the words a search
+ * shows as sent), so the frame is as tall as the message, whatever height its template sets, and the page scrolls as one. Told by the page the words a search
  * found it by (`{ sift: 'mark', words }`), it marks each in its text, whole, case and accents aside, as Gmail does.
  *
  * Darkening is done as the mail apps that darken mail do it (Outlook, Gmail's apps), not by inverting the whole page,
@@ -347,6 +347,12 @@ export const FRAME_SCRIPT = `(() => {
     const body = root.querySelector('body');
     if (body) fold(body);
     blocked ||= root.querySelector('[data-sift-remote]') !== null;
+    // As tall as what it holds, so the frame can be as tall as that: a template's \`height: 100%\` would be the frame's,
+    // and the sender's sheet comes after Mild's, so only a style on the element itself is sure to win.
+    for (const element of [root, body]) {
+      element?.style.setProperty('height', 'auto', 'important');
+      element?.style.setProperty('min-height', '0', 'important');
+    }
     root.style.overflowY = 'hidden';
     const watch = new ResizeObserver(tell);
     watch.observe(root);
