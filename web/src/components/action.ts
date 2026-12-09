@@ -3,6 +3,7 @@ import { type QueryClient, useMutation, useMutationState, useQueryClient } from 
 import { useState } from 'react';
 import { useToast } from '@/system';
 import { isModels } from '@/lib/api/keys.ts';
+import { KeyCancelled } from '@/lib/security-key.ts';
 
 interface Change {
   work: () => Promise<unknown>;
@@ -56,11 +57,13 @@ export function useAction(): {
       setError(null);
       change.mutateAsync({ work, hides: [] }).then(
         () => then?.(),
-        (failure: unknown) => setError(said(failure)),
+        (failure: unknown) => setError(failure instanceof KeyCancelled ? null : said(failure)),
       );
     },
     settle: async (work) => {
-      await change.mutateAsync({ work, hides: [] });
+      await change.mutateAsync({ work, hides: [] }).catch((failure: unknown) => {
+        if (!(failure instanceof KeyCancelled)) throw failure;
+      });
     },
     hide: (keys, failed, work) => {
       change.mutateAsync({ work, hides: keys }).catch((failure: unknown) => toast(failed, { tone: 'failure', description: said(failure) }));

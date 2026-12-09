@@ -60,6 +60,9 @@ export const subscribeKeyAsk = (listener: () => void) => {
 };
 export const keyAsk = () => asking;
 
+/** They cancelled the ask: nothing failed, so nothing is said. */
+export class KeyCancelled extends Error {}
+
 /** Ask for the key for `what` until it is used or they cancel, which rejects. */
 function askForKey(what: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -69,7 +72,7 @@ function askForKey(what: string): Promise<void> {
     const cancel = () => {
       stop.abort();
       show(null);
-      reject(new Error('This needs your security key.'));
+      reject(new KeyCancelled('This needs your security key.'));
     };
     function attempt() {
       stop = new AbortController();

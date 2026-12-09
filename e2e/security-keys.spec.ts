@@ -255,7 +255,8 @@ test.describe('Security keys', () => {
     await expect(ask.getByRole('status')).toHaveText('Waiting for your key. Your browser or password manager is asking for it.');
     await ask.getByRole('button', { name: 'Cancel' }).click();
     await expect(ask).toHaveCount(0);
-    await expect(dialog.getByText('This needs your security key.')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Add rule' })).toBeEnabled();
+    await expect(dialog.getByText('This needs your security key.')).toHaveCount(0);
 
     await dialog.getByRole('button', { name: 'Add rule' }).click();
     asked.resolve();
