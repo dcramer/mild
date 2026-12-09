@@ -153,9 +153,9 @@ test.describe('A message read as part of the page', () => {
     await page.goto(RELEASE);
     const frame = mailFrame(page, RELEASE_SUBJECT);
     await expect(frame.getByText('I pushed a fix for the tag step.')).toBeVisible();
-    await expect(frame.locator('body')).toHaveCSS('color', 'rgb(240, 238, 232)');
+    await expect(frame.locator('body')).toHaveCSS('color', 'rgb(243, 241, 235)');
     // On the page's own ground, so a contrast check reads the ink against it.
-    await expect(frame.locator('html')).toHaveCSS('background-color', 'rgb(24, 24, 23)');
+    await expect(frame.locator('html')).toHaveCSS('background-color', 'rgb(20, 20, 19)');
     await expect(frame.getByRole('link', { name: 'before Friday' })).toBeVisible();
     const quoted = frame.getByText('The release script stops at the tag step.');
     await expect(quoted).toBeHidden();
@@ -189,8 +189,8 @@ test.describe('A message read as part of the page', () => {
     );
     await page.goto(RELEASE);
     const frame = mailFrame(page, RELEASE_SUBJECT);
-    await expect(frame.getByText(REPLIED)).toHaveCSS('color', 'rgb(240, 238, 232)');
-    await expect(frame.getByText('Analyst')).toHaveCSS('color', 'rgb(163, 161, 152)');
+    await expect(frame.getByText(REPLIED)).toHaveCSS('color', 'rgb(243, 241, 235)');
+    await expect(frame.getByText('Analyst')).toHaveCSS('color', 'rgb(180, 178, 169)');
   });
 
   test('its text folds the same history', async ({ page }) => {
@@ -230,10 +230,10 @@ const REPLIED = 'Works for me.';
 const GROUP_FOOTER = '<p></p>-- <br>You received this message because you are subscribed to the group.<br>To unsubscribe, email list+unsubscribe@example.org.';
 
 /** White, darkened by the frame's script: the dashboard's ground. */
-const DARK_GROUND = 'rgb(24, 24, 24)';
+const DARK_GROUND = 'rgb(20, 20, 20)';
 
 /** The invitation's grey "organizer" (#70757a), which its dark styles miss, lightened over their dark card. */
-const LIGHTENED = 'rgb(184, 189, 194)';
+const LIGHTENED = 'rgb(187, 192, 197)';
 
 /** Google Calendar's invitation, as it is written: dark styles of its own that miss some of its text. */
 const INVITATION =

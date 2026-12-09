@@ -21,7 +21,7 @@ async function lunchArchived(page: Page, sift: { google: () => { mailbox: (addre
 }
 /** The page's ink, and its faint ink (`--foreground`, `--supporting`). */
 const INK = 'rgb(243, 241, 235)';
-const FAINT = 'rgb(163, 161, 152)';
+const FAINT = 'rgb(180, 178, 169)';
 
 test.describe('with Inbox on', () => {
   test.use({ variant: 'inbox' });
