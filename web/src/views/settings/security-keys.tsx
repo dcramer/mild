@@ -20,7 +20,7 @@ export function SecurityKeys() {
     session.reload();
   };
   const here = data.keys.some((key) => key.here);
-  const add = () => run(() => withKey(addKey), done);
+  const add = () => run(() => withKey(addKey, 'Adding another key'), done);
   const adding =
     here || data.mayAddFirst ? (
       <Button onClick={add} disabled={busy || !keysWork()}>
@@ -60,7 +60,7 @@ export function SecurityKeys() {
                   ? 'It is your only key, so Mild stops asking for one, and nothing can forward your mail until you add another.'
                   : 'It no longer opens Mild.'
               }
-              onDelete={() => settle(() => withKey(() => api.removeKey(key.id)).then(done))}
+              onDelete={() => settle(() => withKey(() => api.removeKey(key.id), 'Removing a key').then(done))}
             >
               Remove
             </DeleteButton>

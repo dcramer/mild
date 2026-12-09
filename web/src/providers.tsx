@@ -5,6 +5,7 @@ import { queryClientFor } from '@/lib/api/query.ts';
 import { useQueryFollowsScreens } from '@/lib/params.ts';
 import { Toaster } from '@/system';
 import { ShortcutList } from '@/system/keys-help.tsx';
+import { KeyAsk } from '@/components/key-ask.tsx';
 
 /**
  * Installed, the app opens from what the service worker kept, even when Mild cannot be reached. Not while
@@ -19,7 +20,7 @@ function useServiceWorker() {
   }, []);
 }
 
-/** What every page stands in: where loaded data is kept, toasts, the list of keys. */
+/** What every page stands in: where loaded data is kept, toasts, the list of keys, a security key being asked for. */
 export function Providers({ children }: { children: ReactNode }) {
   useServiceWorker();
   useQueryFollowsScreens();
@@ -28,6 +29,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <Toaster>
         {children}
         <ShortcutList />
+        <KeyAsk />
       </Toaster>
     </QueryClientProvider>
   );

@@ -1,12 +1,15 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixture.ts';
-import { patchJson } from './network.ts';
+import { forward, patchJson } from './network.ts';
 import { settings } from './settings.ts';
 import { section } from './parts.ts';
 import { ruleDialog, rulePanel, writeRule } from './rule.ts';
 
 const DAY = 86_400_000;
+
+/** `test`, for one where Mild refuses a change until the key is used again (403): the browser logs the refusal. */
+const refusedUntilKey = test.extend({ allow: async ({ allow }, use) => use([...allow, 'status of 403']) });
 
 /**
  * At `localhost`: a security key is bound to a name, and WebAuthn refuses an address by number. The session cookie
@@ -216,5 +219,51 @@ test.describe('Security keys', () => {
     await dialog.getByRole('combobox', { name: 'What happens to it' }).click();
     await page.getByRole('option', { name: 'Archive', exact: true }).click();
     await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toHaveCount(0);
+  });
+
+  refusedUntilKey('a change that needs the key says so in Mild while the browser asks, and after it was closed or failed', async ({ page, sift }) => {
+    const url = await atLocalhost(page, sift);
+    await keyInBrowser(page);
+    await patchJson(page, '**/api/session*', (session) => ({ ...session, keys: true, keyHere: true, keyUntil: Date.now() + DAY }));
+    let fresh = false;
+    await page.route('**/api/rules', (route) =>
+      route.request().method() === 'POST' && !fresh
+        ? route.fulfill({ status: 403, json: { error: 'Use your security key again first.', key: 'fresh' } })
+        : forward(route).then((response) => route.fulfill({ response })),
+    );
+    const asked = Promise.withResolvers<void>();
+    // The first is cancelled while it waits; the second is for another site, which the browser refuses.
+    const rpIds = ['localhost', 'example.org'];
+    await page.route('**/api/keys/check/start', async (route) => {
+      const rpId = rpIds.shift() ?? 'localhost';
+      await asked.promise;
+      await route.fulfill({
+        json: { options: { challenge: randomBytes(32).toString('base64url'), rpId, allowCredentials: [], userVerification: 'preferred', timeout: 60_000 } },
+      });
+    });
+    await page.route('**/api/keys/check', async (route) => {
+      fresh = true;
+      await route.fulfill({ json: { ok: true } });
+    });
+
+    await page.goto(`${url}/rules`);
+    const dialog = await writeRule(page);
+    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('noreply@example.com');
+    await dialog.getByRole('button', { name: 'Add rule' }).click();
+    const ask = page.getByRole('dialog', { name: 'Use your security key' });
+    await expect(ask).toContainText('Adding a rule that forwards mail needs your security key.');
+    await expect(ask.getByRole('status')).toHaveText('Waiting for your key. Your browser or password manager is asking for it.');
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Add rule' })).toBeEnabled();
+    await expect(dialog.getByText('This needs your security key.')).toHaveCount(0);
+
+    await dialog.getByRole('button', { name: 'Add rule' }).click();
+    asked.resolve();
+    await expect(ask.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(ask.getByRole('status')).toHaveCount(0);
+    await ask.getByRole('button', { name: 'Try again' }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
   });
 });
