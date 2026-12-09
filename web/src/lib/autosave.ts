@@ -12,6 +12,13 @@ const SAVE_PAUSE_MS = 1500;
 /** The drafts read again, after a change to one: only they, since a draft is saved each time the writing pauses. */
 export const reloadDrafts = (client: QueryClient) => client.invalidateQueries({ queryKey: [keys.drafts] });
 
+/** A draft gone from Mild (sent), taken from the drafts read at once, so nothing opens on it before they are read again. */
+export const dropDraft = (client: QueryClient, id: string) =>
+  client.setQueriesData<{ drafts: readonly { id: string }[] }>(
+    { queryKey: [keys.drafts] },
+    (was) => was && { ...was, drafts: was.drafts.filter((d) => d.id !== id) },
+  );
+
 /**
  * The draft the composer holds for `what`, kept in this browser as it changes (`change`) and saved to Mild once the
  * writing pauses and as the composer closes, never once it is `finished` (sent or discarded). `saved` is Mild's copy,

@@ -5,7 +5,7 @@ import { reloadAll } from '@/components/action.ts';
 import { type Recipient, typed } from '@/lib/addresses.ts';
 import { api } from '@/lib/api/endpoints.ts';
 import { type From, ofWhat, ownOf, withTrimmed } from '@/lib/answering.ts';
-import { type useAutosave, reloadDrafts } from '@/lib/autosave.ts';
+import { type useAutosave, dropDraft, reloadDrafts } from '@/lib/autosave.ts';
 import { type Draft, type Writing, draftId, keepDraft, newMessageId, useCompose } from '@/lib/compose.ts';
 import { type Pressed, press } from '@/lib/outbox.ts';
 import { blank, doubtsAbout } from '@/lib/draft-checks.ts';
@@ -196,6 +196,7 @@ export function usePresses({
           ({ id: sent }) => {
             sentAs(named, sent);
             keepDraft(who, what, null);
+            dropDraft(client, named);
             archived?.send();
             toast(said, { kind: archived ? 'Sent & archived' : 'Sent' });
             void reloadAll(client);
