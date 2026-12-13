@@ -247,7 +247,7 @@ export function Lists({
                 </Heads>
                 <tbody>
                   {ROWS.map((row, index) => (
-                    <Tr key={row.address} selected={picked.has(row.address)} onOpen={() => setPanel(true)}>
+                    <Tr key={row.address} mail={index === 0 ? 'unread' : 'read'} selected={picked.has(row.address)} onOpen={() => setPanel(true)}>
                       <RowCheck
                         label={`Select ${row.subject}`}
                         checked={picked.has(row.address)}
@@ -257,10 +257,10 @@ export function Lists({
                         }}
                       />
                       <Td className="max-w-0 md:w-1/3">
-                        <span className="name block truncate">{row.sender}</span>
+                        <span className={index === 0 ? 'block truncate font-bold' : 'block truncate text-supporting'}>{row.sender}</span>
                       </Td>
                       <Td phone="hide" className="max-w-0 md:w-full">
-                        <span className="block truncate">{row.subject}</span>
+                        <span className={index === 0 ? 'block truncate font-bold' : 'block truncate text-supporting'}>{row.subject}</span>
                       </Td>
                       <RowPresses
                         lead={

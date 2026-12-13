@@ -120,7 +120,8 @@
   /* What a control is filled with, in place of an outline. */
   --fill: color-mix(in oklab, var(--foreground) 16%, transparent);
   --fill-strong: color-mix(in oklab, var(--foreground) 30%, transparent);
-  /* The row the reader is on: quieter than any control, so a control on it, and its hover, stand off it. */
+  /* Unread mail stays quieter than hover, selection and keyboard focus. */
+  --row-unread: color-mix(in oklab, var(--foreground) 5%, transparent);
   --row: color-mix(in oklab, var(--foreground) 10%, transparent);
   --row-strong: color-mix(in oklab, var(--foreground) 14%, transparent);
   /* Behind what floats: darker than the page, so the layer is the lightest thing on the screen. */
@@ -482,24 +483,22 @@
   }
 }
 
-/* Rows are divided by faint dashes, on the page or in a sheet. A heading is set apart by space.
-   Drawn as a background rather than a border so that a row reaching past its text for its hover
-   (inside `.bleed`) keeps its rule to the text, in line with the search bar and the headings. */
+/* Draw the rule as a background so it lines up with the text even when a hover reaches beyond it. */
 .row,
 .rule-above {
-  --dashes: repeating-linear-gradient(to right, var(--rule) 0 3px, transparent 3px 6px);
   background-repeat: no-repeat;
   background-size: calc(100% - 2 * var(--inset, 0px)) 1px;
 }
 .row {
-  background-image: var(--dashes);
   background-position: center bottom;
 }
-.row:last-child {
-  background-image: none;
+.row:not(:last-child),
+thead .row {
+  background-image: repeating-linear-gradient(to right, var(--rule) 0 3px, transparent 3px 6px);
 }
-thead .row:last-child {
-  background-image: var(--dashes);
+.row[data-mail]:not(:last-child) {
+  --mail-rule: color-mix(in oklab, var(--foreground) 7%, transparent);
+  background-image: linear-gradient(var(--mail-rule), var(--mail-rule));
 }
 .rule-above {
   background-image: linear-gradient(var(--rule), var(--rule));

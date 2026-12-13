@@ -18,7 +18,7 @@ Every list shows all of a person's mailboxes unless the switcher narrows it to o
 
 ## The list
 
-Conversations, newest first, one line each as in Gmail: who, how many, subject and preview, and when. A yellow question mark marks mail Mild couldn't place. Unread is bold.
+Conversations run newest first. Each row shows who wrote, how many messages, the subject, a preview and when. Unread mail has a bold sender and subject on a slightly lighter row. A yellow question mark means Mild couldn't place the mail.
 
 - **Pointing at a row** shows Mild's label with a meter, a dropdown to change it, and Archive, Spam and Block sender. The label has no column of its own, so the subject keeps the room.
 - **Selected rows** get Archive, Spam, Block, Mute, and under More, Mark read and Mark unread (David: Mute matters more than Mark read). On a phone, Archive, Mute, Read or Unread, Spam and Block. Label for selected rows isn't built.

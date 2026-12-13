@@ -62,7 +62,16 @@ export const ThreadRow = memo(function ThreadRow({
       , <DraftWord />
     </>
   ) : null;
-  const ink = thread.unread ? 'font-semibold text-foreground' : 'text-foreground/86';
+  const sender = (
+    <>
+      <span className="truncate">
+        <WhoWrote writers={who} />
+        {drafted}
+      </span>
+      {many}
+    </>
+  );
+  const ink = thread.unread ? 'font-bold text-foreground' : 'text-supporting';
   // Swiped right it is labelled, from a sheet of every label; swiped left, archived. Neither acts on its sender.
   const [labelling, setLabelling] = useState(false);
   const listAnswer = useListAnswer(labels);
@@ -77,18 +86,12 @@ export const ThreadRow = memo(function ThreadRow({
   const lines = (
     <span className="flex flex-col leading-snug">
       <span className="flex items-baseline gap-3">
-        <span className={`flex min-w-0 flex-1 items-baseline gap-1.5 ${thread.unread ? 'name leading-snug' : 'text-foreground/86'}`}>
-          <span className="truncate">
-            <WhoWrote writers={who} />
-            {drafted}
-          </span>
-          {many}
-        </span>
+        <span className={`flex min-w-0 flex-1 items-baseline gap-1.5 ${thread.unread ? 'name leading-snug' : 'text-supporting'}`}>{sender}</span>
         <span className={`shrink-0 text-sm tabular-nums ${thread.unread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
           <Arrived at={thread.newestAt} />
         </span>
       </span>
-      <span className={`truncate ${thread.unread ? 'font-semibold text-foreground' : 'text-foreground/86'}`}>
+      <span className={`truncate ${ink}`}>
         <Place thread={thread} still={still} />
         <Marked text={subject} words={found} />
       </span>
@@ -106,6 +109,7 @@ export const ThreadRow = memo(function ThreadRow({
   );
   return (
     <Tr
+      mail={thread.unread ? 'unread' : 'read'}
       selected={selected}
       onOpen={() => hands.open(thread)}
       {...(still ? {} : { onHold: () => hands.hold(thread) })}
@@ -115,13 +119,7 @@ export const ThreadRow = memo(function ThreadRow({
     >
       {still ? null : <RowCheck checked={selected} onChange={(on, range) => hands.select(thread, on, range)} label={`Select ${subject}`} />}
       <Td className="max-w-0 phone:py-2 md:w-[18%] md:min-w-40">
-        <span className={`flex min-w-0 items-baseline gap-1.5 phone:hidden ${ink}`}>
-          <span className="truncate">
-            <WhoWrote writers={who} />
-            {drafted}
-          </span>
-          {many}
-        </span>
+        <span className={`flex min-w-0 items-baseline gap-1.5 phone:hidden ${ink}`}>{sender}</span>
         {/* On a phone, a mail app's three lines set close: who and when, the subject, the start of the text. */}
         <div className="md:hidden">
           {still ? (

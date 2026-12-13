@@ -855,6 +855,29 @@ test.describe('Inbox', () => {
     await expect(readerHeading(page, 'Bump lodash from 4.17.20 to 4.17.21')).toBeVisible();
   });
 
+  test('unread mail has a lighter row on desktop and phone, even beside mail from the same sender', async ({ page }) => {
+    await page.goto('/inbox');
+    const first = page.getByRole('row').filter({ hasText: 'This week in widgets' });
+    const second = page.getByRole('row').filter({ hasText: 'Widgets, part two' });
+    const clear = 'rgba(0, 0, 0, 0)';
+    await expect(first).toHaveAccessibleDescription('Unread');
+    await expect(first).toHaveCSS('background-image', /^linear-gradient\(/);
+    await expect(first).not.toHaveCSS('background-color', clear);
+    await first.getByRole('cell').nth(2).click();
+    await back(page).click();
+    await pointAt(inboxRow(page, 'Your order has shipped'));
+    await expect(first).toHaveAccessibleDescription('');
+    await expect(first).toHaveCSS('background-color', clear);
+    await expect(first).toHaveCSS('background-image', /^linear-gradient\(/);
+    await expect(second).toHaveAccessibleDescription('Unread');
+    await expect(second).not.toHaveCSS('background-color', clear);
+
+    await page.setViewportSize(PHONE);
+    await expect(first.getByRole('checkbox')).toHaveCount(0);
+    await expect(first).toHaveCSS('background-color', clear);
+    await expect(second).not.toHaveCSS('background-color', clear);
+  });
+
   test('J and K move, O opens a conversation with its unread open, and opening it marks it read', async ({ page }) => {
     await page.goto('/inbox');
     await expect(inboxRows(page)).toHaveCount(19);
@@ -926,6 +949,7 @@ test.describe('Inbox', () => {
     await page.keyboard.press('Shift+U');
     // Closed once Gmail has it.
     await expect(open).toHaveCount(0);
+    await expect(inboxRow(page, 'Widgets, part two')).toHaveAccessibleDescription('Unread');
     await page.goto('/inbox?unread=1');
     await expect(inboxRow(page, 'Widgets, part two')).toBeVisible();
   });
