@@ -178,9 +178,10 @@ export function Tr({
   onHold,
   holds,
   selected = false,
+  mail,
   className,
   ...props
-}: ComponentProps<'tr'> & { onOpen?: () => void; onHold?: () => void; holds?: readonly string[]; selected?: boolean }) {
+}: ComponentProps<'tr'> & { onOpen?: () => void; onHold?: () => void; holds?: readonly string[]; selected?: boolean; mail?: 'read' | 'unread' }) {
   const [active, setActive] = useState(false);
   const [node, setNode] = useState<HTMLTableRowElement | null>(null);
   const aim = useContext(Aim);
@@ -195,19 +196,22 @@ export function Tr({
   const stop = useContext(Stops);
   const opens = onOpen !== undefined;
   useEffect(() => (opens ? stop() : undefined), [opens, stop]);
-  if (!onOpen) return <tr className={cn('row group/row', selected && 'bg-(--row)', className)} {...props} />;
+  const fill = selected ? 'bg-(--row)' : mail === 'unread' && 'bg-(--row-unread)';
+  const state = { 'data-mail': mail, 'aria-description': mail === 'unread' ? 'Unread' : undefined };
+  if (!onOpen) return <tr {...state} className={cn('row group/row', fill, className)} {...props} />;
   return (
     <RowActive value={armed}>
       <tr
         ref={setNode}
         tabIndex={0}
+        {...state}
         data-holds={holds?.join(' ')}
         className={cn(
           'row group/row cursor-pointer has-[[data-popup-open]]:bg-(--row) active:bg-(--row-strong)',
           // Keys: focus paints. Pointer: hover paints, and focus styles stay off so an old arrow stop does not sit lit beside it.
           '[[data-nav=keys]_&]:focus-visible:bg-(--row-strong) [[data-nav=keys]_&]:focus-within:bg-(--row)',
           '[[data-nav=pointer]_&]:hover:bg-(--row)',
-          selected && 'bg-(--row)',
+          fill,
           className,
         )}
         onPointerDown={(event) => {

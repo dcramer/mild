@@ -4,6 +4,7 @@ import type { Session } from '../src/dashboard/types.ts';
 import { HELD, expect, test, PHONE } from './fixture.ts';
 import { boxOf, forget, frameKept, settled, shifts, sideScroll, watchShifts } from './wait.ts';
 import { domainPage, senderPage } from './navigation.ts';
+import { reviewRows } from './review.ts';
 
 test("the page cannot be framed by another site, sends no referrer, and holds nothing of anyone's", async ({ page }) => {
   const { request } = page;
@@ -61,6 +62,26 @@ const READERS = [
   ['/?message=m6', 'Lunch on Thursday?'],
 ] as const;
 const COMPUTER = { width: 1280, height: 800 };
+
+test('For review exposes a loading status until the rows arrive', async ({ page }) => {
+  const pending = Promise.withResolvers<void>();
+  await page.route('**/api/suggestions*', async (route) => {
+    await pending.promise;
+    await route.continue();
+  });
+  const loading = page.getByRole('status', { name: 'Loading' });
+  try {
+    await page.goto('/');
+    await expect(page.getByLabel('Loading')).toBeVisible();
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map((v) => v.id)).toEqual([]);
+    await expect(loading).toHaveAttribute('aria-busy', 'true');
+  } finally {
+    pending.resolve();
+  }
+  await expect(reviewRows(page).first()).toBeVisible();
+  await expect(loading).toHaveCount(0);
+});
 
 for (const [where, viewport] of [
   ['on a computer', COMPUTER],

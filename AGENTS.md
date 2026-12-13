@@ -167,6 +167,7 @@ When David corrects you, fix the mistake and add its rule here. If the rule is a
 | `mark` and `ink` buttons are never down a list; one `mark` per screen | `tests/conventions/design-system.test.ts` |
 | A sender in a list is `SenderCell` (name, then address) | `tests/conventions/design-system.test.ts` (only `components/sender.tsx` and the reader's message heads use `SenderLink`) |
 | A list of mail shows when each message came, on a phone too: newest first, top right, under Today, Yesterday, This week, Last week and the month | `e2e/for-review.spec.ts` ("On a phone"); other lists judgment |
+| Separate conversations with a faint solid line. Unread mail uses bold text and a slightly lighter row. Check both states with mail from the same sender on desktop and phone | `Tr`, `e2e/inbox.spec.ts` |
 | A sender's name and address and a domain are links wherever shown (outside a link of their own) | Judgment. `SenderLink`, `DomainLink`, `MatchWords` (`web/src/components/sender.tsx`) |
 | Only a part moves; every duration and curve is a named `--motion-…` or `--ease-…`; only transforms, opacity and colours move (a swiped row's height the one exception); reduced motion is one rule; a page moves as a whole only through `moveReader` | `tests/conventions/design-system.test.ts` |
 | Every screen passes axe on a computer and a phone, and opened again moves nothing once drawn | `e2e/page.spec.ts` (Contacts and Activity left out of the second until TODO.md's item lands) |

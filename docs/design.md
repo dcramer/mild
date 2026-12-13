@@ -12,7 +12,7 @@ A proof sheet on a dark desk: ink on charcoal, one highlighter, hard edges. Calm
 - **Two colours mean something.** Yellow (`highlight`) means "look here": the name, the headline figure, what waits on the reader, a search match. Red (`destructive`) means a failure, or deleting something for good (`DeleteButton`). Everything else is ink at some strength. The one exception is a mailbox's icon (`MailboxIcon`), in its domain's colours.
 - **Little chrome.** Nothing on the page has a fill. Only what floats (panel, dialog, menu, toast) and the sections on `--rail` have a surface. A sheet is a group of settings set apart by a thin frame; inside it, space separates things before lines do. Controls are filled, not outlined.
 - **Ink at three strengths:** `--foreground` for what a thing says, `--supporting` for what supports it, `--faint` for what only places it (a time, an address, a count).
-- **Lines are ink, thinned:** `--frame` for a sheet's edge, `--rule` between rows.
+- **Lines are ink, thinned:** `--frame` for a sheet's edge, `--rule` between rows. Conversations use a fainter solid line (`--mail-rule`) so consecutive unread rows stay distinct.
 - **What floats is lighter than the page**, and what it covers is dimmed (`--scrim`).
 - **One shadow,** `--edge`: hard, offset down and right, on sheets and what floats. Buttons have none.
 - **One word for each thing,** kept in `web/src/lib/words.ts`: the actions (Keep, Archive, Digest, Spam, Block, Leave in inbox, Unlabelled), where a decision got to, how a sender is known. An action is shown alone ("Archive", never "Archive + unsubscribe"). A verdict is the action then the label: "**Archive** as Marketing". Never write one of these words in a view.
@@ -56,7 +56,7 @@ Tokens and role classes are in `web/src/index.css`.
 | Part | Use |
 | --- | --- |
 | `ListPage`, `ListView`, `FilterGroup` | How every screen shows many of one thing: one bar with search and Filters, then optional `intro`, then rows. Search and filters live in the address. `view` is for whole alternative lists. Selected rows put their presses in the search's place. |
-| `Table`, `Heads`, `Tr`, `Th`, `Td`, `TrGroup`, `Sub`, `OnPhone`, `RowActions`, `RowPresses`, `RowCheck` | The only way to show a list. Rows have no surface; a pointed-at row is a faint band. `RowPresses` shows the time and, on hover, icon presses with the label (`lead`) first. `RowCheck` is a check alone. `dense` makes one-line rows (Inbox). Every table has `Heads`. `TrGroup` heads a run of rows (a day). |
+| `Table`, `Heads`, `Tr`, `Th`, `Td`, `TrGroup`, `Sub`, `OnPhone`, `RowActions`, `RowPresses`, `RowCheck` | The only way to show a list. Unread mail has a faint tint. Hover and selection are stronger, keyboard focus strongest. `RowPresses` shows the time and, on hover, icon presses with the label (`lead`) first. `RowCheck` is a check alone. `dense` makes one-line rows (Inbox). Every table has `Heads`. `TrGroup` heads a run of rows (a day). |
 | `Pager`, `More` | Newer/Older under a long list (page in the address); `More` loads the next page on scroll. |
 | `Empty`, `Loading`, `Blank` | An empty list says what would fill it; `Empty art` is a doodle, only where empty is good news. `Loading` draws a row's real cells with `Blank`s. |
 | `Swipe`, `PullToRefresh` | On a phone: swipe a row to Archive or Label (never anything that acts on a sender); pull a list down to check Gmail. |
