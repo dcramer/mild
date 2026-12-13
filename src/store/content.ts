@@ -16,6 +16,9 @@ import {
   eq,
   examples,
   gt,
+  inArray,
+  isNull,
+  ne,
   labelProposals,
   mailAsks,
   mailBodies,
@@ -250,8 +253,8 @@ export async function rekeyContent(db: Sql, write = true): Promise<number> {
   const prefix = currentPrefix(db.keys);
   await rekeyConditions(db, prefix, write);
   let touched = 0;
+  await rekeyLog(db, prefix, write);
   if (prefix !== null) {
-    await rekeyLog(db, prefix, write);
     touched = await rekeyMail(db, prefix, write);
   }
   if (write) await keyExamples(db);
@@ -354,22 +357,45 @@ async function rekeyConditions(db: Sql, prefix: string | null, write: boolean): 
 }
 
 /** Changes made and decisions reached: one row each, so read in batches like mail records. */
-async function rekeyLog(db: Sql, prefix: string, write: boolean): Promise<void> {
+async function rekeyLog(db: Sql, prefix: string | null, write: boolean): Promise<void> {
+  // A migration cannot read the encrypted Message-ID. Fill in the lookup on first open, even without a key.
+  const missing = and(inArray(actions.type, ['send', 'forward']), ne(actions.status, 'failed'), isNull(actions.sendHash));
   for (let after = 0; ;) {
     const rows = await db
-      .select({ id: actions.id, accountId: actions.accountId, payload: actions.payload })
+      .select({ id: actions.id, accountId: actions.accountId, payload: actions.payload, type: actions.type, status: actions.status })
       .from(actions)
-      .where(and(notLike(actions.payload, `${prefix}%`), gt(actions.id, after)))
+      .where(and(or(missing, prefix === null ? undefined : notLike(actions.payload, `${prefix}%`)), gt(actions.id, after)))
       .orderBy(asc(actions.id))
       .limit(BATCH);
     if (rows.length === 0) break;
-    const sealed = rows.map((r) => ({ id: r.id, payload: seal(db, actionName(db, r.accountId), reopen(db, actionName(db, r.accountId), r.payload)) }));
+    const sealed = rows.map((r) => {
+      const name = actionName(db, r.accountId);
+      const value = reopen(db, name, r.payload);
+      const messageId = r.type === 'send' || r.type === 'forward' ? (JSON.parse(value) as { send?: { messageId: string } }).send?.messageId : null;
+      return { ...r, payload: seal(db, name, value), sendHash: messageId ? hashOf(db, messageId) : null };
+    });
     if (write)
       await db.transaction(async (tx) => {
-        for (const { id, payload } of sealed) await tx.update(actions).set({ payload }).where(eq(actions.id, id));
+        for (const { id, accountId, payload, sendHash, status } of sealed) {
+          // Before the unique index, simultaneous presses could both go. Keep both log entries and one claim.
+          const [other] =
+            sendHash && status !== 'failed'
+              ? await tx
+                  .select({ id: actions.id, status: actions.status })
+                  .from(actions)
+                  .where(and(eq(actions.accountId, accountId), eq(actions.sendHash, sendHash), ne(actions.status, 'failed'), ne(actions.id, id)))
+              : [];
+          const prefer = other && status === 'done' && other.status !== 'done';
+          if (prefer) await tx.update(actions).set({ sendHash: null }).where(eq(actions.id, other.id));
+          await tx
+            .update(actions)
+            .set({ payload, sendHash: other && !prefer ? null : sendHash })
+            .where(eq(actions.id, id));
+        }
       });
     after = rows.at(-1)!.id;
   }
+  if (prefix === null) return;
   for (let after = 0; ;) {
     const rows = await db
       .select({ id: decisions.id, accountId: decisions.accountId, messageId: decisions.messageId, reason: decisions.reason })

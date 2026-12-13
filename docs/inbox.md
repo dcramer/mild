@@ -85,16 +85,16 @@ New mail opens in a panel (C, or Compose); a reply or forward opens at the foot 
 - **Send & Archive** is what Send is on an answer to a conversation in the inbox: it takes the conversation off the list at once, but archives it only once the mail has gone: Undo or a failure brings it back. The archive is held in the tab, not the outbox's disk, until then, so a closed tab never archives what it didn't send.
 - **Undo send:** the mail is held while the "Sending" toast shows. It goes when the toast goes, including when the page closes, if it fits in the 64 KB a closing page may send.
 - **A failure** says "Not sent" with why, and Open draft brings it back.
-- **Sending once:** the page makes a Message-ID at the first press and reuses it on retries. A retry first looks for it in Gmail. Gmail's search lags, so a retry is refused for two minutes after a failed try that isn't found yet (`SETTLE_MS`). Once Gmail takes it, the press succeeds even if recording fails.
+- **Sending once:** the page makes a Message-ID at the first press and reuses it on retries. Only one send in that mailbox can claim the ID, even on simultaneous presses. A retry first looks for it in Gmail. Gmail's search lags, so a retry is refused for two minutes after a failed try that isn't found yet (`SETTLE_MS`). Once Gmail takes it, the press succeeds even if recording fails.
 - **The server builds the reply headers** from its own record (conversation, subject, References), never from the page.
 - `sendMail` (`src/actions/send.ts`) refuses unless Inbox is on, the mailbox may send and From is one of its addresses. It sends plain UTF-8 text, refuses header values that could break a line, and logs each try before it. A send can't be undone.
 
 ### Drafts
 
-What's written is a draft, kept in this browser at once and in Mild at each pause (sealed, `drafts`), so another device opens it where it was left. A draft with nothing of the person's own in it is kept nowhere. Drafts lists them.
+This browser seals drafts with its device key as the person writes. At each pause Mild saves a copy in `drafts` so another device can pick up where they left off. A draft with nothing of the person's own in it is kept nowhere. Drafts lists them.
 
 - **Gmail's Drafts** get a copy once a draft has been left alone two minutes (`DRAFT_QUIET_MS`), so a long draft is a write or two, not one per pause. Sent or discarded, it goes from both. Drafts written in Gmail itself don't appear in Mild.
-- **Schedule send** offers Gmail's times or a picked one. The mailbox's pass sends it at that minute, before anything else. If it was deleted from Gmail's Drafts, it goes unsent; if it can't go (Inbox off, sending not allowed, its message gone), it becomes a draft again and says why.
+- **Schedule send** offers Gmail's times or a picked one. The mailbox's pass sends it first when it comes due. Opening it leaves the time alone. Editing cancels it. The pass checks the draft again after fetching files. An edit that arrives after the send has started stays as a new draft. If it was deleted from Gmail's Drafts, it goes unsent; if it can't go (Inbox off, sending not allowed, its message gone), it becomes a draft again and says why.
 
 ## Turning it on
 

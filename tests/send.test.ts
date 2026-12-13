@@ -353,7 +353,9 @@ describe('from the dashboard', () => {
   });
 });
 
-it('is sent only from the dashboard, through src/actions/send.ts, which the Gmail mailbox carries out', () => {
+it('only the composer, scheduled drafts and forwarding rules send through the executor', () => {
+  const senders = globSync('src/**/*.ts').filter((file) => /import\s*\{[^}]*\bsendMail\b[^}]*\}\s*from/.test(readFileSync(file, 'utf8')));
+  expect(senders.toSorted()).toEqual(['src/sift/controls.ts', 'src/work/drafts.ts', 'src/work/forward.ts']);
   const callers = globSync('src/**/*.ts').filter((file) => /\.send\(/.test(readFileSync(file, 'utf8')));
   expect(callers.toSorted()).toEqual(['src/actions/send.ts', 'src/dashboard/api/routes/mail/send/post.ts', 'src/gmail/mailbox.ts']);
 });

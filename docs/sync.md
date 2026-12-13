@@ -46,7 +46,8 @@ Each browser has its own random 256-bit key, kept as one of the person's sign-in
 - **Kept non-extractable** in IndexedDB (`web/src/lib/device.ts`), with the frame's data beside it (session, settings, usage, For review's list), each sealed and tagged with its build. Every page is the same for everyone, so the service worker serves it at once and the page draws from what it kept, then asks Mild. Another build's data isn't drawn.
 - **Every other screen's last answer** is kept the same way (the newest 300), so a screen draws what it showed last time on its first frame and asks Mild at once.
 - **Encrypted** with AES-GCM through WebCrypto. Readable on disk: ids, times and Gmail's label ids, which the server also keeps plain.
-- **Wiped** (key, frame, reads, copy, outbox) at sign-out after the outbox is sent, when Mild says nobody's signed in, and when Mild no longer knows the device. Sign-out also deletes the key on the server and sends `Clear-Site-Data`.
+- **Drafts** are sealed separately from screen reads so an update or a full cache never evicts unfinished writing. Where the browser cannot encrypt, the tab keeps it in memory until Mild saves it.
+- **Wiped** (key, frame, reads, drafts, copy, outbox) at sign-out after the outbox is sent, when Mild says nobody's signed in, and when Mild no longer knows the device. Sign-out also deletes the key on the server and sends `Clear-Site-Data`.
 - **Safari** deletes storage after 7 days unvisited unless installed; installed, the page asks for persistent storage.
 
 It protects against another account on the same machine and against a device after sign-out. It doesn't protect against someone with this browser's files while still signed in (the key sits beside the copy), or against injected scripts or malware. [security.md](security.md) lists it.

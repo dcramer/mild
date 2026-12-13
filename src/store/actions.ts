@@ -1,6 +1,7 @@
 import { type ACTION_STATUSES, type ACTION_TYPES, actions, and, asc, desc, eq, inArray, isNotNull, max, messages, min, ne, notInArray } from './query.ts';
 import type { Sql } from './sql.ts';
 import { actionName, hashOf, openJson, sealJson } from './content.ts';
+import { Refusal } from '../refusal.ts';
 import { plain } from '../plain.ts';
 
 type ActionStatus = (typeof ACTION_STATUSES)[number];
@@ -95,6 +96,7 @@ export async function insertPendingAction(
       accountId: action.accountId,
       messageId: action.messageId,
       type: action.type,
+      sendHash: action.payload.send?.messageId ? hashOf(db, action.payload.send.messageId) : null,
       payload: sealJson(db, actionName(db, action.accountId), action.payload),
       originalLabels: action.originalLabels,
       decisionId: action.decisionId ?? null,
@@ -102,8 +104,10 @@ export async function insertPendingAction(
       status: 'pending',
       createdAt: now,
     })
+    .onConflictDoNothing()
     .returning({ id: actions.id });
-  return row!.id;
+  if (!row) throw new SendPending();
+  return row.id;
 }
 
 export async function finishAction(db: Sql, id: number, status: ActionStatus, finalLabels: string[] | null, error: string | null, now: number): Promise<void> {
@@ -202,35 +206,25 @@ export async function lastUnsubscribeFailure(db: Sql, accountId: string, sender:
   return row!.at;
 }
 
-/**
- * Tries at putting in a digest or sending mail whose outcome was never confirmed, of the one `which` picks out: `pending`
- * while its call has not answered, `unknown` once it failed without saying whether it landed. `at` is its latest word.
- * `done` asks instead for the tries Gmail took.
- */
-export async function openTries(
-  db: Sql,
-  type: 'digest' | 'send' | 'forward',
-  which: (payload: ActionPayload) => boolean,
-  done = false,
-): Promise<{ id: number; status: 'pending' | 'unknown' | 'done'; at: number }[]> {
-  const rows = await db
-    .select({
-      id: actions.id,
-      accountId: actions.accountId,
-      payload: actions.payload,
-      status: actions.status,
-      createdAt: actions.createdAt,
-      completedAt: actions.completedAt,
-    })
-    .from(actions)
-    .where(and(eq(actions.type, type), inArray(actions.status, done ? ['done'] : ['pending', 'unknown'])));
-  return rows
-    .filter((r) => which(openPayload(db, r.accountId, r.payload)))
-    .map((r) => ({ id: r.id, status: done ? 'done' : r.status === 'pending' ? 'pending' : 'unknown', at: r.completedAt ?? r.createdAt }));
+export class SendPending extends Refusal {
+  constructor() {
+    super('Mild cannot tell yet whether this went. Try again in a couple of minutes.');
+  }
 }
 
-/** Whether a press of Send has tried this Message-ID before, whatever became of it. */
-export async function triedToSend(db: Sql, messageId: string): Promise<boolean> {
-  const ours = (payload: ActionPayload) => payload.send?.messageId === messageId;
-  return (await openTries(db, 'send', ours)).length > 0 || (await openTries(db, 'send', ours, true)).length > 0;
+/** The unique index keeps this claim until Gmail is known not to have taken the message. */
+export async function sendAttempt(db: Sql, accountId: string, messageId: string) {
+  const [row] = await db
+    .select({ id: actions.id, status: actions.status, createdAt: actions.createdAt, completedAt: actions.completedAt })
+    .from(actions)
+    .where(and(eq(actions.accountId, accountId), eq(actions.sendHash, hashOf(db, messageId)), ne(actions.status, 'failed')));
+  return row ? { id: row.id, status: row.status, at: row.completedAt ?? row.createdAt } : null;
+}
+
+export async function openDigestTries(db: Sql, accountId: string, digest: number) {
+  const rows = await db
+    .select({ id: actions.id, payload: actions.payload })
+    .from(actions)
+    .where(and(eq(actions.accountId, accountId), eq(actions.type, 'digest'), inArray(actions.status, ['pending', 'unknown'])));
+  return rows.filter((r) => openPayload(db, accountId, r.payload).digest === digest);
 }

@@ -35,6 +35,7 @@ const COLUMNS = {
   receivedAt: messages.receivedAt,
   headers: messages.headers,
   labelIds: messages.labelIds,
+  arrived: messages.arrived,
   suggestOnly: messages.suggestOnly,
   applyRule: messages.applyRule,
   facts: messages.facts,
@@ -69,6 +70,7 @@ const toMessage = (db: Sql, accountId: string, stored: Row): MessageFacts => {
 };
 
 export interface QueuedMessage {
+  arrived: boolean;
   facts: MessageFacts;
   /** First recorded by an inbox run that only suggests: suggest, never act. */
   suggestOnly: boolean;
@@ -96,7 +98,13 @@ export async function listUndecided(db: Sql, accountId: string, limit: number): 
     .where(and(eq(messages.accountId, accountId), noDecision(db)))
     .orderBy(desc(messages.receivedAt), asc(messages.id))
     .limit(limit);
-  return rows.map((r) => ({ suggestOnly: r.suggestOnly, applyRule: r.applyRule, outOfTries: r.outOfTries, facts: toMessage(db, accountId, r) }));
+  return rows.map((r) => ({
+    arrived: r.arrived,
+    suggestOnly: r.suggestOnly,
+    applyRule: r.applyRule,
+    outOfTries: r.outOfTries,
+    facts: toMessage(db, accountId, r),
+  }));
 }
 
 /** One recorded message as `listUndecided` gives it, decided or not; null if Mild never saw it. */
@@ -105,7 +113,7 @@ export async function queuedMessage(db: Sql, accountId: string, messageId: strin
     .select({ ...COLUMNS, outOfTries: outOfTries(db, messages.accountId, messages.id).mapWith(Boolean) })
     .from(messages)
     .where(and(eq(messages.accountId, accountId), eq(messages.id, messageId)));
-  return r ? { suggestOnly: r.suggestOnly, applyRule: r.applyRule, outOfTries: r.outOfTries, facts: toMessage(db, accountId, r) } : null;
+  return r ? { arrived: r.arrived, suggestOnly: r.suggestOnly, applyRule: r.applyRule, outOfTries: r.outOfTries, facts: toMessage(db, accountId, r) } : null;
 }
 
 /** The facts recorded for a message, or null if Mild has not seen it. */
@@ -286,7 +294,7 @@ export async function requeueArrived(db: Sql, accountId: string, messageIds: rea
   if (messageIds.length === 0) return 0;
   const back = await db
     .update(messages)
-    .set({ decided: false })
+    .set({ decided: false, arrived: true })
     .where(
       and(
         eq(messages.accountId, accountId),
@@ -353,7 +361,7 @@ export async function insertMessages(
   accountId: string,
   recorded: readonly MessageFacts[],
   now: number,
-  record: { suggestOnly?: boolean; decided?: boolean; read?: ContentFacts } = {},
+  record: { arrived?: boolean; suggestOnly?: boolean; decided?: boolean; read?: ContentFacts } = {},
 ): Promise<number> {
   if (recorded.length === 0) return 0;
   const aliases = await mailboxAliases(db, accountId);
@@ -369,6 +377,7 @@ export async function insertMessages(
         ...sealMessage(db, accountId, m.messageId, m),
         labelIds: m.labelIds,
         syncedAt: now,
+        arrived: record.arrived ?? false,
         suggestOnly: record.suggestOnly ?? false,
         // Mail the owner sent, to themselves too (in the inbox and Sent), is theirs, not mail to triage.
         decided: record.decided ?? m.labelIds.includes('SENT'),
@@ -396,7 +405,7 @@ export async function recordSync(
   read: readonly string[] = [],
 ): Promise<number> {
   return await db.transaction(async (tx) => {
-    const added = await insertMessages(tx, accountId, recorded, now);
+    const added = await insertMessages(tx, accountId, recorded, now, { arrived: true });
     for (const id of read)
       await tx
         .update(messages)
@@ -409,7 +418,7 @@ export async function recordSync(
 
 /** Record synced messages before the cursor moves, for a sync too long to fetch in one go. Returns how many were not already known. */
 export async function recordSynced(db: Sql, accountId: string, recorded: readonly MessageFacts[], now: number = Date.now()): Promise<number> {
-  return await db.transaction(async (tx) => await insertMessages(tx, accountId, recorded, now));
+  return await db.transaction(async (tx) => await insertMessages(tx, accountId, recorded, now, { arrived: true }));
 }
 
 /**

@@ -1,5 +1,6 @@
 import { type DBSchema, type IDBPDatabase, deleteDB, openDB } from 'idb';
 import { api } from './api/endpoints.ts';
+import type { Draft } from './compose.ts';
 import { BUILT } from './build.ts';
 import { keptReads } from './kept.ts';
 import { timed } from './trace.ts';
@@ -13,6 +14,7 @@ import { timed } from './trace.ts';
 interface Kept extends DBSchema {
   key: { key: 'key'; value: CryptoKey };
   frame: { key: string; value: Sealed };
+  drafts: { key: string; value: Sealed };
   /** By a random id, with its name sealed inside: a read's name can be a sender's address or a search. */
   reads: { key: string; value: Sealed & { at: number }; indexes: { at: number } };
 }
@@ -51,13 +53,14 @@ async function fromServer(): Promise<CryptoKey> {
 let opened: Promise<{ db: IDBPDatabase<Kept>; key: CryptoKey } | null> | null = null;
 
 async function store() {
-  const db = await openDB<Kept>(DATABASE, 2, {
+  const db = await openDB<Kept>(DATABASE, 3, {
     upgrade: (upgrading, from) => {
       if (from < 1) {
         upgrading.createObjectStore('key');
         upgrading.createObjectStore('frame');
       }
-      upgrading.createObjectStore('reads').createIndex('at', 'at');
+      if (from < 2) upgrading.createObjectStore('reads').createIndex('at', 'at');
+      upgrading.createObjectStore('drafts');
     },
     // Wiped from another tab, which waits until every connection to it is closed.
     blocking: () => {
@@ -102,6 +105,7 @@ async function readFrame(): Promise<{ key: boolean; frame: Record<string, unknow
   const start = performance.now();
   // Wiped meanwhile (signed out, here or in another tab), its connection closes under the read: nothing is kept.
   const read = await readKept().catch(() => ({ key: false, frame: {} }));
+  moveDrafts(read.key);
   timed('Frame from the device', 'mild.device', start, { kept: Object.keys(read.frame).length });
   return read;
 }
@@ -112,10 +116,24 @@ async function readKept(): Promise<{ key: boolean; frame: Record<string, unknown
   if (!db) return { key: false, frame: {} };
   // idb's own reads (db.get) leave their transaction's done unawaited: aborted under them, as by the page leaving at
   // sign-out, it is an unhandled rejection. Every read here awaits its transaction whole.
-  const tx = db.transaction(['key', 'frame']);
+  const tx = db.transaction(['key', 'frame', 'drafts']);
   const frame = tx.objectStore('frame');
-  const [key, names, sealed] = await Promise.all([tx.objectStore('key').get('key'), frame.getAllKeys(), frame.getAll(), tx.done]).finally(() => db.close());
+  const drafts = tx.objectStore('drafts');
+  const [key, names, sealed, ids, copies] = await Promise.all([
+    tx.objectStore('key').get('key'),
+    frame.getAllKeys(),
+    frame.getAll(),
+    drafts.getAllKeys(),
+    drafts.getAll(),
+    tx.done,
+  ]).finally(() => db.close());
   if (!key) return { key: false, frame: {} };
+  await Promise.all(
+    ids.map(async (id, i) => {
+      const item = await unseal<{ name: string; draft: Draft }>(key, id, copies[i]).catch(() => null);
+      if (item && !wiped) localDrafts.set(item.name, item.draft);
+    }),
+  );
   const values = await Promise.all(
     names.map(async (name, at) => {
       const kept = await unseal<{ build: string | null; value: unknown }>(key, name, sealed[at]).catch(() => null);
@@ -140,6 +158,44 @@ export function keepFrame(name: string, value: unknown): Promise<void> {
     const kept = await device();
     if (kept) await kept.db.put('frame', await seal(kept.key, name, { build: BUILT, value }), name);
   });
+}
+
+// Drafts survive a build change and the eviction of old reads. The name can include an address.
+export const localDrafts = new Map<string, Draft>();
+
+export function keepWriting(name: string, draft: Draft | null) {
+  if (draft) localDrafts.set(name, draft);
+  else localDrafts.delete(name);
+  return inTurn(async () => {
+    if ((localDrafts.get(name) ?? null) !== draft) return;
+    const kept = await device();
+    if (!kept) return;
+    const id = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', text.encode(name)))));
+    if (draft) await kept.db.put('drafts', await seal(kept.key, id, { name, draft }), id);
+    else await kept.db.delete('drafts', id);
+  });
+}
+
+/** Move drafts left in plain text on this browser under the device key once. */
+function moveDrafts(hasKey: boolean) {
+  try {
+    for (const name of Object.keys(localStorage)) {
+      if (!name.startsWith('sift:draft:')) continue;
+      const value = localStorage.getItem(name);
+      localStorage.removeItem(name);
+      if (wiped || !value || localDrafts.has(name)) continue;
+      try {
+        const draft = JSON.parse(value) as Draft;
+        if (!Array.isArray(draft.to) || !Array.isArray(draft.files)) continue;
+        if (hasKey) void keepWriting(name, draft);
+        else localDrafts.set(name, draft);
+      } catch {
+        // An unreadable draft does not prevent the next one opening.
+      }
+    }
+  } catch {
+    // Storage unavailable.
+  }
 }
 
 let readsRead: Promise<void> | null = null;
@@ -219,7 +275,9 @@ async function wipe() {
   opened = null;
   held = Promise.resolve(false);
   keptReads.clear();
+  localDrafts.clear();
   wiped = true;
+  moveDrafts(false);
   await Promise.all([deleteDB(DATABASE), deleteDB(COPY), deleteDB(OUTBOX)]);
 }
 

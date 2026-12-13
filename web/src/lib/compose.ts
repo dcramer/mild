@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { type Recipient, readRecipients } from './addresses.ts';
+import { keepWriting, localDrafts } from './device.ts';
 import { goBack, panelEntry, paramNow, setParams } from './params.ts';
 
 /**
@@ -117,36 +118,14 @@ const draftKey = (who: string, what: Writing) => `${DRAFT}${who}:${draftId(what)
  */
 export function keptDraft(who: string, what: Writing, saved: Draft | null): Draft | null {
   const started = what.kind === 'new' && what.to ? emptyDraft('', { to: readRecipients(what.to) }) : null;
-  let here: Draft | null = null;
-  try {
-    const stored = window.localStorage.getItem(draftKey(who, what));
-    const kept = stored === null ? null : (JSON.parse(stored) as Partial<Draft>);
-    // One kept as the composer once kept them, with its addresses as text, is not one.
-    if (kept && Array.isArray(kept.to) && Array.isArray(kept.files)) here = { at: 0, ...kept } as Draft;
-  } catch {
-    // Nothing kept here.
-  }
-  const newer = here && saved ? (here.at >= saved.at ? here : saved) : (here ?? saved);
+  const here = localDrafts.get(draftKey(who, what));
+  const newer = here && saved ? (here.at > saved.at ? here : saved) : (here ?? saved);
   return newer ?? started;
 }
 
 /** Keep a draft, or with null forget it. */
 export function keepDraft(who: string, what: Writing, draft: Draft | null) {
-  try {
-    if (draft === null) window.localStorage.removeItem(draftKey(who, what));
-    else window.localStorage.setItem(draftKey(who, what), JSON.stringify(draft));
-  } catch {
-    // Not kept; it is still there until the composer is closed.
-  }
-}
-
-/** Every draft kept in this browser, whoever's. */
-export function forgetDrafts() {
-  try {
-    for (const key of Object.keys(window.localStorage)) if (key.startsWith(DRAFT)) window.localStorage.removeItem(key);
-  } catch {
-    // Nothing was kept.
-  }
+  void keepWriting(draftKey(who, what), draft);
 }
 
 /** A Message-ID for mail from `from`, made once for a press of Send. */

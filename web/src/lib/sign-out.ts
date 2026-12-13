@@ -1,7 +1,6 @@
 import { api } from './api/endpoints.ts';
 import { clearBadge } from './badge.ts';
 import { forgetDevice } from './device.ts';
-import { forgetDrafts } from './compose.ts';
 import { chooseMailbox } from './mailbox.ts';
 import { START } from './opens-on.ts';
 
@@ -28,7 +27,6 @@ export async function signOut(): Promise<void> {
 export async function forgetHere(): Promise<void> {
   await forgetDevice();
   await clearBadge();
-  forgetDrafts();
   chooseMailbox('');
   try {
     window.localStorage.removeItem(START);

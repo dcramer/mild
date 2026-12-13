@@ -141,7 +141,7 @@ async function goThrough(deps: Deps, decider: Awaited<ReturnType<typeof deciderF
   if (await laterInInbox(db, run.accountId, messageId)) return 'left';
   // The run's own word on whether to act: Mild was on at the press, and (through `deps.mailbox`) is still on.
   return await decider.decide(
-    { ...listed, suggestOnly: !run.acts },
-    prior ? { decision: prior.decision, carriedOut: prior.carryOut && prior.outcome === 'done' } : undefined,
+    { ...listed, arrived: false, suggestOnly: !run.acts },
+    prior ? { id: prior.id, decision: prior.decision, carriedOut: prior.carryOut && prior.outcome === 'done' } : undefined,
   );
 }

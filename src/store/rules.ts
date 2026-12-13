@@ -15,12 +15,13 @@ import { plain } from '../plain.ts';
 type RuleSource = (typeof RULE_SOURCES)[number];
 
 interface StoredRule extends Rule {
+  revision: number;
   source: RuleSource;
   hits: number;
 }
 
 /** The person's rules in evaluation order, for every mailbox of theirs. */
-export async function listRules(db: Sql): Promise<StoredRule[]> {
+export async function listRules(db: Sql, id?: string): Promise<StoredRule[]> {
   const rows = await db
     .select({
       id: rules.id,
@@ -36,8 +37,10 @@ export async function listRules(db: Sql): Promise<StoredRule[]> {
       forward: rules.forward,
       source: rules.source,
       hits: rules.hits,
+      revision: rules.revision,
     })
     .from(rules)
+    .where(id === undefined ? undefined : eq(rules.id, id))
     .orderBy(asc(rules.position), asc(rules.id));
   return rows.map((r) => {
     const except = plain(openJson<RuleMatch[]>(db, ruleName(db, r.id, 'except'), r.except));
@@ -56,6 +59,7 @@ export async function listRules(db: Sql): Promise<StoredRule[]> {
       ...(r.forward === null ? {} : { forward: plain(openJson<string>(db, ruleName(db, r.id, 'forward'), r.forward)) }),
       source: r.source,
       hits: r.hits,
+      revision: r.revision,
     };
   });
 }
@@ -192,6 +196,7 @@ export async function setRule(db: Sql, match: RuleMatch, says: RuleSays, source:
       markRead: rule.markRead ?? false,
       condition: rule.when?.trim() || null,
       ...(rule.name === undefined ? {} : { name: sealName(db, existing.id, rule.name) }),
+      revision: sql`${rules.revision} + 1`,
       forward: sealForward(db, existing.id, rule.forward),
       source,
     })
@@ -240,6 +245,7 @@ export async function editRule(db: Sql, id: string, match: RuleMatch, says: Rule
       subscription: rule.subscription ?? 'preserve',
       markRead: rule.markRead ?? false,
       condition: rule.when?.trim() || null,
+      revision: sql`${rules.revision} + 1`,
       forward: sealForward(db, id, rule.forward),
       source: 'user',
     })

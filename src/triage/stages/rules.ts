@@ -1,4 +1,4 @@
-import { type DecidedDisposition, type Decision, type Label, LEAVE_IN_INBOX, type MessageFacts, type Stage, labelled } from '../types.ts';
+import { type DecidedDisposition, type Decision, type Label, LEAVE_IN_INBOX, type MessageFacts, type Stage, SURE, labelled } from '../types.ts';
 import { type Rule, applies, describeMatch, specificity } from '../rule.ts';
 
 interface RulesOptions {
@@ -135,6 +135,8 @@ export function rulesStage(rules: readonly Rule[], labels: readonly Label[], opt
  */
 export function settle(rules: readonly Rule[], labels: readonly Label[], facts: MessageFacts, decision: Decision, options: RulesOptions = {}): Decision {
   if (decision.stage === 'rules' || decision.labelId === undefined || decision.ruleId !== undefined) return decision;
+  // A suggested label is not evidence that a rule's condition was met.
+  if (decision.stage === 'model' && (decision.confidence ?? 0) < SURE) return decision;
   const said = labels.find((l) => l.id === decision.labelId);
   if (!said) return decision;
   const usable = rankRules(rules, labels, facts, options).filter(

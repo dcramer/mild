@@ -222,6 +222,7 @@ export const messages = pgTable(
     // As the last sync read them from Gmail's history; stale for what changed while its cursor had expired (`recovery`).
     labelIds: jsonb('label_ids').$type<string[]>().notNull().default([]),
     syncedAt: time('synced_at').notNull(),
+    arrived: boolean('arrived').notNull().default(false), // new mail from sync, eligible for forwarding
     suggestOnly: boolean('suggest_only').notNull().default(false), // first recorded by an inbox run that only suggests: a pass never carries it out
     applyRule: text('apply_rule'), // pulled in by "Apply to inbox" on this rule: what it decides here is carried out, Mild on or off
     facts: jsonb('facts').$type<Facts>().notNull(),
@@ -339,6 +340,7 @@ export const decisions = pgTable(
     digest: boolean('digest').notNull().default(false), // archived to be listed in its label's next digest
     markRead: boolean('mark_read').notNull().default(false),
     ruleId: text('rule_id'),
+    forwardRevision: integer('forward_revision'), // only on a decision to forward new mail
     confidence: doublePrecision('confidence'),
     reason: text('reason').notNull(), // encrypted: it names the rule's sender and says what the model read (src/store/content.ts)
     runId: integer('run_id'), // the model call that reached it; null when no model was asked
@@ -395,6 +397,7 @@ export const actions = pgTable(
     decisionId: integer('decision_id'), // null for changes made by hand and for undos
     alongside: integer('alongside'), // an earlier message of a conversation archived with its newest: that change, which undoing takes this back with it
     type: text('type', { enum: ACTION_TYPES }).notNull(),
+    sendHash: text('send_hash'), // Message-ID of an outgoing message
     payload: text('payload').notNull(), // encrypted JSON: an unsubscribe's host and a filter's criteria name senders (src/store/content.ts)
     originalLabels: jsonb('original_labels').$type<string[]>().notNull(), // as read immediately before
     finalLabels: jsonb('final_labels').$type<string[]>(), // as read back afterwards
@@ -411,6 +414,9 @@ export const actions = pgTable(
     oneOf('actions_status', t.status, ACTION_STATUSES),
     // Led by user_id, as the other tables' keys are, for deleting a person.
     index('actions_message').on(t.userId, t.accountId, t.messageId),
+    uniqueIndex('actions_send_once')
+      .on(t.userId, t.accountId, t.sendHash)
+      .where(sql`${t.sendHash} IS NOT NULL AND ${t.status} <> 'failed'`),
     index('actions_time').on(t.accountId, t.createdAt),
     index('actions_open')
       .on(t.status)
@@ -448,8 +454,9 @@ export const rules = pgTable(
     subscription: text('subscription', { enum: SUBSCRIPTION_ACTIONS }).notNull().default('preserve'),
     markRead: boolean('mark_read').notNull().default(false),
     condition: text('condition'), // a condition in the user's words; needs label_id
-    // Where to send a copy of new mail it decides, encrypted JSON: an address the person gave (src/actions/forward.ts).
+    // Where to send a copy of new mail it decides, encrypted JSON: an address the person gave (src/work/forward.ts).
     forward: text('forward'),
+    revision: integer('revision').notNull().default(1),
     source: text('source', { enum: RULE_SOURCES }).notNull(),
     hits: integer('hits').notNull().default(0),
     createdAt: time('created_at').notNull(),
