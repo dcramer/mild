@@ -493,7 +493,9 @@ export function RowCheck({
     <td
       className={cn('w-px py-1.5 pr-1 align-middle', PHONE.hide, EDGES)}
       onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') event.stopPropagation();
+      }}
       // Shift on a press would otherwise select the page's text from the last press to this one.
       onMouseDown={(event) => {
         if (event.shiftKey) event.preventDefault();

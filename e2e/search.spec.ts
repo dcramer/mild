@@ -3,6 +3,7 @@ import { expect, test, PHONE } from './fixture.ts';
 import { param, path, query } from './wait.ts';
 import { reader, readerHeading } from './reader.ts';
 import { sections } from './navigation.ts';
+import { requestsTo } from './network.ts';
 import { inboxRow, inboxRows, inboxSearch, proposedRule, searchInbox } from './inbox.ts';
 
 /** The search a page shows: on a phone, the one in its top bar. */
@@ -12,6 +13,138 @@ const searchBox = (page: Page) => page.getByRole('searchbox').filter({ visible: 
 test.describe('Search', () => {
   test.describe('in Inbox', () => {
     test.use({ variant: 'inbox' });
+
+    test('Enter searches the words, and clicking in the result query just places the caret', async ({ page }) => {
+      await page.goto('/inbox');
+      await expect(inboxRows(page)).toHaveCount(19);
+      const calls = requestsTo(page, '/api/mail/ask');
+      const search = inboxSearch(page);
+      await page.keyboard.press('/');
+      await expect(search).toBeFocused();
+      await search.fill('utility');
+      await expect(page.getByRole('option', { name: /billing@utility/ })).toBeVisible();
+      await search.press('Enter');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await expect(search).not.toBeFocused();
+      await expect(page.getByText('1 result', { exact: true })).toBeVisible();
+      await expect(inboxRow(page, 'Your March bill')).toBeVisible();
+      expect(calls()).toBe(0);
+
+      await search.click();
+      await search.click();
+      await expect(search).toHaveValue('utility');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await search.press('ArrowDown');
+      await expect(page.getByRole('listbox')).toBeVisible();
+      await search.press('Escape');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await expect(search).toHaveValue('utility');
+      await search.press('Escape');
+      await query(page).toBe('');
+      await expect(inboxRows(page)).toHaveCount(19);
+    });
+
+    test('a slow search never reports a miss or offers Gmail before Mild answers', async ({ page }) => {
+      await page.goto('/inbox');
+      await expect(inboxRows(page)).toHaveCount(19);
+      const pending = Promise.withResolvers<void>();
+      await page.route('**/api/mail/threads**', async (route) => {
+        await pending.promise;
+        await route.continue();
+      });
+      const older = page.getByRole('button', { name: 'Search older mail in Gmail' });
+      try {
+        const asked = page.waitForRequest('**/api/mail/threads**');
+        await searchInbox(page, '1042');
+        await asked;
+        await expect(page.getByText('Searching…')).toBeVisible();
+        await expect(page.getByLabel('Loading')).toHaveCount(0);
+        await expect(page.getByText('No mail matches.')).toHaveCount(0);
+        await expect(older).toHaveCount(0);
+      } finally {
+        pending.resolve();
+      }
+      await expect(inboxRow(page, 'Your order has shipped')).toBeVisible();
+      await expect(older).toBeVisible();
+      await expect(page.getByText('Searching…')).toHaveCount(0);
+
+      const next = Promise.withResolvers<void>();
+      await page.route('**/api/mail/threads**', async (route) => {
+        await next.promise;
+        await route.continue();
+      });
+      try {
+        await searchInbox(page, 'bill');
+        await expect(page.getByText('Searching…')).toBeVisible();
+        await expect(inboxRows(page)).toHaveCount(0);
+        await expect(older).toHaveCount(0);
+      } finally {
+        next.resolve();
+      }
+      await expect(inboxRow(page, 'Your March bill')).toBeVisible();
+    });
+
+    test('clear keeps editing, exit restores the previous filters and takes just one history entry', async ({ page }) => {
+      await page.goto('/activity');
+      await page.goto('/inbox?unread=1');
+      const search = inboxSearch(page);
+      await searchInbox(page, '1042');
+      await param(page, 'q').toBe('1042');
+      await page.getByRole('button', { name: 'Clear search' }).click();
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue('');
+      await query(page).toBe('?unread=1');
+      await search.fill('lunch');
+      await search.press('Enter');
+      await param(page, 'q').toBe('lunch');
+      await page.getByRole('button', { name: 'Exit search' }).click();
+      await query(page).toBe('?unread=1');
+      await expect(search).toHaveValue('');
+      await page.goBack();
+      await path(page).toBe('/activity');
+    });
+
+    test('Escape clears a selection first and Back never carries selected results into the inbox', async ({ page }) => {
+      await page.goto('/inbox');
+      await searchInbox(page, '1042');
+      await expect(inboxRows(page)).toHaveCount(1);
+      const select = page.getByRole('checkbox', { name: 'Select Your order has shipped' });
+      await select.check();
+      await page.keyboard.press('Escape');
+      await expect(select).not.toBeChecked();
+      await expect(inboxSearch(page)).toHaveValue('1042');
+      await select.check();
+      await page.goBack();
+      await query(page).toBe('');
+      await expect(select).not.toBeChecked();
+      await expect(inboxSearch(page)).toHaveValue('');
+    });
+
+    test('a search by multiple senders names the way back and clears every sender together', async ({ page }) => {
+      await page.goto('/inbox?from=ada@example.org,billing@utility.example.net');
+      await inboxRow(page, 'Your March bill').getByRole('cell').nth(2).click();
+      await reader(page).getByRole('button', { name: 'Back to search results' }).click();
+      await expect(reader(page)).toHaveCount(0);
+      await page.getByRole('button', { name: 'Filters, 2 on' }).click();
+      await page.getByRole('button', { name: 'Clear all' }).click();
+      await query(page).toBe('');
+      await expect(inboxRows(page)).toHaveCount(19);
+    });
+
+    test('a bookmarked search exits in place and Escape cancels typing before it can search', async ({ page }) => {
+      await page.goto('/activity');
+      await page.goto('/inbox?q=1042');
+      await expect(inboxRow(page, 'Your order has shipped')).toBeVisible();
+      await page.getByRole('button', { name: 'Exit search' }).click();
+      await path(page).toBe('/inbox');
+      await query(page).toBe('');
+      await expect(inboxRows(page)).toHaveCount(19);
+      const search = inboxSearch(page);
+      await search.fill('1042');
+      await search.press('Escape');
+      await expect(search).toHaveValue('');
+      await expect(inboxRows(page)).toHaveCount(19);
+    });
 
     test('Back from a conversation found returns to the search, and Back again to the inbox, not the page before', async ({ page }) => {
       await page.goto('/activity');
@@ -25,6 +158,7 @@ test.describe('Search', () => {
       await expect(proposedRule(page, 'Keep Receipts from')).toHaveCount(0);
       await inboxRow(page, 'Your March bill').getByRole('cell').nth(2).click();
       await expect(readerHeading(page, 'Your March bill')).toBeVisible();
+      await expect(reader(page).getByRole('button', { name: 'Back to search results' })).toBeVisible();
 
       await page.goBack();
       await expect(reader(page)).toHaveCount(0);
@@ -99,6 +233,30 @@ test.describe('Search', () => {
       await page.getByRole('option', { name: 'from:billing@utility.example.net' }).click();
       await param(page, 'q').toBe('from:billing@utility.example.net');
       await expect(inboxRows(page)).toHaveCount(1);
+      await page.getByRole('button', { name: 'Clear search' }).click();
+      await expect(page.getByRole('option', { name: 'from:billing@utility.example.net' })).toBeVisible();
+    });
+
+    test('slow suggestions cannot offer a sender from the last word', async ({ page }) => {
+      await page.goto('/inbox');
+      const search = inboxSearch(page);
+      await search.fill('utility');
+      const utility = page.getByRole('option', { name: /billing@utility/ });
+      await expect(utility).toBeVisible();
+      const pending = Promise.withResolvers<void>();
+      await page.route('**/api/mail/addresses**', async (route) => {
+        await pending.promise;
+        await route.continue();
+      });
+      try {
+        const asked = page.waitForRequest('**/api/mail/addresses**');
+        await search.fill('ada');
+        await asked;
+        await expect(utility).toHaveCount(0);
+      } finally {
+        pending.resolve();
+      }
+      await expect(page.getByRole('option', { name: /Ada Lovelace/ })).toBeVisible();
     });
 
     test('asks Gmail for older mail than Inbox keeps, and keeps the text of what is opened', async ({ page }) => {

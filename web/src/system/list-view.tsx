@@ -1,11 +1,12 @@
 'use client';
 import { ArrowLeftIcon, CheckIcon, EllipsisIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react';
-import { type ReactNode, createContext, useContext, useState, useRef } from 'react';
+import { type ReactNode, createContext, useContext, useLayoutEffect, useEffectEvent, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { count } from '@/lib/format.ts';
+import { count, plural } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
-import { onLayer, useBackCloses } from '@/lib/params.ts';
-import { useStarted } from '@/lib/started.ts';
+import { beginSearch, goBack, useSearchEntry } from '@/lib/params.ts';
+import { usePhone } from './phone.ts';
+import { Tooltip } from './tooltip.tsx';
 import { Button } from './button.tsx';
 import { useShortcut } from './keys.tsx';
 import { Menu } from './menu.tsx';
@@ -14,9 +15,6 @@ import { Narrowed } from './mailbox.tsx';
 import { BarSlot, ToBar } from './nav.tsx';
 import { SearchInput, type Suggestion } from './search-input.tsx';
 import { type Thumb, ThumbBar } from './thumbs.tsx';
-
-/** The phone's search screen's history entry (`useBackCloses`). */
-const SEARCHING = 'search';
 
 /** Where a list's views go on a phone; and the page's own action, which a desktop draws beside the list's search. */
 const Views = createContext<{ at: HTMLElement | null; actions?: ReactNode }>({ at: null });
@@ -112,6 +110,17 @@ interface ActiveFilter {
   clear: () => void;
 }
 
+interface ListSearch {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  onSubmit?: () => void;
+  onExit?: () => void;
+  ask?: { onAsk: () => void; busy: boolean };
+  suggestions?: readonly Suggestion[];
+  results?: { waiting: boolean; total: number; more: boolean };
+}
+
 /**
  * The standard way to show many of one thing, inside a `ListPage`: one outlined bar holding the search and the filter
  * button, at the top of the page as on a phone, then `intro` (anything the page shows before its list), then the rows. With `search.ask`, words in the
@@ -128,8 +137,7 @@ interface ActiveFilter {
  * or sit on a line of their own at the top where the list has none.
  *
  * On a phone the search is the top bar (`ToBar`) and the views are tabs under it (`ListHead`). Pressing the search
- * makes it a screen of its own: Back in place of the menu, the filters until something is typed, then what it finds,
- * with nothing else of the page around it; Back, or the browser's, clears the search and leaves it.
+ * makes it a screen of its own, with Back in place of the menu. Back, or the browser’s, restores the list as it was.
  */
 export function ListView({
   intro,
@@ -141,17 +149,7 @@ export function ListView({
 }: {
   /** What the page shows between its bar and its list. */
   intro?: ReactNode;
-  /**
-   * `ask`: what is typed can also be put to the model (Inbox), by a press at the end of the box or Enter. `suggestions`:
-   * what to offer under the box for what is typed (`Suggestion`); on a phone's search screen, a list over what it finds.
-   */
-  search?: {
-    value: string;
-    onChange: (value: string) => void;
-    placeholder: string;
-    ask?: { onAsk: () => void; busy: boolean };
-    suggestions?: readonly Suggestion[];
-  };
+  search?: ListSearch;
   /** Which of a few ways to see the list, as segments at the end of the search bar: "Changed" or "Everything". */
   view?: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void };
   filters?: { panel: ReactNode; active: ActiveFilter[] };
@@ -166,20 +164,117 @@ export function ListView({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const searchBox = useRef<HTMLInputElement>(null);
-  const barBox = useRef<HTMLLabelElement>(null);
-  const topBox = useRef<HTMLLabelElement>(null);
-  const slash = useShortcut('/', 'Search', () => searchBox.current?.focus(), { enabled: search !== undefined && !(selected && selected.count > 0) });
+  const desktopInput = useRef<HTMLInputElement>(null);
+  const phoneInput = useRef<HTMLInputElement>(null);
+  const barBox = useRef<HTMLDivElement>(null);
+  const topBox = useRef<HTMLDivElement>(null);
   const on = filters?.active.length ?? 0;
   const bar = useContext(BarSlot);
   const { actions } = useContext(Views);
-  // On a phone, the search once pressed is a screen of its own: the filters until something is typed, then what it finds.
-  // Drawn again on its entry (Back from a message opened from it), it is still that screen.
-  const started = useStarted();
-  const [pressed, setSearching] = useState<boolean | null>(null);
-  const searching = pressed ?? (started && search !== undefined && onLayer(SEARCHING));
-  useBackCloses(searching, () => setSearching(false), SEARCHING);
-  const panel = open || (searching && search?.value.trim() === '');
+  const phone = usePhone() && bar !== undefined;
+  const entry = useSearchEntry();
+  const results = search?.results;
+  const searching = phone && search !== undefined && (entry || !!results);
+  const hasText = !!search?.value.trim();
+  const active = search !== undefined && (entry || hasText || !!results);
+  const choosing = !!selected?.count;
+  const exit = () => {
+    setOpen(false);
+    if (entry) goBack();
+    else if (search?.onExit) search.onExit();
+    else search?.onChange('');
+  };
+  const slash = useShortcut('/', 'Search', () => (phone ? phoneInput : desktopInput).current?.focus(), { enabled: !!search && !choosing });
+  const escape = useShortcut('Escape', choosing ? 'Select none' : 'Exit search', selected?.count ? selected.clear : exit, { enabled: active });
+  // The inbox may reuse the focused field and the very row that was selected in the results.
+  const leave = useEffectEvent(() => {
+    setOpen(false);
+    desktopInput.current?.blur();
+    phoneInput.current?.blur();
+    selected?.clear();
+  });
+  const wasSearching = useRef(entry);
+  useLayoutEffect(() => {
+    if (wasSearching.current && !entry) leave();
+    wasSearching.current = entry;
+  }, [entry]);
+  const panel = open && (!phone || searching);
+  const field = (mobile: boolean) => {
+    if (!search) return null;
+    const input = mobile ? phoneInput : desktopInput;
+    const hasBack = mobile ? searching : active;
+    return (
+      <div ref={mobile ? topBox : barBox} className={cn('flex min-w-0 flex-1 items-center', mobile ? 'h-full' : 'h-9 pr-2')}>
+        {hasBack ? (
+          <Tooltip says={<>Exit search {escape}</>} className="flex shrink-0">
+            <Button variant="quiet" size="icon" aria-label={mobile ? 'Back' : 'Exit search'} className={mobile ? 'size-11 text-base' : 'size-9'} onClick={exit}>
+              <ArrowLeftIcon aria-hidden />
+            </Button>
+          </Tooltip>
+        ) : mobile ? null : (
+          <SearchIcon aria-hidden className="mx-2.5 size-4 shrink-0 text-muted-foreground" />
+        )}
+        <SearchInput
+          under={mobile ? topBox : barBox}
+          ref={input}
+          {...(search.suggestions ? { suggestions: search.suggestions } : {})}
+          onFocus={() => {
+            if (mobile && !searching) beginSearch();
+          }}
+          className="focus-within-shown min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+          aria-label={search.placeholder}
+          aria-keyshortcuts="/"
+          placeholder={search.placeholder}
+          enterKeyHint="search"
+          value={search.value}
+          onChange={(value) => {
+            if (mobile) setOpen(false);
+            search.onChange(value);
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+            event.preventDefault();
+            event.currentTarget.blur();
+            if (event.key === 'Enter') search.onSubmit?.();
+            else if (active) exit();
+          }}
+        />
+        {hasText ? (
+          <>
+            <Button
+              variant="quiet"
+              size="icon"
+              aria-label="Clear search"
+              className={mobile ? 'size-11' : 'size-9'}
+              onClick={() => {
+                search.onChange('');
+                // Focus after the empty field has drawn so it offers recent searches.
+                queueMicrotask(() => input.current?.focus());
+              }}
+            >
+              <XIcon aria-hidden />
+            </Button>
+            {search.ask ? (
+              <Tooltip says="Turn a description into search filters" className="flex shrink-0">
+                <Button variant="quiet" className={mobile ? 'h-11 min-w-11 px-2 gap-0' : 'h-9 px-2 gap-0'} busy={search.ask.busy} onClick={search.ask.onAsk}>
+                  <span>
+                    AI<span className="max-[23rem]:sr-only"> search</span>
+                  </span>
+                </Button>
+              </Tooltip>
+            ) : null}
+          </>
+        ) : mobile ? null : (
+          slash
+        )}
+        {mobile && searching && filters ? (
+          <Button variant="quiet" size="icon" className="size-11" aria-label="Filters" aria-expanded={panel} onClick={() => setOpen(!panel)}>
+            <SlidersHorizontalIcon aria-hidden />
+          </Button>
+        ) : null}
+      </div>
+    );
+  };
   const mailbox = useContext(Mailbox);
   // A desktop's only head: the mailbox and the page's action, at the top of the page, beside the search, or on a line of
   // their own over a list with none.
@@ -211,6 +306,7 @@ export function ListView({
         </ToViews>
       ) : null}
       {/* On a phone the search is the top bar; while rows are selected, how many, and what to do with them along the bottom. */}
+      {searching ? <span data-searching hidden /> : null}
       {selected && selected.count > 0 ? (
         <>
           <ToBar>
@@ -231,44 +327,7 @@ export function ListView({
           </ToBar>
         </>
       ) : search ? (
-        <ToBar>
-          {searching ? (
-            <>
-              <span data-searching hidden />
-              <button
-                type="button"
-                aria-label="Back"
-                className="press flex size-11 shrink-0 cursor-pointer items-center justify-center"
-                onClick={() => {
-                  search.onChange('');
-                  setSearching(false);
-                }}
-              >
-                <ArrowLeftIcon aria-hidden className="size-5" />
-              </button>
-            </>
-          ) : null}
-          <label ref={topBox} className="flex h-full min-w-0 flex-1 items-center gap-2.5 pr-1">
-            <SearchInput
-              under={topBox}
-              {...(search.suggestions ? { suggestions: search.suggestions } : {})}
-              onFocus={() => setSearching(true)}
-              className="focus-within-shown min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-foreground"
-              aria-label={search.placeholder}
-              placeholder={search.placeholder}
-              value={search.value}
-              onChange={search.onChange}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && search.ask && search.value.trim() !== '' && !search.ask.busy) search.ask.onAsk();
-              }}
-            />
-            {search.ask && search.value.trim() !== '' ? (
-              <Button variant="quiet" busy={search.ask.busy} onClick={search.ask.onAsk}>
-                Ask
-              </Button>
-            ) : null}
-          </label>
-        </ToBar>
+        <ToBar>{field(true)}</ToBar>
       ) : null}
 
       <div className="flex flex-col gap-3">
@@ -281,6 +340,7 @@ export function ListView({
                 className={cn(
                   'flex min-w-0 flex-1 flex-wrap items-stretch rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) focus-within:border-foreground/45 md:flex-nowrap',
                   search && bar !== undefined && 'phone:hidden',
+                  active && !choosing && 'bg-(--fill)',
                 )}
               >
                 {selected && selected.count > 0 ? (
@@ -300,31 +360,7 @@ export function ListView({
                     </Button>
                   </div>
                 ) : search ? (
-                  <label ref={barBox} className="flex h-9 min-w-0 flex-1 items-center gap-2.5 px-3">
-                    <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                    <SearchInput
-                      under={barBox}
-                      ref={searchBox}
-                      {...(search.suggestions ? { suggestions: search.suggestions } : {})}
-                      className="focus-within-shown min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-foreground"
-                      aria-label={search.placeholder}
-                      aria-keyshortcuts="/"
-                      placeholder={search.placeholder}
-                      value={search.value}
-                      onChange={search.onChange}
-                      // Escape puts the suggestions away, then hands the keys back to the list.
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape') event.currentTarget.blur();
-                        else if (event.key === 'Enter' && search.ask && search.value.trim() !== '' && !search.ask.busy) search.ask.onAsk();
-                      }}
-                    />
-                    {slash}
-                    {search.ask && search.value.trim() !== '' ? (
-                      <Button variant="quiet" className="-mr-2" busy={search.ask.busy} onClick={search.ask.onAsk}>
-                        Ask
-                      </Button>
-                    ) : null}
-                  </label>
+                  field(false)
                 ) : (
                   <span className="h-9 flex-1" />
                 )}
@@ -364,17 +400,17 @@ export function ListView({
               {aside}
             </div>
             {on > 0 && !panel ? (
-              <ul className="flex flex-wrap items-center gap-1.5" aria-label="Filters that are on">
+              <ul className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="Filters that are on">
                 {filters?.active.map((filter) => (
-                  <li key={filter.label}>
+                  <li key={filter.label} className="min-w-0">
                     <button
                       type="button"
                       aria-label={`Clear ${filter.label}`}
-                      className="press flex h-6 cursor-pointer items-center gap-1 bg-(--fill) pr-1.5 pl-2 text-sm font-medium hover:bg-(--fill-strong)"
+                      className="press flex h-6 max-w-full cursor-pointer items-center gap-1 bg-(--fill) pr-1.5 pl-2 text-sm font-medium hover:bg-(--fill-strong)"
                       onClick={filter.clear}
                     >
-                      {filter.label}
-                      <XIcon aria-hidden className="size-3 text-muted-foreground" />
+                      <span className="truncate">{filter.label}</span>
+                      <XIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                     </button>
                   </li>
                 ))}
@@ -388,6 +424,11 @@ export function ListView({
 
         <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', open && 'md:grid-cols-[minmax(0,1fr)_15rem]')}>
           <div className="flex min-w-0 flex-col gap-3 md:order-1">
+            {results && (results.waiting || results.total > 0) ? (
+              <p role="status" className="px-(--gutter) text-sm text-muted-foreground tabular-nums">
+                {results.waiting ? 'Searching…' : results.more ? `${count(results.total)}+ results` : plural(results.total, 'result')}
+              </p>
+            ) : null}
             {children}
             {/* After the rows, so the room it keeps at the end of the page does not push them down as it comes. */}
             {selected && selected.count > 0 && selected.thumbs ? <ThumbBar thumbs={selected.thumbs} /> : null}

@@ -60,6 +60,8 @@ const kept = <T>(queryKey: readonly unknown[]) => ({
 
 export interface Loaded<T> {
   data: T | null;
+  /** Still showing the last key's data while this one loads. */
+  previous: boolean;
   error: string | null;
   /** The settings a deploy still needs, when that is why it failed. */
   missing: string[] | null;
@@ -98,6 +100,7 @@ export function useLoaded<T>(key: string, fetcher: (signal: AbortSignal) => Prom
   });
   return {
     data: query.data ?? null,
+    previous: query.isPlaceholderData,
     error: query.error?.message ?? null,
     missing: query.error instanceof Refused ? query.error.missing : null,
     loading: query.isPending,
@@ -181,7 +184,6 @@ export function usePages<T extends { next: string | null }>(
     initialPageParam: '',
     getNextPageParam: (last) => last.next ?? undefined,
     refetchInterval: refreshMs,
-    placeholderData: keepPreviousData,
   });
   return {
     pages: query.data?.pages ?? [],

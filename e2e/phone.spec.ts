@@ -53,7 +53,7 @@ test.describe('On a phone', () => {
     await bar(page).getByRole('button', { name: 'Back' }).click();
   });
 
-  test('pressing the search makes it a screen of its own: the filters, then what it finds, and Back leaves it', async ({ page }) => {
+  test('pressing the search makes it a screen of its own, Filters opens on request, and Back leaves it', async ({ page }) => {
     await page.goto('/inbox');
     await expect(conversations(page).first()).toBeVisible();
     const search = bar(page).getByRole('combobox', { name: 'Search mail' });
@@ -65,6 +65,10 @@ test.describe('On a phone', () => {
     await search.click();
     await expect(leave).toBeVisible();
     await expect(bar(page).getByRole('button', { name: 'Menu' })).toBeHidden();
+    await expect(filters).toHaveCount(0);
+    await search.click();
+    await expect(filters).toHaveCount(0);
+    await bar(page).getByRole('button', { name: 'Filters' }).click();
     await expect(filters.getByRole('group', { name: 'Label' })).toBeVisible();
     // Nothing else of the page around it.
     await expect(page.getByRole('radiogroup', { name: 'Show' })).toBeHidden();

@@ -137,16 +137,12 @@ export function useOpenRule(): (id: string, apply?: boolean) => void {
 /** One value in the address's query now, for code that runs after a press, outside rendering. */
 export const paramNow = (name: string) => new URLSearchParams(current()).get(name) ?? '';
 
-/** Whether the entry the page is on is the layer `useBackCloses` was given this `name` for. */
-export const onLayer = (name: string) => layerOn() === name;
-
 /**
  * While `open`, a history entry of its own for a layer over the page (a dialog, the phone's menu), so Back (Android's,
  * the browser's) closes it, through `close`, instead of leaving the page. Closed any other way its entry is taken off
- * again, unless a press handed it on (`handOver`). With a `name`, a layer drawn again on the entry it left (Back from a
- * message opened over it) takes that entry back rather than adding another.
+ * again, unless a press handed it on (`handOver`).
  */
-export function useBackCloses(open: boolean, close: () => void, name?: string) {
+export function useBackCloses(open: boolean, close: () => void) {
   const latest = useRef(close);
   useEffect(() => {
     latest.current = close;
@@ -155,7 +151,7 @@ export function useBackCloses(open: boolean, close: () => void, name?: string) {
     if (!open) return;
     // A layer that opens as another closes, in the same draw (a dialog's next step, or the same one drawn again by
     // React's StrictMode), takes over its entry: going back and adding another would race, and Back could take the new one.
-    const id = releasing !== null && layerOn() === releasing ? releasing : (name ?? `layer-${++layers}`);
+    const id = releasing !== null && layerOn() === releasing ? releasing : `layer-${++layers}`;
     releasing = null;
     if (layerOn() !== id) window.history.pushState({ ...window.history.state, layer: id }, '', window.location.href);
     let popped = false;
@@ -175,7 +171,7 @@ export function useBackCloses(open: boolean, close: () => void, name?: string) {
         if (layerOn() === id && !handed.delete(id)) leaveLayer();
       });
     };
-  }, [open, name]);
+  }, [open]);
 }
 
 /**
@@ -227,23 +223,43 @@ export function useParam<T extends string = string>(name: string, options?: read
   return [value, (next) => setParams({ [name]: next })];
 }
 
-/**
- * A list's search, `?q=`: what its box shows, and what to call as the reader types. The first word typed adds a history
- * entry, as a search in Gmail does, so Back leaves the search for the list as it was; what is typed after rewrites it.
- * On the phone's search screen, the screen's own entry holds it (`ListView`). With `delay`, the address is written once
- * typing pauses (`also` with it), and until then the box shows what was typed, unless the address has since moved
- * under it (Back, a section pressed).
- */
-export function useSearch(delay = 0, also: Record<string, string> = {}): [string, (typed: string) => void] {
+const searchEntry = () => (window.history.state as Marks | null)?.search === true;
+export const useSearchEntry = () => useSyncExternalStore(subscribe, searchEntry, () => false);
+
+/** On a phone the search has its own entry even before the first word. Back restores the filters as they were. */
+export function beginSearch() {
+  if (!searchEntry()) goToQuery(current(), { state: { search: true } });
+}
+
+/** The list follows the address. Typing writes it after `delay`, Enter at once. Only the first search pushes an entry. */
+export function useSearch(delay = 0, also: Record<string, string> = {}): [string, (typed: string) => void, () => void] {
   const [q] = useParam('q');
   const query = useSyncExternalStore(subscribe, current, () => '');
   // What was typed, over the address as it was then: any move of the address since (Back, a section, Ask) drops it.
   const [typed, setTyped] = useState<{ text: string; over: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  if (delay === 0) return [q, (text) => searchFor(text, also)];
+  useEffect(() => {
+    if (!delay) return;
+    // The entry before a phone search may have the very same query.
+    const cancel = () => {
+      clearTimeout(timer.current);
+      setTyped(null);
+    };
+    window.addEventListener('popstate', cancel);
+    return () => {
+      clearTimeout(timer.current);
+      window.removeEventListener('popstate', cancel);
+    };
+  }, [delay]);
+  const value = typed !== null && typed.over === query ? typed.text : q;
+  const submit = () => {
+    clearTimeout(timer.current);
+    setTyped(null);
+    if (value.trim() !== paramNow('q')) searchFor(value.trim(), also);
+  };
+  if (delay === 0) return [q, (text) => searchFor(text, also), submit];
   return [
-    typed !== null && typed.over === query ? typed.text : q,
+    value,
     (text) => {
       clearTimeout(timer.current);
       // Emptied, it is left at once.
@@ -261,6 +277,7 @@ export function useSearch(delay = 0, also: Record<string, string> = {}): [string
         setTyped({ text, over: current() });
       }, delay);
     },
+    submit,
   ];
 }
 

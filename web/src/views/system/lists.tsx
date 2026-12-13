@@ -56,6 +56,7 @@ export function Lists({
   const [pickedFrom, setPickedFrom] = useState<string | null>(null);
   const [made, setMade] = useState('');
   const [offset, setOffset] = useState(0);
+  const [searching, setSearching] = useState(false);
   return (
     <>
       <Section title="Page header and section" meta="the top of a page about one thing, and the parts under it; the second narrowed to one mailbox">
@@ -216,7 +217,7 @@ export function Lists({
 
       <Section
         title="Rows to select"
-        meta="dense: a line of small type each; a check on each row (X on the one the keys are on), which fills it, and with Shift every row from the check pressed before; what to do with them takes the search's place, with a check that selects every row and a menu for what is seldom wanted; pointed at, a row's presses take its time's place; more rows load as the end is reached; words typed can be asked"
+        meta="dense: a line of small type each; a check on each row (X on the one the keys are on), which fills it, and with Shift every row from the check pressed before; what to do with them takes the search's place, with a check that selects every row and a menu for what is seldom wanted; pointed at, a row's presses take its time's place; more rows load as the end is reached; AI search turns a description into filters"
       >
         <Sheet className="p-5">
           <ListPage title="Inbox">
@@ -225,7 +226,14 @@ export function Lists({
                 value: search,
                 onChange: setSearch,
                 placeholder: 'Search',
-                ask: { onAsk: () => toast('Asks the model to make filters of the words'), busy: false },
+                ask: {
+                  onAsk: () => {
+                    setSearching(true);
+                    setTimeout(() => setSearching(false), 1500);
+                  },
+                  busy: searching,
+                },
+                ...(search ? { results: { waiting: searching, total: ROWS.length, more: false } } : {}),
               }}
               selected={{
                 count: picked.size,

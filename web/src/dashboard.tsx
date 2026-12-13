@@ -380,6 +380,11 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
   // A sender's and a domain's page are a contact's.
   const section = page === 'sender' || page === 'domain' ? 'contacts' : page;
   const { open, opened, openMessages, show, shown, close } = useReader();
+  const [query] = useParam('q');
+  const [from] = useParam('from');
+  const [domain] = useParam('domain');
+  const [since] = useParam('since');
+  const fromSearch = query || (section === 'inbox' && (from || domain || since));
   const [compose] = useParam('compose');
   // A rule Mild proposes, opened from Inbox in its place, as a message is.
   const [proposal] = useParam('proposal');
@@ -483,7 +488,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
                       key={opened}
                       items={open.items}
                       index={open.index}
-                      back={listName(pathname)}
+                      back={fromSearch ? 'search results' : listName(pathname)}
                       onIndex={(index) => show(open.items[index])}
                       onShown={shown}
                       onBack={close}

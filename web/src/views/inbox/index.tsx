@@ -1,6 +1,6 @@
 'use client';
 import { ArchiveIcon, BanIcon, BellOffIcon, MailIcon, MailOpenIcon, ShieldAlertIcon } from 'lucide-react';
-import { type ReactNode, useContext, useDeferredValue, useEffect } from 'react';
+import { type ReactNode, useContext, useEffect } from 'react';
 import { RuleDialog } from '@/components/rule-dialog.tsx';
 import { standingStart } from '@/lib/rule-start.ts';
 import type { AnswerLabel } from '@/components/answer.tsx';
@@ -14,7 +14,7 @@ import { Mailbox } from '@/lib/narrowed.ts';
 import { useHidden } from '@/components/action.ts';
 import { inboxFirst } from '@/lib/words.ts';
 import { proposalKey, threadKey } from '@/lib/rows.ts';
-import { useParam, useSearch } from '@/lib/params.ts';
+import { setParams, useParam, useSearch } from '@/lib/params.ts';
 import { keepFound } from '@/components/found.ts';
 import { rememberSearch, useSearchSuggestions } from '@/components/search-suggestions.tsx';
 import {
@@ -53,13 +53,13 @@ const NO_LABELS: readonly AnswerLabel[] = [];
 export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const manage = useManage();
   // The list follows the address, which follows the box once typing pauses.
-  const [typed, setTyped] = useSearch(250);
+  const [typed, setTyped, submit] = useSearch(250);
   const [search] = useParam('q');
   const [label, setLabel] = useParam('label');
   const [unread, setUnread] = useParam('unread');
   // Rules Mild proposes, at the top of the inbox: For review is not a section of its own while Inbox is on.
   const suggestions = useSuggestions();
-  const q = useDeferredValue(search.trim());
+  const q = search.trim();
   const ask = useAsk();
   const on = manage.data?.mail === true;
   const mailbox = useContext(Mailbox);
@@ -92,12 +92,14 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
 
   const checked = lastChecked(manage.data?.accounts ?? []);
   const { late } = useFreshness(manage.data?.accounts ?? []);
-  const waiting = list.waiting || !manage.data;
+  const searching = q !== '' || ask.narrowed;
+  const waiting = list.waiting || !manage.data || ask.busy;
   useShown('Inbox rows', !waiting, { rows: threads.length, from: local ? 'copy' : 'server' });
 
   if (manage.data && !on) return <InboxOff />;
 
-  const narrowed = q !== '' || label !== '' || unread === '1' || ask.narrowed;
+  const placeholder = searching ? null : loadingRows;
+  const narrowed = label !== '' || unread === '1';
   return (
     <PullToRefresh
       onRefresh={async () => (await checkGmail(), 'Up to date')}
@@ -116,9 +118,28 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
       <ListView
         search={{
           value: typed,
-          onChange: setTyped,
+          onChange: (text) => {
+            ask.reset();
+            setTyped(text);
+          },
+          onSubmit: () => {
+            ask.reset();
+            submit();
+          },
+          onExit: () => {
+            ask.reset();
+            setTyped('');
+            if (ask.narrowed) setParams({ from: '', domain: '', since: '' });
+          },
           placeholder: 'Search mail',
-          ask: { onAsk: () => ask.ask(typed.trim()), busy: ask.busy },
+          ask: {
+            onAsk: () => {
+              submit();
+              ask.ask(typed.trim());
+            },
+            busy: ask.busy,
+          },
+          ...(searching && !list.error ? { results: { waiting, total: threads.length, more: list.more } } : {}),
           suggestions: offered,
         }}
         filters={{
@@ -167,10 +188,10 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
             <p>{ask.said}</p>
           </Note>
         ) : null}
-        {waiting ? (
-          loadingRows
+        {list.error && threads.length === 0 ? null : waiting ? (
+          placeholder
         ) : threads.length === 0 ? (
-          <Empty>{q !== '' || ask.narrowed ? 'No mail matches.' : narrowed ? 'Nothing in your inbox matches.' : 'Nothing is in your inbox.'}</Empty>
+          <Empty>{searching ? 'No mail matches.' : narrowed ? 'Nothing in your inbox matches.' : 'Nothing is in your inbox.'}</Empty>
         ) : (
           <>
             <Table keys dense>
@@ -209,7 +230,9 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
           </>
         )}
         {/* What Inbox keeps the text of is searched first; Gmail is asked for what is older only once that has run out. */}
-        {q !== '' && !waiting && !list.more && manage.data?.mailWindow !== 'all' ? <OlderMail key={q} q={q} words={list.found} rowOf={rowOf} /> : null}
+        {q !== '' && q === typed.trim() && !waiting && !list.error && !list.more && manage.data?.mailWindow !== 'all' ? (
+          <OlderMail key={q} q={q} words={list.found} rowOf={rowOf} />
+        ) : null}
       </ListView>
     </PullToRefresh>
   );
