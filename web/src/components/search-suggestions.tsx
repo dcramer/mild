@@ -77,7 +77,7 @@ export function useSearchSuggestions(typed: string): Suggestion[] {
         }))
       : [];
   const found =
-    operator === null || person.length < 2
+    operator === null || person.length < 2 || people.previous
       ? []
       : (people.data?.addresses ?? []).map((a) => {
           const address = reveal(a.address);

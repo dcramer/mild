@@ -42,7 +42,7 @@ export function ContactsView({ loading: loadingRows }: { loading: ReactNode }) {
   const [know] = useParam('know', CONTACT_FILTER);
   const [page, setPage] = useParam('page');
   const offset = (Math.max(1, Math.floor(Number(page)) || 1) - 1) * PAGE;
-  const [typed, setTyped] = useSearch(250, { page: '' });
+  const [typed, setTyped, submit] = useSearch(250, { page: '' });
 
   const query = { q: search, standing, know, limit: PAGE, offset };
   const { data, error, loading } = useContacts(query);
@@ -50,7 +50,7 @@ export function ContactsView({ loading: loadingRows }: { loading: ReactNode }) {
 
   return (
     <ListView
-      search={{ value: typed, onChange: setTyped, placeholder: 'Search contacts' }}
+      search={{ value: typed, onChange: setTyped, onSubmit: submit, placeholder: 'Search contacts' }}
       filters={{
         active: [
           ...(standing === '' ? [] : [{ label: STANDING_FILTER.find(([k]) => k === standing)?.[1] ?? standing, clear: () => narrow('standing')('') }]),

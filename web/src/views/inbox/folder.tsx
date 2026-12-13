@@ -1,11 +1,11 @@
 'use client';
-import { type ReactNode, useDeferredValue, useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import type { AnswerLabel } from '@/components/answer.tsx';
 import { ErrorNote } from '@/components/bits.tsx';
 import { InboxOff } from '@/components/inbox-switch.tsx';
 import type { MailFolder } from '@/lib/api/endpoints.ts';
 import { useManage, useMailThreads } from '@/lib/api/reads.ts';
-import { useSearch } from '@/lib/params.ts';
+import { useParam, useSearch } from '@/lib/params.ts';
 import { keepFound } from '@/components/found.ts';
 import { threadKey } from '@/lib/rows.ts';
 import { useStarted } from '@/lib/started.ts';
@@ -27,8 +27,9 @@ const EMPTY: Record<MailFolder, string> = { archived: 'Nothing is archived.', se
 export function FolderView({ folder, loading }: { folder: MailFolder; loading: ReactNode }) {
   const manage = useManage();
   const on = manage.data?.mail === true;
-  const [search, setSearch] = useSearch();
-  const q = useDeferredValue(search.trim());
+  const [search, setSearch, submit] = useSearch(250);
+  const [query] = useParam('q');
+  const q = query.trim();
   const started = useStarted();
   const pages = useMailThreads(on && started, { folder, label: '', q, unread: false, from: '', domain: '', since: null }, {});
   const { rowOf } = useRows(manage.data);
@@ -41,16 +42,25 @@ export function FolderView({ folder, loading }: { folder: MailFolder; loading: R
 
   if (manage.data && !on) return <InboxOff />;
   const waiting = !manage.data || !started || pages.loading;
+  const placeholder = q ? null : loading;
   return (
-    <ListView search={{ value: search, onChange: setSearch, placeholder: `Search ${folder === 'archived' ? 'archive' : folder}` }}>
+    <ListView
+      search={{
+        value: search,
+        onChange: setSearch,
+        onSubmit: submit,
+        placeholder: `Search ${folder === 'archived' ? 'archive' : folder}`,
+        ...(q && !pages.error ? { results: { waiting, total: threads.length, more: pages.more } } : {}),
+      }}
+    >
       {folder === 'spam' ? (
         <Note>
           <p>Mail you or Mild marked as spam. What Gmail puts straight in spam is not kept here.</p>
         </Note>
       ) : null}
       {pages.error ? <ErrorNote message={pages.error} /> : null}
-      {waiting ? (
-        loading
+      {pages.error && threads.length === 0 ? null : waiting ? (
+        placeholder
       ) : threads.length === 0 ? (
         <Empty>{q === '' ? EMPTY[folder] : 'No mail matches.'}</Empty>
       ) : (

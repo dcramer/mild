@@ -112,14 +112,15 @@ const keyOf = (event: KeyboardEvent) =>
         ? event.key.toLowerCase()
         : event.key;
 
-const isTyping = (target: EventTarget | null) =>
+const isTyping = ({ target, key }: KeyboardEvent) =>
   target instanceof HTMLElement &&
+  !(key === 'Escape' && target instanceof HTMLInputElement && target.type === 'checkbox') &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.closest('[role="listbox"], [role="menu"]') !== null);
 
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (event) => {
     const mod = event.metaKey || event.ctrlKey;
-    if (!on || event.defaultPrevented || event.altKey || (!mod && isTyping(event.target))) return;
+    if (!on || event.defaultPrevented || event.altKey || (!mod && isTyping(event))) return;
     // Enter on something focused already presses it; a shortcut on Enter must not press a second thing.
     if (!mod && event.key === 'Enter' && event.target instanceof Element && event.target.closest('button, a, [tabindex="0"]')) return;
     const key = keyOf(event);

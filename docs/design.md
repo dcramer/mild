@@ -122,7 +122,7 @@ Every part has an answer for a phone before it's added.
 - **Tooltips, hover cards and chart hovers** aren't shown.
 - **Panels and dialogs** cover the screen; a popover is a sheet from the bottom.
 - **The reader** has no masthead: its bar on top, presses along the bottom under the thumb.
-- **Search** becomes a screen of its own. Holding a row selects it.
+- **Search** replaces the menu with Back. Only the filter button opens the filters, so the first result stays in reach. Holding a row selects it.
 - **Tables** drop `phone="hide"` columns into an `OnPhone` line under the first.
 - **Anything pressed is at least 44px** on a touch screen.
 - **The installed app** reaches under the status bar; parts that meet a screen edge pad by `--safe-top` and the rest.

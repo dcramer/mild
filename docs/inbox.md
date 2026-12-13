@@ -31,9 +31,9 @@ Conversations, newest first, one line each as in Gmail: who, how many, subject a
 
 Under Inbox, as in Gmail: Sent (conversations with a message the person sent), Drafts, Archive (nothing left in the inbox) and Spam (only what the person or Mild marked; Mild records nothing that arrives in spam). They're read from Mild, not the browser's copy. A row there only opens: moving mail back to the inbox isn't built.
 
-## Ask
+## AI search
 
-Words in the search that aren't a search ("invoices from vendors this month") can be sent to the model, which turns them into a filter the reader can see and change: senders, a label, unread, a first day, and words that must appear. One call per press, never on its own.
+**AI search** sends a description such as “invoices from vendors this month” to the model once. It returns editable filters for senders, label, unread status and start date, plus any words to match. Editing or leaving the search discards a pending answer.
 
 - The model is sent only the words, today's date, the labels, and sender look-ups. It only reads, and has no tool that sends, drafts or replies.
 - A sender no look-up returned is refused, so the filter never names an invented address.
@@ -47,7 +47,9 @@ Code: `src/model/ask.ts`, `src/prompts/mail-ask.ts`, `web/src/components/ask.tsx
 Finds conversations where one message has every word typed, in its text, sender, recipients, subject or file names, ignoring case and accents. The last word may be the start of one. It searches all the mail Mild keeps, except Spam and Trash unless asked (`in:spam`, `in:trash`, `in:anywhere`). Results outside the inbox say Archived or Sent.
 
 - **Gmail's operators** work where Mild holds the data (`searchOf`, `src/store/search.ts`): `from:`, `to:`, `cc:`, `bcc:`, `subject:`, `filename:`, `"phrases"`, `OR`, `{a b}`, `-word`, `in:`, `is:unread`/`read`/`starred`/`important`, `has:attachment`, `after:`, `before:`, `newer_than:`, `older_than:`, and `label:` for Mild's labels. Unknown operators are words, as in Gmail.
-- **Suggestions** offer operators and people from the address book as you type, and the last five searches when empty.
+- **Enter** searches immediately or takes the highlighted suggestion. Typing and Enter never call the model.
+- **Suggestions** offer operators and people as you type, and the last five searches you opened mail from when empty. Clicking in a query just places the caret. The arrow keys reopen suggestions.
+- **Escape** dismisses suggestions first, then leaves search. Clear keeps the field ready for another query. Back restores the list and filters from before the search.
 - **Older mail:** once Mild's copy runs out, and unless Inbox keeps all mail, a press asks Gmail for the same search before the window (`src/work/older.ts`). Headers are recorded; opening one reads it whole and keeps it. What was never opened goes at the next upkeep.
 
 ### The index

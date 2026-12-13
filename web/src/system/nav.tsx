@@ -180,7 +180,7 @@ export function Masthead({
     >
       <Dialog.Root open={open} onOpenChange={setOpen}>
         {/* Outlined only around a search: elsewhere it is the page's name. A page left is kept hidden (`display: none`), its search with it, so the slot counts only what shows. */}
-        <div className="flex h-12 items-center rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) focus-within:border-foreground/45 not-has-[[data-bar-slot]>:not([style*=none])]:border-transparent">
+        <div className="flex h-12 items-center rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) focus-within:border-foreground/45 [html:has([data-searching])_&]:bg-(--fill) not-has-[[data-bar-slot]>:not([style*=none])]:border-transparent">
           <Dialog.Trigger aria-label="Menu" aria-busy={checking || undefined} className={`${ICON_PRESS} [html:has([data-searching])_&]:hidden`}>
             <span className="relative">
               <MenuIcon className="size-5" />

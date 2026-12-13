@@ -15,8 +15,7 @@ export interface Suggestion {
 const NO_SUGGESTIONS: readonly Suggestion[] = [];
 
 /**
- * The search box, with what it suggests for what is typed under it: shown while it has the focus, moved through with
- * the arrows and picked with Enter, as the address bar's are; Escape puts the list away, then is the box's.
+ * Show recent searches on empty focus. With a query already in the box, only typing or the arrows open suggestions.
  */
 export function SearchInput({
   suggestions = NO_SUGGESTIONS,
@@ -43,8 +42,12 @@ export function SearchInput({
     <Autocomplete.Root
       items={suggestions}
       mode="none"
+      openOnInputClick={false}
       value={value}
-      onValueChange={(next) => onChange(next)}
+      onValueChange={(next, { reason }) => {
+        if (reason === 'input-change') setWanted(true);
+        onChange(next);
+      }}
       open={open}
       // Emptied, the box offers what was searched before.
       onOpenChange={(next, { reason }) => setWanted(next || reason === 'input-change' || reason === 'input-clear')}
@@ -57,20 +60,23 @@ export function SearchInput({
         type="search"
         {...input}
         onFocus={(event) => {
-          setWanted(true);
+          setWanted(value === '');
           onFocus?.(event);
         }}
         onBlur={() => setWanted(false)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (open && (event.key === 'Escape' || (event.key === 'Enter' && highlighted.current))) return;
-          // With nothing to put away, Escape would empty the box.
-          if (event.key === 'Escape') event.preventBaseUIHandler();
+          if (event.key === 'Escape' || event.key === 'Enter') {
+            event.preventBaseUIHandler();
+            setWanted(false);
+          }
           onKeyDown?.(event);
         }}
       />
       <Autocomplete.Portal>
         <Autocomplete.Positioner anchor={under} sideOffset={6} align="start" className="z-50">
-          <Autocomplete.Popup className="sheet max-h-(--available-height) w-[min(var(--anchor-width),var(--available-width))] overflow-y-auto bg-popover p-1 outline-none">
+          <Autocomplete.Popup className="sheet max-h-[min(16rem,var(--available-height))] w-[min(32rem,var(--anchor-width),var(--available-width))] overflow-y-auto overscroll-contain bg-popover p-1 outline-none">
             <Autocomplete.List aria-label="Suggestions">
               {(suggestion: Suggestion) => (
                 <Autocomplete.Item

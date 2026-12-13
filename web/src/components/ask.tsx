@@ -1,8 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { api } from '@/lib/api/endpoints.ts';
-import { useAction } from './action.ts';
-import { setParams, useParam } from '@/lib/params.ts';
+import { paramNow, setParams, useParam } from '@/lib/params.ts';
 import { reveal } from '@/lib/reveal.ts';
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -24,47 +24,56 @@ const values = (list: string) => (list === '' ? [] : list.split(','));
  * it could not narrow by is `said`.
  */
 export function useAsk() {
-  const [from, setFrom] = useParam('from');
-  const [domain, setDomain] = useParam('domain');
+  const [from] = useParam('from');
+  const [domain] = useParam('domain');
   const [since, setSince] = useParam('since');
-  const [said, setSaid] = useState<string | null>(null);
-  const asking = useAction();
-  const without = (list: string, value: string) =>
-    values(list)
-      .filter((v) => v !== value)
-      .join(',');
+  const { mutate, reset, data, error, isPending } = useMutation({
+    mutationFn: (words: string) => api.askMail(words, today()),
+    networkMode: 'always',
+  });
+  useEffect(() => {
+    window.addEventListener('popstate', reset);
+    return () => window.removeEventListener('popstate', reset);
+  }, [reset]);
+  const said = data && ('cannot' in data ? data.cannot : data.note);
+  // Clear all runs each chip's press before the next render.
+  const remove = (field: 'from' | 'domain', value: string) =>
+    setParams({
+      [field]: values(paramNow(field))
+        .filter((v) => v !== value)
+        .join(','),
+    });
   const sinceAt = startOf(since);
   return {
     query: { from, domain, since: sinceAt },
     narrowed: from !== '' || domain !== '' || sinceAt !== null,
     active: [
-      ...values(from).map((v) => ({ label: `From: ${v}`, clear: () => setFrom(without(from, v)) })),
-      ...values(domain).map((v) => ({ label: `From: anyone at ${v}`, clear: () => setDomain(without(domain, v)) })),
+      ...values(from).map((v) => ({ label: `From: ${v}`, clear: () => remove('from', v) })),
+      ...values(domain).map((v) => ({ label: `From: anyone at ${v}`, clear: () => remove('domain', v) })),
       ...(sinceAt === null
         ? []
         : [{ label: `Since ${new Date(sinceAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`, clear: () => setSince('') }]),
     ],
-    said,
-    busy: asking.busy,
-    error: asking.error,
+    said: said ? reveal(said) : null,
+    busy: isPending,
+    error: error?.message ?? null,
+    reset,
     ask: (words: string) => {
-      setSaid(null);
-      asking.run(async () => {
-        const answer = await api.askMail(words, today());
-        if ('cannot' in answer) {
-          setSaid(reveal(answer.cannot));
-          return;
-        }
-        const filter = reveal(answer.filter);
-        setParams({
-          q: (filter.words ?? []).join(' '),
-          from: (filter.from ?? []).join(','),
-          domain: (filter.domain ?? []).join(','),
-          since: filter.since ?? '',
-          label: filter.label ?? '',
-          unread: filter.unread ? '1' : '',
-        });
-        setSaid(answer.note ? reveal(answer.note) : null);
+      const here = window.location.href;
+      // Editing resets the observer, so only the answer to the current search can change its filters.
+      mutate(words, {
+        onSuccess: (answer) => {
+          if ('cannot' in answer || here !== window.location.href) return;
+          const filter = reveal(answer.filter);
+          setParams({
+            q: (filter.words ?? []).join(' '),
+            from: (filter.from ?? []).join(','),
+            domain: (filter.domain ?? []).join(','),
+            since: filter.since ?? '',
+            label: filter.label ?? '',
+            unread: filter.unread ? '1' : '',
+          });
+        },
       });
     },
   };
