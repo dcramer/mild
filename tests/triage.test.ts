@@ -267,7 +267,7 @@ describe('the three kinds of rule', () => {
   const decide = (rules: Rule[], options = {}) => rulesStage(rules, LABELS, options).decide(mail);
   const label = (id: string) => LABELS.find((l) => l.id === id)!;
   // What a model tier would say about the message.
-  const said = (labelId: string) => ({ ...labelled(label(labelId)), stage: 'model' as const, reason: 'looks like one' });
+  const said = (labelId: string) => ({ ...labelled(label(labelId)), stage: 'model' as const, confidence: 0.95, reason: 'looks like one' });
 
   it('takes an action without saying what the mail is', async () => {
     const archive: Rule = { id: 'a', match: { from: [from.address] }, disposition: 'archive' };
@@ -325,6 +325,8 @@ describe('the three kinds of rule', () => {
 
   it("confirms a label's own action when a rule waits for the label and says nothing else", () => {
     const rule: Rule = { id: 'w', match: { from: [from.address] }, whenLabel: 'newsletter' };
+    const guess = { ...said('newsletter'), disposition: 'review' as const, confidence: 0.1 };
+    expect(settle([rule], LABELS, mail, guess)).toEqual(guess);
     expect(settle([rule], LABELS, mail, { ...said('newsletter'), disposition: 'review' })).toMatchObject({
       ruleId: 'w',
       disposition: 'archive',

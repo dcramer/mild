@@ -4,7 +4,8 @@ import { type Attached, sendMail } from '../actions/send.ts';
 import type { GmailApi } from '../gmail/api.ts';
 import { plain } from '../plain.ts';
 import { Refusal } from '../refusal.ts';
-import { failSchedule, removeDraft, scheduledBy } from '../store/drafts.ts';
+import { SendPending } from '../store/actions.ts';
+import { checkSchedule, failSchedule, removeDraft, scheduledBy } from '../store/drafts.ts';
 import { answering } from '../store/reply.ts';
 import type { Sql } from '../store/sql.ts';
 import { removeUploads, uploaded } from '../store/uploads.ts';
@@ -28,7 +29,7 @@ export async function sendScheduled(
     const writing = plain(draft.writing);
     try {
       if (draft.gmailId && !(await gmail.mailbox.hasDraft(draft.gmailId))) {
-        await removeDraft(db, draft.id);
+        await removeDraft(db, draft);
         continue;
       }
       if (!writing.id) throw new Refusal('It has no Message-ID. Schedule it again.');
@@ -51,7 +52,7 @@ export async function sendScheduled(
         ];
       };
       await sendMail(
-        { db, mailbox: gmail.mailbox, now: () => now },
+        { db, mailbox: gmail.mailbox, now: () => now, check: (tx) => checkSchedule(tx, draft) },
         {
           accountId,
           id: writing.id,
@@ -69,15 +70,17 @@ export async function sendScheduled(
           attach,
         },
       );
-      const gone = await removeDraft(db, draft.id);
-      await removeUploads(
-        db,
-        writing.files.map((f) => f.id),
-      );
+      const gone = await removeDraft(db, draft);
+      if (gone)
+        await removeUploads(
+          db,
+          writing.files.map((f) => f.id),
+        );
       if (gone?.gmailId) await dropGmailDraft(db, gmail.mailbox, { id: draft.id, accountId, gmailId: gone.gmailId }, now).catch(reportError);
       sent++;
     } catch (error) {
-      if (error instanceof Refusal) await failSchedule(db, draft.id, error.message);
+      if (error instanceof SendPending) continue;
+      if (error instanceof Refusal) await failSchedule(db, draft, error.message);
       else reportError(error);
     }
   }

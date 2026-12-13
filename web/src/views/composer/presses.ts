@@ -90,7 +90,6 @@ export function usePresses({
       return null;
     }
     const id = draft.id ?? newMessageId(from.address);
-    change({ ...lines, id });
     return { lines, id };
   };
   /** Saved to go at `at`, as Mild then sends it; Undo makes it a draft again. */
@@ -105,7 +104,7 @@ export function usePresses({
       text: withTrimmed(draft, trimmed),
       ...(trimmed ? { quoted: true } : {}),
       id: going.id,
-      at: Date.now(),
+      at: Math.max(Date.now(), draft.at + 1),
       of: ofWhat(what),
     };
     keepDraft(who, what, null);
@@ -116,7 +115,7 @@ export function usePresses({
         toast(said, {
           kind: `Scheduled for ${dateTime(at)}`,
           undo: () => {
-            const again = { ...writing, at: Date.now() };
+            const again = { ...writing, at: Math.max(Date.now(), writing.at + 1) };
             keepDraft(who, what, again);
             void api.saveDraft({ id: draftId(what), accountId: from.accountId, writing: again }).then(() => reloadDrafts(client));
             compose?.(what);
@@ -150,6 +149,7 @@ export function usePresses({
     const going = ready();
     if (!going) return;
     const { lines, id } = going;
+    keepDraft(who, what, { ...draft, ...lines, id, at: Math.max(Date.now(), draft.at + 1) });
     finished();
     const parties = (list: readonly Recipient[]) => list.map(({ address, name }) => (name ? { address, name } : { address }));
     const mail = {

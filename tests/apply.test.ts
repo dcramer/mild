@@ -204,21 +204,33 @@ describe('applying a rule to the inbox', () => {
 
   it('marks mail a model must read first, and carries out what the rule decides once it has', async () => {
     const rule = await addRule(db, { match: { fromDomain: ['news.example.com'] }, whenLabel: 'marketing', disposition: 'spam' }, 'user');
-    hold([message('sale', 'deals@news.example.com'), message('note', 'ceo@news.example.com')].map((m) => ({ ...m, labelIds: ['INBOX'] })));
+    hold(
+      [message('sale', 'deals@news.example.com'), message('note', 'ceo@news.example.com'), message('guess', 'offers@news.example.com')].map((m) => ({
+        ...m,
+        labelIds: ['INBOX'],
+      })),
+    );
 
-    expect(await ruleInbox(db, gmail.api, ACCOUNT, rule)).toMatchObject({ messages: 2, reading: 2, exact: true });
+    expect(await ruleInbox(db, gmail.api, ACCOUNT, rule)).toMatchObject({ messages: 3, reading: 3, exact: true });
     await applyRule(rule, 3);
     expect(await raw(db).all('SELECT id, apply_rule FROM messages ORDER BY id')).toEqual([
+      { id: 'guess', apply_rule: rule },
       { id: 'note', apply_rule: rule },
       { id: 'sale', apply_rule: rule },
     ]);
 
     const model = testModel(async ({ evidence }) =>
-      evidence.facts.messageId === 'sale' ? { label: 'marketing', reason: 'a sale' } : { label: 'personal', reason: 'from a person', confidence: 0.95 },
+      evidence.facts.messageId === 'sale'
+        ? { label: 'marketing', reason: 'a sale', confidence: 0.95 }
+        : evidence.facts.messageId === 'guess'
+          ? { label: 'marketing', reason: 'a sale' }
+          : { label: 'personal', reason: 'from a person', confidence: 0.95 },
     );
     await triageAccount({ db, mailbox: null, answers: gmail.mailbox, model, sources: gmail }, await firstAccount(db));
     expect(await decisionsOf('sale')).toEqual([{ stage: 'model', disposition: 'spam', label_id: 'marketing', rule_id: rule, carry_out: true, by_user: true }]);
     expect(gmail.gmail.labelsOf('sale')).toContain('SPAM');
+    expect(gmail.gmail.labelsOf('guess')).toEqual(['INBOX']);
+    expect(await decisionsOf('guess')).toMatchObject([{ disposition: 'review', rule_id: null, carry_out: false }]);
     // What the model found it to be is a suggestion, as any mail is while Mild is off.
     expect(await decisionsOf('note')).toEqual([{ stage: 'model', disposition: 'keep', label_id: 'personal', rule_id: null, carry_out: false, by_user: false }]);
     expect(gmail.gmail.labelsOf('note')).toEqual(['INBOX']);

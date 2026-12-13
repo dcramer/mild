@@ -7,7 +7,7 @@ import type { Account } from '../store/accounts.ts';
 import { traceIds } from '../store/content.ts';
 import { examplesFor } from '../store/examples.ts';
 import { listLabels } from '../store/labels.ts';
-import { listUnsettledDecisions, recordDecision, settleDecision } from '../store/decisions.ts';
+import { listUnsettledDecisions, recordIfCurrent, settleDecision } from '../store/decisions.ts';
 import { type QueuedMessage, getFacts, listUndecided } from '../store/messages.ts';
 import { excuseRuns, finishRun, startRun } from '../store/runs.ts';
 import { blockSender, countRuleHit, listRules } from '../store/rules.ts';
@@ -17,12 +17,12 @@ import { triage } from '../triage/pipeline.ts';
 import { mutedDecision } from '../triage/muted.ts';
 import { mutedBefore } from '../store/muted.ts';
 import { priorRule, rulesStage, settle } from '../triage/stages/rules.ts';
-import { readsMessage } from '../triage/rule.ts';
+import { type Rule, readsMessage } from '../triage/rule.ts';
 import { type Evidence, type Judge, type JudgeFailure, describeFailure, modelStage } from '../triage/stages/model.ts';
-import type { Decision, Disposition, MessageFacts, Stage, Unfinished } from '../triage/types.ts';
+import type { Decision, Disposition, Label, MessageFacts, Stage, Unfinished } from '../triage/types.ts';
 import { type EvidenceSources, gatherEvidence } from './evidence.ts';
 import { type Traced, invokeAgent, reportError, traced } from '../telemetry.ts';
-import { changeTries, lastStandingChange } from '../store/actions.ts';
+import { SendPending, changeTries, lastStandingChange } from '../store/actions.ts';
 
 /** How many passes try a mailbox change that did not land. Gmail failing one change is almost always passing, and the user is not asked to look. */
 export const CHANGE_TRIES = 3;
@@ -93,10 +93,14 @@ const FAILURES_IN_A_ROW = 3;
  * without asking, rather than given to a rule that would have deferred to it. When a rule asks what only
  * the whole message shows (an attachment), each message is read before the rules, model or not.
  */
-async function cascadeFor(deps: TriageDeps, asking: () => boolean = () => true): Promise<(facts: MessageFacts) => Promise<Decision | Unfinished>> {
+function cascadeFor(
+  deps: TriageDeps,
+  rules: readonly Rule[],
+  labels: readonly Label[],
+  asking: () => boolean = () => true,
+): (facts: MessageFacts) => Promise<Decision | Unfinished> {
   const { db, model, sources } = deps;
-  const labels = await listLabels(db);
-  const rules = await listRules(db);
+
   // The rules ask whether the owner has written to the sender as they rank; the answer is read before
   // each message, and again whenever something in the cascade may have just found out.
   let written: boolean | undefined;
@@ -163,7 +167,7 @@ export async function triageAccount(deps: TriageDeps, account: Account, limit = 
   if (box)
     for (const pending of await listUnsettledDecisions(deps.db, account.id, deps.mailbox ? {} : { byUserOnly: true })) {
       if (over(deps, report)) break;
-      const status = await carryOut(pending.id, pending.messageId, pending, box);
+      const status = await carryOut(pending.id, pending.messageId, pending, box, pending.forwardRule);
       // Mail a rule applied to the inbox, or an answer, decided: carried out now, it leaves the list now, as new mail would.
       const facts = pending.unsubscribe && (status === 'done' || status === 'none') ? await getFacts(deps.db, account.id, pending.messageId) : null;
       if (facts) await leaveList(deps, report, facts);
@@ -212,6 +216,7 @@ export async function carryOutDecision(
   messageId: string,
   decision: Pick<Decision, 'disposition' | 'gmailLabel' | 'markRead'>,
   box: Mailbox,
+  afterChange?: () => Promise<void>,
 ): Promise<Carried> {
   const { db } = deps;
   const action = planAction(decision);
@@ -227,20 +232,41 @@ export async function carryOutDecision(
     await settleDecision(db, decisionId, 'failed', outcome.reason);
     return { status: 'troubled' };
   }
-  if (outcome.status === 'done') {
-    await settleDecision(db, decisionId, 'done');
-    return { status: 'done', actionId: outcome.actionId };
+  // An earlier try that could not be read back may have landed after all.
+  if (outcome.status !== 'done' && !(await changeTries(db, decisionId)).landed) {
+    await settleDecision(db, decisionId, 'skipped', outcome.reason);
+    return { status: 'skipped' };
   }
-  // An earlier try that could not be read back may have landed after all, leaving nothing to do now.
-  const landed = (await changeTries(db, decisionId)).landed;
-  await settleDecision(db, decisionId, landed ? 'done' : 'skipped', landed ? null : outcome.reason);
-  return { status: landed ? 'done' : 'skipped' };
+  try {
+    await afterChange?.();
+  } catch (error) {
+    // A lost send response should not hold up the rest of the mailbox.
+    if (!(error instanceof SendPending)) reportError(error);
+    return { status: 'retrying' };
+  }
+  await settleDecision(db, decisionId, 'done');
+  return { status: 'done', ...(outcome.status === 'done' ? { actionId: outcome.actionId } : {}) };
 }
 
 /** `carryOutDecision`, counting what happened in `report`. */
 function carrier(deps: TriageDeps, account: Account, report: TriageReport) {
-  return async (decisionId: number, messageId: string, decision: Pick<Decision, 'disposition' | 'gmailLabel' | 'markRead'>, box: Mailbox) => {
-    const carried = await carryOutDecision(deps, account.id, decisionId, messageId, decision, box);
+  return async (
+    decisionId: number,
+    messageId: string,
+    decision: Pick<Decision, 'disposition' | 'gmailLabel' | 'markRead'>,
+    box: Mailbox,
+    forwardRule?: string,
+    known?: MessageFacts,
+  ) => {
+    const { forward } = deps;
+    const afterChange =
+      forwardRule && forward
+        ? async () => {
+            const facts = known ?? (await getFacts(deps.db, account.id, messageId));
+            if (facts) await forward(facts, forwardRule, decisionId);
+          }
+        : undefined;
+    const carried = await carryOutDecision(deps, account.id, decisionId, messageId, decision, box, afterChange);
     if (carried.status === 'retrying') report.retrying++;
     else if (carried.status === 'troubled') report.troubled++;
     else if (carried.status === 'done') report.acted++;
@@ -259,6 +285,7 @@ function carrier(deps: TriageDeps, account: Account, report: TriageReport) {
  * Gmail, which is taken back before a different decision is carried out.
  */
 export interface Prior {
+  id: number;
   decision: Pick<Decision, 'disposition' | 'labelId' | 'markRead'>;
   carriedOut: boolean;
 }
@@ -312,16 +339,19 @@ export async function deciderFor(
   const box = mailbox ?? deps.answers;
 
   const { model: _given, ...modelless } = deps;
-  const decide = await cascadeFor(model ? { ...deps, model } : modelless, () => asking);
+  const labels = await listLabels(db);
+  const rules = await listRules(db);
+  const decide = cascadeFor(model ? { ...deps, model } : modelless, rules, labels, () => asking);
   // Mail the model failed on every time it was asked is not asked again: a rule may still say what it is, and otherwise
   // it is the user's to say, like any mail no tier could place.
-  const decideByRules = await cascadeFor(modelless);
+  const decideByRules = cascadeFor(modelless, rules, labels);
   const unjudged = (decision: Decision | Unfinished): Decision | Unfinished =>
     'unfinished' in decision || decision.stage !== 'fallback' ? decision : { ...decision, reason: 'the model failed on it each time it was asked' };
 
   // Mild's change from before stands: take it back first, unless the new decision would make the same one.
-  const carryOver = async (decisionId: number, messageId: string, decision: Decision, into: Mailbox, prior: Prior | undefined) => {
-    if (!prior?.carriedOut) return await carryOut(decisionId, messageId, decision, into);
+  const carryOver = async (decisionId: number, facts: MessageFacts, decision: Decision, into: Mailbox, prior: Prior | undefined, forwardRule?: string) => {
+    const { messageId } = facts;
+    if (!prior?.carriedOut) return await carryOut(decisionId, messageId, decision, into, forwardRule, facts);
     const { disposition, labelId, markRead } = prior.decision;
     if (disposition === decision.disposition && (labelId ?? null) === (decision.labelId ?? null) && Boolean(markRead) === Boolean(decision.markRead)) {
       await settleDecision(db, decisionId, 'none');
@@ -333,7 +363,7 @@ export async function deciderFor(
   };
 
   // One span per message: what each tier made of it, the model's call, and what was changed in the mailbox.
-  const decideOne = async ({ facts, suggestOnly, applyRule, outOfTries }: QueuedMessage, prior: Prior | undefined, span: Traced): Promise<Decided> => {
+  const decideOne = async ({ facts, arrived, suggestOnly, applyRule, outOfTries }: QueuedMessage, prior: Prior | undefined, span: Traced): Promise<Decided> => {
     const started = performance.now();
     runId = undefined;
     // The person muted the conversation: nothing cheaper or dearer is asked.
@@ -361,17 +391,23 @@ export async function deciderFor(
     const pressed = (byMute !== null || (applyRule !== null && decision.ruleId === applyRule)) && Boolean(box);
     const into = pressed ? box : suggestOnly ? null : mailbox;
     const act = Boolean(into);
-    const decisionId = await recordDecision(db, account.id, facts.messageId, decision, {
+    const forward =
+      arrived && into && !pressed && applyRule === null && decision.disposition === 'archive' && decision.ruleId
+        ? rules.find((r) => r.id === decision.ruleId && r.forward)
+        : undefined;
+    const decisionId = await recordIfCurrent(db, account.id, facts.messageId, prior?.id, decision, {
+      ...(forward ? { forwardRevision: forward.revision } : {}),
       carryOut: act,
       byUser: pressed,
       durationMs: Math.round(performance.now() - started),
       now: now(),
       ...(runId === undefined ? {} : { runId }),
     });
+    if (decisionId === null) return 'decided';
     span.set({ 'sift.stage': decision.stage, 'sift.disposition': decision.disposition, 'sift.decision_id': decisionId });
     if (decision.ruleId) await countRuleHit(db, decision.ruleId);
     report.decided[decision.disposition]++;
-    const status = into ? await carryOver(decisionId, facts.messageId, decision, into, prior) : null;
+    const status = into ? await carryOver(decisionId, facts, decision, into, prior, forward?.id) : null;
     // Blocking acts on the sender's address, so the address must be proven: a message that only claims to be
     // from someone would otherwise get that someone blocked. And only once the message itself was marked spam.
     if (
@@ -383,10 +419,6 @@ export async function deciderFor(
     )
       report.blocked++;
     if ((status === 'done' || status === 'none') && decision.subscription === 'unsubscribe') await leaveList(deps, report, facts);
-    // New mail only, decided by a rule alone, carried out because Mild is on: never what a press applied to the inbox.
-    // A rule that waits for a label decides after the model, so the decision is the model's stage with the rule's id.
-    if ((status === 'done' || status === 'none') && into === mailbox && !pressed && decision.ruleId && deps.forward)
-      await deps.forward(facts, decision.ruleId, decisionId).catch(reportError);
     return 'decided';
   };
   return {

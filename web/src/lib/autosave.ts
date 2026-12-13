@@ -89,21 +89,26 @@ export function useAutosave(
     if (saving.current.timer) clearTimeout(saving.current.timer);
     saving.current = { ...saving.current, timer: null, latest: null, done: true };
   };
-  const change = (next: Partial<Draft> | ((was: Draft) => Partial<Draft>)) => {
-    setDraft((was) => {
-      const asked = typeof next === 'function' ? next(was) : next;
-      // A changed draft is mail of its own: a try before the change may have gone, and must not be found and called this one.
-      const changed = { ...was, ...('id' in asked ? {} : { id: null }), ...asked, at: Date.now() };
-      keepDraft(who, what, empty(changed) ? null : changed);
-      return changed;
-    });
-  };
-  // Each change, once the writing pauses.
-  useEffect(() => {
-    if (draft.at === 0 || saving.current.done) return;
-    saving.current.latest = draft;
-    if (saving.current.timer) clearTimeout(saving.current.timer);
-    saving.current.timer = setTimeout(() => flush.current(), SAVE_PAUSE_MS);
+  const latestDraft = useRef(draft);
+  useLayoutEffect(() => {
+    latestDraft.current = draft;
   }, [draft]);
+  const change = (next: Partial<Draft> | ((was: Draft) => Partial<Draft>)) => {
+    const was = latestDraft.current;
+    const asked = typeof next === 'function' ? next(was) : next;
+    // An earlier attempt may already have gone. Only a retry keeps its Message-ID.
+    const changed = { ...was, ...('id' in asked ? {} : { id: null }), ...asked, at: Math.max(Date.now(), was.at + 1) };
+    latestDraft.current = changed;
+    keepDraft(who, what, empty(changed) ? null : changed);
+    setDraft(changed);
+  };
+  // Saving an unchanged copy would cancel a scheduled send.
+  useEffect(() => {
+    if (saving.current.timer) clearTimeout(saving.current.timer);
+    saving.current.latest = null;
+    if (draft.at <= offered || saving.current.done) return;
+    saving.current.latest = draft;
+    saving.current.timer = setTimeout(() => flush.current(), SAVE_PAUSE_MS);
+  }, [draft, offered]);
   return { draft, change, scheduled, finished, forget, held };
 }

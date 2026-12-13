@@ -29,7 +29,7 @@ Cheapest first. Each step names a label or passes; the first answer wins.
 | Model | `src/triage/stages/model.ts`, `src/model/` | one call | built; used only with Mild off so far |
 | Fallback | `src/triage/pipeline.ts` | none | built |
 
-- **When the model isn't sure, the answer is `review`**: the message stays and the person is asked.
+- **When the model isn't sure, the answer is `review`**: the message stays and the person is asked. A suggested label cannot trigger a rule. If the person answers while the model is working, their answer stands.
 - **A failed model call decides nothing.** The message is tried again next pass. After three failures that were its own fault (`MAX_ATTEMPTS`), only rules run on it, and otherwise it goes to For review as Unlabelled. Provider errors that say nothing about the message don't count; three in a row mean the provider is down, and the pass stops asking. Each call has a 60-second timeout and no retries inside the SDK.
 - **With no model connected**, mail no rule covers waits undecided.
 - **A reply in a conversation the person muted is archived**, with no label, and carried out Mild on or off since the mute was their press (David, 2026-12-08). As in Gmail, it comes to the inbox instead when sent to them alone, or when it names them in To or Cc where nothing earlier in the conversation did.
@@ -55,7 +55,8 @@ Details that matter:
 - **Forward** (decided 2026-12-08, mainly for receipts to an expense address) is what a rule with no label of its own does: it sends a copy of new mail the rule decides to the address it names, and archives it, as Gmail's Forward would (text, HTML and files), from that mailbox (`src/work/forward.ts`). Gmail's own forwarding needs a verified address, which its API doesn't offer a personal account. The risk is someone with the person's Mild session quietly sending their mail elsewhere, so:
   - it's only for someone with a security key ([below](#who-may-use-it)), and a rule that forwards is made or changed only with the key checked in the last five minutes;
   - the rule names a sender or domain and has no condition in words. It may wait for a label (David, 2026-12-08: a sender's receipts among their other mail), so a model only narrows mail from senders the person named. Describing a rule may fill in the address, only one the person wrote (`readRuleDraft`); they still save it with their key;
-  - it forwards only new mail, while Mild is on, with Inbox on and the mailbox allowed to send, and only mail that passed DMARC, so a forged receipt can't send itself anywhere; never mail the rule was applied to in the inbox;
+  - only new arrivals that passed DMARC can be forwarded, with Mild and Inbox on and sending allowed. Going through the inbox or applying a rule to existing mail never forwards it.
+  - the decision keeps the forwarding rule's version through an archive retry. Editing or removing the rule, replacing the decision or turning Mild off before the send stops the forward.
   - every try is a `forward` action of the decision, sent or refused with why, and Activity says it on the row. One Message-ID per message and address, so a pass run again never sends twice. A rule that forwards is never a Gmail filter.
 
 ### Message facts

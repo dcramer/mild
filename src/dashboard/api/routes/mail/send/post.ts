@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Refusal } from '../../../../../refusal.ts';
-import { triedToSend } from '../../../../../store/actions.ts';
+import { sendAttempt } from '../../../../../store/actions.ts';
 import { removeDraft } from '../../../../../store/drafts.ts';
 import { reportError } from '../../../../../telemetry.ts';
 import { refuseMissing } from '../../../../../store/uploads.ts';
@@ -19,7 +19,7 @@ export default write({
   run: async ({ db, controls }, { accountId, id, from, to, cc, bcc, text, uploads, draft, ...about }, scope) => {
     if (!controls) throw new Refusal('This dashboard cannot send mail.');
     // A try before this one took its files with it, or still holds them.
-    if (!(await triedToSend(db, id))) await refuseMissing(db, uploads);
+    if (!(await sendAttempt(db, accountId, id))) await refuseMissing(db, uploads);
     const mail = { from, to, cc, bcc, text };
     // Gone, its draft goes too, here and in Gmail's Drafts. A draft Gmail kept is not a reason to say it did not send.
     const sent = async (went: { id: string; threadId: string }) => {

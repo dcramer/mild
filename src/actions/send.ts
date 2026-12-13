@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { canSend, mailboxAliases } from '../store/accounts.ts';
-import { type ActionPayload, finishAction, insertPendingAction, openTries } from '../store/actions.ts';
+import { SendPending, finishAction, insertPendingAction, sendAttempt } from '../store/actions.ts';
 import { preferences } from '../store/preferences.ts';
 import { recordSent } from '../store/sent.ts';
 import type { Sql } from '../store/sql.ts';
@@ -161,9 +161,15 @@ function sentHeaders(mail: Outgoing, id: string, at: number): Record<string, str
   };
 }
 
-type SendDeps = { db: Sql; mailbox: Mailbox; now?: () => number };
+type SendDeps = {
+  db: Sql;
+  mailbox: Mailbox;
+  now?: () => number;
+  /** Recheck a scheduled draft or forwarding rule in the transaction that claims the send, after fetching files. */
+  check?: (tx: Sql) => Promise<void>;
+};
 
-/** A copy of a message a rule forwards (src/actions/forward.ts): recorded as a `forward` of that message, for the decision that said to. */
+/** A copy of a message a rule forwards (src/work/forward.ts): recorded as a `forward` of that message, for the decision that said to. */
 interface Forwarding {
   messageId: string;
   decisionId: number;
@@ -182,8 +188,13 @@ export async function sendMail(
   const { db, mailbox } = deps;
   const now = deps.now ?? Date.now;
   const { accountId, id, mail } = sending;
-  if (!(await preferences(db)).mail) throw new Refusal('Turn Inbox on to send mail from Mild.');
-  if (!(await canSend(db, accountId))) throw new Refusal(`Google has not let Mild send from ${accountId}.`);
+  const allowed = async (source: Sql) => {
+    const { active, mail } = await preferences(source);
+    if (!mail) throw new Refusal('Turn Inbox on to send mail from Mild.');
+    if (sending.byRule && !active) throw new Refusal('Forwarding needs Mild on.');
+    if (!(await canSend(source, accountId))) throw new Refusal(`Google has not let Mild send from ${accountId}.`);
+  };
+  await allowed(db);
   const own = [accountId, ...(await mailboxAliases(db, accountId))];
   if (!own.includes(mail.from.address.toLowerCase())) throw new Refusal(`${mail.from.address} is not an address of ${accountId}.`);
   const at = now();
@@ -198,47 +209,49 @@ export async function sendMail(
     return { id: sent.id, threadId: sent.threadId };
   };
 
-  const ours = (payload: ActionPayload) => payload.send?.messageId === id;
   const type = sending.byRule ? 'forward' : 'send';
   // A try Gmail took whose answer never reached the page: the press is answered with what went, never sent again.
-  if ((await openTries(db, type, ours, true)).length > 0) {
-    const went = await mailbox.findByMessageId(id);
-    if (!went) throw new Refusal('This mail has gone already.');
-    return await keep({ ...went, labelIds: ['SENT'] });
-  }
-  const earlier = await openTries(db, type, ours);
-  if (earlier.length > 0) {
+  const earlier = await sendAttempt(db, accountId, id);
+  if (earlier) {
     const found = await mailbox.findByMessageId(id);
-    if (!found && earlier.some((t) => t.status === 'pending' || at - t.at < SETTLE_MS))
-      throw new Refusal('Mild cannot tell yet whether this went. Try again in a couple of minutes.');
-    for (const action of earlier) await finishAction(db, action.id, found ? 'done' : 'failed', null, found ? null : 'not in Gmail', now());
+    if (earlier.status === 'done') {
+      if (!found) throw new Refusal('This mail has gone already.');
+    } else {
+      if (!found && (earlier.status === 'pending' || at - earlier.at < SETTLE_MS)) throw new SendPending();
+      await finishAction(db, earlier.id, found ? 'done' : 'failed', null, found ? null : 'not in Gmail', now());
+    }
     if (found) return await keep({ ...found, labelIds: ['SENT'] });
   }
   // Only for mail that is about to go: a try that went has nothing more to fetch, and its uploads may be gone.
   attached = (await sending.attach?.()) ?? [];
   const raw = buildMessage(mail, id, at, attached);
-  const actionId = await insertPendingAction(
-    db,
-    {
-      accountId,
-      messageId: sending.byRule?.messageId ?? null,
-      type,
-      ...(sending.byRule ? { decisionId: sending.byRule.decisionId } : {}),
-      payload: {
-        add: [],
-        remove: [],
-        send: {
-          messageId: id,
-          to: mail.to.map((p) => p.address),
-          cc: mail.cc.map((p) => p.address),
-          bcc: mail.bcc.map((p) => p.address),
-          subject: mail.subject,
+  const claim = async (tx: Sql) => {
+    await deps.check?.(tx);
+    if (sending.attach) await allowed(tx);
+    return insertPendingAction(
+      tx,
+      {
+        accountId,
+        messageId: sending.byRule?.messageId ?? null,
+        type,
+        ...(sending.byRule ? { decisionId: sending.byRule.decisionId } : {}),
+        payload: {
+          add: [],
+          remove: [],
+          send: {
+            messageId: id,
+            to: mail.to.map((p) => p.address),
+            cc: mail.cc.map((p) => p.address),
+            bcc: mail.bcc.map((p) => p.address),
+            subject: mail.subject,
+          },
         },
+        originalLabels: [],
       },
-      originalLabels: [],
-    },
-    now(),
-  );
+      now(),
+    );
+  };
+  const actionId = await (deps.check ? db.transaction(claim) : claim(db));
   let sent;
   try {
     sent = await mailbox.send({ raw, ...(sending.threadId ? { threadId: sending.threadId } : {}) });

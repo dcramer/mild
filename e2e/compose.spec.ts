@@ -9,6 +9,13 @@ import { WORK, switchMailbox, ME } from './mailboxes.ts';
 import { inboxRow, inboxRows } from './inbox.ts';
 import { sections } from './navigation.ts';
 
+async function anotherDevice(page: Page) {
+  await page.evaluate(`localStorage.clear(), Promise.all(['sift-device', 'sift-copy'].map((name) => new Promise((done) => {
+        const deleting = indexedDB.deleteDatabase(name);
+        deleting.onsuccess = deleting.onerror = done;
+      })))`);
+}
+
 const compose = (page: Page) => page.getByRole('button', { name: /Compose/ });
 /** Ada's lunch, archived and opened from Archive, where an answer is only sent and the reader stays on it. */
 async function lunchArchived(page: Page, sift: { google: () => { mailbox: (address: string) => { labelsOf: (id: string) => string[] } } }) {
@@ -315,6 +322,7 @@ test.describe('with Inbox on', () => {
     await page.reload();
     await expect(writing.getByRole('textbox', { name: 'Message' })).toHaveValue('Half written');
     await expect(recipients(writing, 'To').chip('ada@example.org')).toBeVisible();
+    expect(await page.evaluate("Object.values(localStorage).some(value => value.includes('Half written'))")).toBe(false);
 
     await writing.getByRole('button', { name: 'Discard' }).click();
     await expect(writing).toHaveCount(0);
@@ -334,7 +342,7 @@ test.describe('with Inbox on', () => {
     await expect(writing).toHaveCount(0);
 
     // Another device has none of this browser's copy.
-    await page.evaluate('localStorage.clear()');
+    await anotherDevice(page);
     await page.reload();
     await sections(page).getByRole('link', { name: 'Drafts' }).click();
     await path(page).toBe('/drafts');
@@ -365,7 +373,7 @@ test.describe('with Inbox on', () => {
     await expect(inboxRow(page, 'Notes from the review')).not.toContainText('Draft');
 
     // Another device has none of this browser's copy.
-    await page.evaluate('localStorage.clear()');
+    await anotherDevice(page);
     await page.reload();
     await expect(row).toContainText('Ada Lovelace, Draft');
     await row.getByRole('cell').nth(2).click();
@@ -379,6 +387,26 @@ test.describe('with Inbox on', () => {
     await openArchived(page, 'Re: Lunch on Thursday?');
     await expect(open.getByRole('article').last()).toContainText('Thursday might work.');
     await expect(writing).toHaveCount(0);
+  });
+
+  test('reading a scheduled message without editing it keeps its delivery time', async ({ page }) => {
+    await page.goto('/drafts');
+    await compose(page).click();
+    const writing = composer(page, 'New message');
+    await recipients(writing, 'To').input.fill('ada@example.org');
+    await page.keyboard.press('Tab');
+    await writing.getByRole('textbox', { name: 'Subject' }).fill('Tomorrow');
+    await writing.getByRole('button', { name: 'Schedule send' }).click();
+    await page.getByRole('menuitem', { name: /^Tomorrow morning/ }).click();
+    const row = page.getByRole('row').filter({ hasText: 'Tomorrow' });
+    await expect(row).toContainText('Sends');
+    await dismiss(page, 'Tomorrow');
+    await row.click();
+    await expect(writing.getByText(/Scheduled for/)).toBeVisible();
+    await writing.getByRole('button', { name: 'Close' }).click();
+    await expect(writing).toHaveCount(0);
+    await page.reload();
+    await expect(row).toContainText('Sends');
   });
 
   test('Schedule send saves it to go later, said in Drafts, and Undo makes it a draft again', async ({ page, sift }) => {
@@ -525,10 +553,7 @@ test.describe('with Inbox on', () => {
       await expect(page.getByRole('row').filter({ hasText: 'Roof' })).toBeVisible();
 
       // Another device has none of this browser's copy, nor the list of drafts it kept.
-      await page.evaluate(`localStorage.clear(), Promise.all(['sift-device', 'sift-copy'].map((name) => new Promise((done) => {
-        const deleting = indexedDB.deleteDatabase(name);
-        deleting.onsuccess = deleting.onerror = done;
-      })))`);
+      await anotherDevice(page);
       await watchComposer(page);
       const answer = await holdDrafts(page);
       await page.goto('/inbox?compose=new&draft=roof');

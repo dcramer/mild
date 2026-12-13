@@ -1,4 +1,5 @@
 import type { Sealed } from '../confidential.ts';
+import { Refusal } from '../refusal.ts';
 import { plain } from '../plain.ts';
 import { draftName, openJson, sealJson } from './content.ts';
 import { and, asc, drafts, eq, isNotNull, isNull, lt, lte, or, sql } from './query.ts';
@@ -57,9 +58,6 @@ export async function saveDraft(
   draft: { id: string; accountId: string; writing: Writing; sendAt?: number | undefined },
   now: number,
 ): Promise<{ accountId: string; gmailId: string } | null> {
-  const [was] = await db.select({ accountId: drafts.accountId, writing: drafts.writing, gmailId: drafts.gmailId }).from(drafts).where(eq(drafts.id, draft.id));
-  if (was && plain(opened(db, { id: draft.id, writing: was.writing })).at > draft.writing.at) return null;
-  const moved = was && was.accountId !== draft.accountId && was.gmailId ? { accountId: was.accountId, gmailId: was.gmailId } : null;
   const row = {
     accountId: draft.accountId,
     writing: sealJson(db, draftName(db, draft.id), draft.writing),
@@ -68,16 +66,41 @@ export async function saveDraft(
     sendAt: draft.sendAt ?? null,
     sendError: null,
   };
-  await db
-    .insert(drafts)
-    .values({ id: draft.id, ...row })
-    .onConflictDoUpdate({ target: [drafts.userId, drafts.id], set: { ...row, ...(moved ? { gmailId: null, pushedAt: null } : {}) } });
-  return moved;
+  return db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(drafts)
+      .values({ id: draft.id, ...row })
+      .onConflictDoNothing()
+      .returning({ id: drafts.id });
+    if (created) return null;
+    const [was] = await tx.select().from(drafts).where(eq(drafts.id, draft.id)).for('update');
+    if (!was) return null;
+    const at = plain(opened(tx, was)).at;
+    if (at > draft.writing.at || (at === draft.writing.at && was.sendAt !== null && draft.sendAt === undefined)) return null;
+    const moved = was.accountId !== draft.accountId && was.gmailId ? { accountId: was.accountId, gmailId: was.gmailId } : null;
+    // changedAt identifies the exact revision, even when two devices save in the same millisecond.
+    await tx
+      .update(drafts)
+      .set({ ...row, changedAt: Math.max(now, was.changedAt + 1), ...(moved ? { gmailId: null, pushedAt: null } : {}) })
+      .where(eq(drafts.id, draft.id));
+    return moved;
+  });
+}
+
+const scheduled = (draft: Saved) =>
+  and(eq(drafts.id, draft.id), eq(drafts.accountId, draft.accountId), eq(drafts.changedAt, draft.changedAt), eq(drafts.sendAt, draft.sendAt!));
+
+export async function checkSchedule(tx: Sql, draft: Saved): Promise<void> {
+  const [row] = await tx.select({ id: drafts.id }).from(drafts).where(scheduled(draft)).for('update');
+  if (!row) throw new Refusal('This draft is no longer scheduled for that time.');
 }
 
 /** Forget a draft, sent or discarded. Returns where it was in Gmail's Drafts, for that to go too. */
-export async function removeDraft(db: Sql, id: string): Promise<{ accountId: string; gmailId: string | null } | null> {
-  const [gone] = await db.delete(drafts).where(eq(drafts.id, id)).returning({ accountId: drafts.accountId, gmailId: drafts.gmailId });
+export async function removeDraft(db: Sql, draft: string | Saved): Promise<{ accountId: string; gmailId: string | null } | null> {
+  const [gone] = await db
+    .delete(drafts)
+    .where(typeof draft === 'string' ? eq(drafts.id, draft) : scheduled(draft))
+    .returning({ accountId: drafts.accountId, gmailId: drafts.gmailId });
   return gone ?? null;
 }
 
@@ -111,8 +134,8 @@ export async function scheduledBy(db: Sql, accountId: string, now: number): Prom
 }
 
 /** A scheduled send that will not go until the person puts it right: a draft again, saying why. */
-export async function failSchedule(db: Sql, id: string, why: string): Promise<void> {
-  await db.update(drafts).set({ sendAt: null, sendError: why }).where(eq(drafts.id, id));
+export async function failSchedule(db: Sql, draft: Saved, why: string): Promise<void> {
+  await db.update(drafts).set({ sendAt: null, sendError: why }).where(scheduled(draft));
 }
 
 export async function draftsDue(db: Sql, accountId: string, quietSince: number): Promise<boolean> {

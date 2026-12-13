@@ -3,7 +3,8 @@ import type { GmailApi } from '../gmail/api.ts';
 import type { Mailbox } from '../actions/mailbox.ts';
 import { type Outgoing, sendMail } from '../actions/send.ts';
 import { Refusal } from '../refusal.ts';
-import { finishAction, insertPendingAction } from '../store/actions.ts';
+import { stillForwarding } from '../store/decisions.ts';
+import { SendPending, finishAction, insertPendingAction } from '../store/actions.ts';
 import { heldText } from '../store/kept.ts';
 import { hasSecurityKey } from '../store/security-keys.ts';
 import type { Sql } from '../store/sql.ts';
@@ -53,8 +54,9 @@ export async function forwardByRule(
 ): Promise<'done' | 'failed' | null> {
   const { db, now } = deps;
   const { accountId, messageId } = facts;
-  const rule = (await listRules(db)).find((r) => r.id === ruleId);
+  const [rule] = await listRules(db, ruleId);
   if (!rule?.forward) return null;
+  if (!(await stillForwarding(db, decisionId, ruleId, rule.revision))) return null;
   const to = rule.forward;
   const refuse = async (why: string) => {
     const id = await insertPendingAction(
@@ -74,7 +76,10 @@ export async function forwardByRule(
   };
   const refused = forwardRefusal({ ...rule, forward: to });
   if (refused) return await refuse(refused);
-  if (!(await hasSecurityKey(db))) return await refuse('Nothing is forwarded without a security key.');
+  const check = async (tx: Sql) => {
+    if (!(await hasSecurityKey(tx))) throw new Refusal('Nothing is forwarded without a security key.');
+    if (!(await stillForwarding(tx, decisionId, ruleId, rule.revision))) throw new Refusal('The forwarding rule or decision changed.');
+  };
   if (!passedDmarc(facts.headers)) return await refuse('It did not pass DMARC, so who sent it is not known.');
   const held = await heldText(db, accountId, messageId);
   if (!held) return await refuse('Mild holds no text of it: forwarding needs Inbox on.');
@@ -93,9 +98,13 @@ export async function forwardByRule(
     return parts.length > 0 ? await forwardedFiles(db, deps.api, accountId, messageId, parts) : [];
   };
   try {
-    await sendMail({ db, mailbox: deps.mailbox, now }, { accountId, id: forwardId(accountId, messageId, to), mail, attach, byRule: { messageId, decisionId } });
+    await sendMail(
+      { db, mailbox: deps.mailbox, now, check },
+      { accountId, id: forwardId(accountId, messageId, to), mail, attach, byRule: { messageId, decisionId } },
+    );
     return 'done';
   } catch (error) {
+    if (error instanceof SendPending) throw error;
     if (error instanceof Refusal) return await refuse(error.message);
     throw error;
   }

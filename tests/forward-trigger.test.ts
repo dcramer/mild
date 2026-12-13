@@ -14,7 +14,7 @@ const SHOP = 'billing@shop.example.com';
 it('a rule that waits for a label has new mail forwarded once a model gives it that label', async () => {
   const db = await openUserDb(ACCOUNT);
   const gmail = connectGmail(fake.google);
-  const ruleId = await addRule(db, { match: { from: [SHOP] }, whenLabel: 'transactional', disposition: 'archive' }, 'user');
+  const ruleId = await addRule(db, { match: { from: [SHOP] }, whenLabel: 'transactional', disposition: 'archive', forward: 'bills@example.org' }, 'user');
   gmail.gmail.deliver({ id: 'r1', from: SHOP, subject: 'Your receipt', text: 'Total $12', labelIds: ['INBOX'] });
   await recordSync(
     db,

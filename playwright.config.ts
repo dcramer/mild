@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 
 /** The whole-hour zone where it is now midday. `Etc/GMT-5` is five hours ahead of UTC: the sign is POSIX's. */
@@ -17,7 +18,8 @@ export default defineConfig({
   // Each test has its own seeded home and server, so they run in parallel without meeting.
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
-  workers: process.env['CI'] ? '100%' : undefined,
+  // Each worker runs Chromium, Next and Postgres. Past six locally, unrelated reads can miss their five-second deadline.
+  workers: process.env['CI'] ? '100%' : Math.min(6, Math.max(1, Math.floor(availableParallelism() / 2))),
   retries: 0,
   reporter: process.env['CI'] ? [['github'], ['list']] : 'list',
   use: {

@@ -14,6 +14,7 @@ import {
   max,
   messages,
   ne,
+  rules,
 } from './query.ts';
 import type { Sql } from './sql.ts';
 import { openPart, sealPart } from './content.ts';
@@ -43,6 +44,15 @@ const ofLabel = eq(labels.id, decisions.labelId);
 
 type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];
 
+interface Recording {
+  forwardRevision?: number;
+  carryOut?: boolean;
+  durationMs?: number;
+  now?: number;
+  byUser?: boolean;
+  runId?: number;
+}
+
 /**
  * Append a decision to the log. Every triage outcome is recorded, including "leave it alone" and
  * "could not decide", so the log is a complete account of what Mild did and what it cost.
@@ -50,13 +60,7 @@ type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];
  * A suggestion (the default) is final as recorded. One to `carryOut` stays unsettled until
  * `settleDecision` records what happened in the mailbox. `byUser`: it is the user's own answer.
  */
-export async function recordDecision(
-  db: Sql,
-  accountId: string,
-  messageId: string,
-  decision: Decision,
-  options: { carryOut?: boolean; durationMs?: number; now?: number; byUser?: boolean; runId?: number } = {},
-): Promise<number> {
+export async function recordDecision(db: Sql, accountId: string, messageId: string, decision: Decision, options: Recording = {}): Promise<number> {
   const [row] = await db
     .insert(decisions)
     .values({
@@ -66,6 +70,7 @@ export async function recordDecision(
       disposition: decision.disposition,
       subscription: decision.subscription,
       ruleId: decision.ruleId ?? null,
+      forwardRevision: options.forwardRevision ?? null,
       confidence: decision.confidence ?? null,
       reason: sealPart(db, accountId, messageId, 'reason', decision.reason)!,
       runId: options.runId ?? null,
@@ -100,8 +105,50 @@ export async function recordDecision(
   return row!.id;
 }
 
+/** A user answer or a second pass can finish while the model is running. Lock only for the comparison and write. */
+export async function recordIfCurrent(
+  db: Sql,
+  accountId: string,
+  messageId: string,
+  prior: number | undefined,
+  decision: Decision,
+  options: Recording,
+): Promise<number | null> {
+  return db.transaction(async (tx) => {
+    const [message] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.accountId, accountId), eq(messages.id, messageId)))
+      .for('update');
+    if (!message) return null;
+    const [last] = await tx
+      .select({ id: decisions.id, answered: feedback.id })
+      .from(decisions)
+      .leftJoin(feedback, eq(feedback.decisionId, decisions.id))
+      .where(and(eq(decisions.accountId, accountId), eq(decisions.messageId, messageId)))
+      .orderBy(desc(decisions.id))
+      .limit(1);
+    if (last?.id !== prior || last?.answered != null) return null;
+    return recordDecision(tx, accountId, messageId, decision, options);
+  });
+}
+
+/** The rule must still be the one that matched, even after fetching the files or retrying the archive. */
+export async function stillForwarding(db: Sql, decisionId: number, ruleId: string, revision: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: decisions.id })
+    .from(decisions)
+    .innerJoin(rules, and(eq(rules.id, decisions.ruleId), eq(rules.revision, decisions.forwardRevision)))
+    .where(and(eq(decisions.id, decisionId), eq(rules.id, ruleId), eq(rules.revision, revision), isCurrent(db), isNull(decisions.outcome)))
+    .for('share');
+  return !!row;
+}
+
 export async function settleDecision(db: Sql, id: number, outcome: DecisionOutcome, detail: string | null = null): Promise<void> {
-  await db.update(decisions).set({ outcome, outcomeDetail: detail }).where(eq(decisions.id, id));
+  await db
+    .update(decisions)
+    .set({ outcome, outcomeDetail: detail })
+    .where(and(eq(decisions.id, id), isNull(decisions.outcome)));
 }
 
 interface UnsettledDecision {
@@ -110,6 +157,7 @@ interface UnsettledDecision {
   disposition: Disposition;
   gmailLabel?: string;
   markRead?: boolean;
+  forwardRule?: string;
   /** The decision also says to leave the sender's list. */
   unsubscribe?: boolean;
 }
@@ -128,6 +176,8 @@ export async function listUnsettledDecisions(db: Sql, accountId: string, options
       gmailLabel: labels.gmailLabel,
       markRead: decisions.markRead,
       subscription: decisions.subscription,
+      ruleId: decisions.ruleId,
+      forwardRevision: decisions.forwardRevision,
     })
     .from(decisions)
     .leftJoin(labels, ofLabel)
@@ -146,6 +196,7 @@ export async function listUnsettledDecisions(db: Sql, accountId: string, options
     disposition: r.disposition,
     ...(r.gmailLabel ? { gmailLabel: r.gmailLabel } : {}),
     ...(r.markRead ? { markRead: true } : {}),
+    ...(r.forwardRevision !== null && r.ruleId ? { forwardRule: r.ruleId } : {}),
     ...(r.subscription === 'unsubscribe' ? { unsubscribe: true } : {}),
   }));
 }

@@ -2,7 +2,7 @@ import type { Facts } from '../facts.ts';
 import type { Standing } from '../standing.ts';
 import { type RuleHit, describeRule, ruleOutcome } from './rules.ts';
 import type { Shot } from '../fewshot.ts';
-import { type Decision, type Label, type MessageFacts, type Stage, type Unfinished, type Usage, labelled } from '../types.ts';
+import { type Decision, type Label, type MessageFacts, type Stage, type Unfinished, type Usage, SURE, labelled } from '../types.ts';
 
 /** Everything the model is shown about one message. Gathered by deterministic code, never by the model. */
 export interface Evidence {
@@ -37,12 +37,6 @@ export interface Evidence {
 }
 
 export const UNSURE = 'unsure';
-
-/**
- * How sure the model must say it is before its label alone is carried out. Below it the user is asked, with
- * the label as the answer to agree with. The dashboard's meter is full from here (`sureness`, web/src/lib/format.ts).
- */
-export const SURE = 0.9;
 
 /**
  * Answers the owner must have moved a sender's mail out of the inbox under a label, and the share of all their answers for
@@ -162,7 +156,7 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
       };
       // The model found the owner's condition met: the rule's outcome applies. A rule that waits for a label
       // is only a hint here; it is applied once the label is settled, by `settle`.
-      if (prior && prior.rule.when !== undefined && verdict.label === prior.label.id && !prior.rule.learned)
+      if (prior && prior.rule.when !== undefined && (verdict.confidence ?? 0) >= SURE && verdict.label === prior.label.id && !prior.rule.learned)
         return { ...base, ...ruleOutcome(prior), reason: `rule: ${describeRule(prior)}. ${verdict.reason}` };
       const unusual = prior && verdict.label !== prior.label.id ? `not the usual ${prior.label.name}. ` : '';
 

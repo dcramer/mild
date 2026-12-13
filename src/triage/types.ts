@@ -1,5 +1,11 @@
 import type { Facts } from './facts.ts';
 
+/**
+ * How sure the model must be before its label can trigger an action or a rule. Below it the user is asked, with
+ * the label as the answer to agree with. The dashboard's meter is full from here (`sureness`, web/src/lib/format.ts).
+ */
+export const SURE = 0.9;
+
 /** What happens to the message in the mailbox. `review` means no stage was sure: leave it in place and ask. */
 export const DISPOSITIONS = ['keep', 'archive', 'spam', 'review'] as const;
 export type Disposition = (typeof DISPOSITIONS)[number];

@@ -11,12 +11,11 @@ import { closeSettings, settings, settingsFromMenu } from './settings.ts';
 
 // The installed app: what the phone's own edges, its Back and its network do to the page.
 
-/** The ids of the other reads this device keeps. */
-const reads = `new Promise((done) => {
+const keptIds = (store: 'reads' | 'drafts') => `new Promise((done) => {
   indexedDB.open('sift-device').onsuccess = (event) => {
     const db = event.target.result;
-    const reading = db.transaction('reads');
-    const ids = reading.objectStore('reads').getAllKeys();
+    const reading = db.transaction('${store}');
+    const ids = reading.objectStore('${store}').getAllKeys();
     reading.oncomplete = () => (db.close(), done(ids.result));
   };
 })`;
@@ -261,17 +260,20 @@ test.describe('The installed app', () => {
 
     test("keeps each person's drafts apart, and forgets them on sign-out", async ({ page }) => {
       await page.goto('/');
+      await frameKept(page);
       await page.evaluate(() =>
         localStorage.setItem(
-          'sift:draft:someone@example.net:new',
-          JSON.stringify({ from: '', to: '', cc: '', showCc: false, subject: '', text: 'Not mine', id: null }),
+          'sift:draft:someone@example.org:new',
+          JSON.stringify({ from: '', to: [], cc: [], bcc: [], files: [], subject: '', text: 'Not mine', id: null, at: 1 }),
         ),
       );
-      await page.getByRole('button', { name: /Compose/ }).click();
+      await page.goto('/inbox?compose=new&draft=new');
       const writing = composer(page, 'New message');
       await expect(writing.getByRole('textbox', { name: 'Message' })).toHaveValue('');
       await writing.getByRole('textbox', { name: 'Message' }).fill('Mine');
-      await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('sift:draft:')).length)).toBe(2);
+      await expect.poll(() => page.evaluate(keptIds('drafts'))).toHaveLength(2);
+      expect(await page.evaluate<string[]>(keptIds('drafts'))).not.toContainEqual(expect.stringContaining('@'));
+      expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('sift:draft:')))).toEqual([]);
       await writing.getByRole('button', { name: 'Close' }).click();
       await expect(writing).toHaveCount(0);
 
@@ -279,6 +281,7 @@ test.describe('The installed app', () => {
       await page.getByRole('menuitem', { name: 'Sign out' }).click();
       await expect(page.getByRole('button', { name: /^Account, / })).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => /^sift:(draft:|mailbox|start)/.test(key)))).toEqual([]);
+      await expect.poll(() => page.evaluate<string[]>('indexedDB.databases().then((all) => all.map((d) => d.name))')).not.toContain('sift-device');
     });
   });
 
@@ -300,7 +303,7 @@ test.describe('The installed app', () => {
     const rule = page.getByRole('row').nth(1);
     await expect(rule).toBeVisible();
     const shown = await rule.innerText();
-    await expect.poll(() => page.evaluate(reads)).toContainEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+    await expect.poll(() => page.evaluate(keptIds('reads'))).toContainEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
     const waiting: (() => Promise<void>)[] = [];
     await page.route('**/api/rules*', (route) => void waiting.push(() => route.continue()));
     await page.reload();

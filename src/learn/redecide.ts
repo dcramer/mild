@@ -7,9 +7,8 @@ import { lastStandingChange } from '../store/actions.ts';
 import { getFacts } from '../store/messages.ts';
 import { countRuleHit, listRules } from '../store/rules.ts';
 import { cachedCorrespondent } from '../store/senders.ts';
-import { SURE } from '../triage/stages/model.ts';
 import { rulesStage, settle } from '../triage/stages/rules.ts';
-import { type Decision, type Disposition, labelled } from '../triage/types.ts';
+import { type Decision, type Disposition, SURE, labelled } from '../triage/types.ts';
 import { type Suggestion, pendingSuggestions } from '../store/suggestions.ts';
 import { plain } from '../plain.ts';
 
@@ -213,12 +212,16 @@ async function redecide(db: Sql, accountId: string, now: number, learnedGone: st
       if (base && label) {
         const before = base.reason.replace(/^.* Before: /, '');
         // A rule that waits for this label says what happens to it, as it would have when the tier gave it.
-        const outcome = settle(stored, labels, facts, { ...labelled(label), stage: base.stage, reason: before }, { hasWritten: () => known });
+        const outcome = settle(
+          stored,
+          labels,
+          facts,
+          { ...labelled(label), stage: base.stage, ...(base.confidence === null ? {} : { confidence: base.confidence }), reason: before },
+          { hasWritten: () => known },
+        );
         // Unknown counts as written to, unless the earlier decision hid the mail: the sender was checked then.
         const safe = known === false || (known === undefined && hides(base.disposition));
-        // A model's label alone is carried out only when it was sure, as when it was given; a rule of the user's has no bar.
-        // Held then, it was held already and nothing new is recorded, unless it was decided before the bar.
-        const unsure = base.stage === 'model' && (base.confidence ?? 0) < SURE && !outcome.ruleId;
+        const unsure = base.stage === 'model' && (base.confidence ?? 0) < SURE;
         const held = unsure || (hides(outcome.disposition) && !safe);
         const derived: Decision = {
           ...(held

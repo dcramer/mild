@@ -14,7 +14,7 @@ import { getRuleFilter, setRuleFilter } from '../src/store/filters.ts';
 import { finishLabelProposal, latestLabelProposal, startLabelProposal } from '../src/store/labels.ts';
 import { rekeyStore } from '../src/store/rekey.ts';
 import { connectAccount, mailboxSignatures, setSendAs } from '../src/store/accounts.ts';
-import { mailBodies, readBodies } from '../src/store/query.ts';
+import { actions, mailBodies, readBodies } from '../src/store/query.ts';
 import { keepPictures, keptPictures } from '../src/store/kept.ts';
 import type { Sql } from '../src/store/sql.ts';
 import { messageDetail } from '../src/dashboard/queries/messages.ts';
@@ -23,7 +23,7 @@ import { storedFacts, recordSync } from '../src/store/messages.ts';
 import { listDecisions } from '../src/dashboard/queries/decisions.ts';
 import { recordDecision } from '../src/store/decisions.ts';
 import { hasRuleFor, listRules, setRule, startRuleDraft } from '../src/store/rules.ts';
-import { getAction, insertPendingAction } from '../src/store/actions.ts';
+import { finishAction, getAction, insertPendingAction, sendAttempt } from '../src/store/actions.ts';
 import { SAMPLE_LABELS, everything, facts, storeExample, tempDir, withSampleLabels, email } from './helpers.ts';
 import { examplesFor } from '../src/store/examples.ts';
 import { freshStore, raw } from './fixtures.ts';
@@ -296,6 +296,37 @@ describe('mail', () => {
     await rekeyContent(await as(B_AFTER_A));
     expect(await stored()).not.toBe(underA);
     expect(await mailboxSignatures(await as(B), 'alpha@example.org')).toEqual({ 'alpha@example.org': 'Alpha Example\nexample.com' });
+  });
+
+  it('finds a send made before the index, even after rotating the key or two old presses both went', async () => {
+    const { as } = await alpha();
+    const db = await as(NONE);
+    const accountId = 'alpha@example.org';
+    const messageId = '<sent@example.org>';
+    for (const status of ['unknown', 'done'] as const) {
+      const id = await insertPendingAction(
+        db,
+        {
+          accountId,
+          messageId: null,
+          type: 'send',
+          payload: { add: [], remove: [], send: { messageId, to: [], cc: [], subject: 'Lunch' } },
+          originalLabels: [],
+        },
+        0,
+      );
+      await finishAction(db, id, status, null, null, 1);
+      await db.update(actions).set({ sendHash: null });
+    }
+    for (const keys of [NONE, A, B_AFTER_A]) {
+      const changed = await as(keys);
+      await rekeyContent(changed);
+      expect(await sendAttempt(changed, accountId, messageId)).toMatchObject({ status: 'done' });
+      const rows = await changed.select({ hash: actions.sendHash }).from(actions);
+      expect(rows).toHaveLength(2);
+      expect(rows.filter((r) => r.hash !== null)).toHaveLength(1);
+      if (keys.current) expect(JSON.stringify(rows)).not.toContain('example.org');
+    }
   });
 
   it('brings mail recorded before there was a key under it, for every person in the store', async () => {
