@@ -26,7 +26,7 @@ function savedFor(saved: ReturnType<typeof useDrafts>['data'], what: Writing): S
 }
 
 /**
- * A new message, in a narrow panel over whatever is open: From (when there is more than one mailbox or address), To, Cc
+ * A new message, in a narrow panel over whatever is open: From, To, Cc
  * on a press, a subject and the text. What is written is kept in this browser until it is sent or discarded, so closing
  * it, or a reload, loses nothing. `to` someone already, from their page; `draft` names it, made as it opened.
  */

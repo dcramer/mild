@@ -6,6 +6,7 @@ import { caretRect } from '@/lib/caret.ts';
 import { mentionAt, named } from '@/lib/mentions.ts';
 import { MentionList } from './mention-list.tsx';
 import { Button } from './button.tsx';
+import { Select } from './select.tsx';
 import { TextArea } from './field.tsx';
 import { Tooltip } from './tooltip.tsx';
 
@@ -119,6 +120,24 @@ export function DraftLine({ label, error, children }: { label: string; error?: s
       <div className="flex min-h-(--control) min-w-0 items-start gap-2 [&>*]:min-h-(--control)">{children}</div>
       {error ? <p className="col-start-2 pb-1.5 text-sm text-destructive">{error}</p> : null}
     </div>
+  );
+}
+
+/**
+ * The From line, always drawn while a draft's lines are: which address it goes from is never a guess. A `Select` of
+ * `addresses` when there is a choice, otherwise the one address as text.
+ */
+export function DraftFrom({ value, addresses, onChange }: { value: string; addresses: readonly string[]; onChange: (address: string) => void }) {
+  return (
+    <DraftLine label="From">
+      {addresses.length > 1 ? (
+        <Select label="From" value={value} options={addresses.map((a) => [a, a] as const)} onChange={onChange} />
+      ) : (
+        <span className="flex min-w-0 items-center text-sm">
+          <span className="truncate">{value}</span>
+        </span>
+      )}
+    </DraftLine>
   );
 }
 

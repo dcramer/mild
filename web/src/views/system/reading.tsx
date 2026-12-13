@@ -17,6 +17,7 @@ import {
   MessageFiles,
   Recipients,
   DraftBlocked,
+  DraftFrom,
   DraftKind,
   DraftLine,
   DraftLines,
@@ -363,11 +364,15 @@ function SpecimenDraft({ to: start, quote, folded }: { to: Recipient[]; quote: b
   ]);
   const [text, setText] = useState('');
   const [quoted, setQuoted] = useState(false);
+  // A reply's mailbox has an alias to choose; a forward's has only its own address.
+  const addresses = quote ? ['me@example.org', 'me+lists@example.org'] : ['me@example.org'];
+  const [from, setFrom] = useState('me@example.org');
   const wrong = (list: Recipient[]) => wrongAddresses(list.filter((r) => r.wrong).map((r) => r.address));
   return (
     <>
       {folded ? null : (
         <DraftLines>
+          <DraftFrom value={from} addresses={addresses} onChange={setFrom} />
           <DraftLine label="To" error={wrong(to)}>
             <Recipients label="To" value={to} onChange={setTo} {...typed('to')} suggest={suggestPeople} />
             <AddLines

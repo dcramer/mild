@@ -17,6 +17,7 @@ import {
   AttachButton,
   DiscardButton,
   DraftFiles,
+  DraftFrom,
   DraftLine,
   DraftLines,
   DraftSignature,
@@ -26,7 +27,6 @@ import {
   Panel,
   Recipients,
   ReplyBox,
-  Select,
   Trimmed,
 } from '@/system';
 import type { MessageDetail } from '../../../../src/dashboard/types.ts';
@@ -129,25 +129,24 @@ export function Writer({
   const folded = inline && what.kind === 'reply' && !unfolded && !nobody && !wrong && Object.values(typing).every((t) => t === '');
   const names = [...draft.to, ...draft.cc, ...draft.bcc].map((r) => r.name ?? r.address).join(', ');
 
-  const fromLine =
-    choices.length > 1 && !folded ? (
-      <DraftLine label="From">
-        <Select
-          label="From"
-          value={from.address}
-          options={choices.map((c) => [c.address, c.address] as const)}
-          onChange={(address) =>
-            change({
-              from: address,
-              ...(draft.quoted ? { text: resigned(draft.text, from.signature, choices.find((c) => c.address === address)?.signature ?? '') } : {}),
-            })
-          }
-        />
-      </DraftLine>
-    ) : null;
+  const fromLine = folded ? null : (
+    <DraftFrom
+      value={from.address}
+      addresses={choices.map((c) => c.address)}
+      onChange={(address) =>
+        change({
+          from: address,
+          ...(draft.quoted ? { text: resigned(draft.text, from.signature, choices.find((c) => c.address === address)?.signature ?? '') } : {}),
+        })
+      }
+    />
+  );
 
   // Nothing to write in until Google lets Mild send from this mailbox: only the press that asks, and any other address to send from.
-  if (!from.canSend) return <SendBlocked accountId={from.accountId} title={title} fromLine={fromLine} inline={inline} about={about} onClose={onClose} />;
+  if (!from.canSend)
+    return (
+      <SendBlocked accountId={from.accountId} title={title} fromLine={choices.length > 1 ? fromLine : null} inline={inline} about={about} onClose={onClose} />
+    );
 
   // In the inbox, Send is Send & Archive, the one way an answer there goes, drawn as Gmail draws it.
   const sends = archiving ? 'Send & Archive' : 'Send';
@@ -215,7 +214,7 @@ export function Writer({
       ) : scheduled?.sendError ? (
         <p className="px-(--gutter) pt-3 text-sm text-muted-foreground">Not sent as scheduled: {scheduled.sendError}</p>
       ) : null}
-      {fromLine || !folded || withSubject ? (
+      {!folded || withSubject ? (
         <DraftLines>
           {fromLine}
           {folded ? null : (
