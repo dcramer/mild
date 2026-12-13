@@ -51,7 +51,7 @@ export function Boot({ missing, error, online }: { missing: string[] | null; err
       </Splash>
     );
   return (
-    <div aria-busy="true" aria-label="Loading">
+    <div role="status" aria-busy="true" aria-label="Loading">
       <Splash title={<Blank className="w-2/5" />}>{null}</Splash>
     </div>
   );

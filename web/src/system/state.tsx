@@ -56,14 +56,14 @@ export function Loading({ rows = 6, dense = false, children }: { rows?: number; 
   const each = Array.from({ length: rows }, (_, index) => index);
   if (!children)
     return (
-      <div aria-busy="true" aria-label="Loading" className="flex flex-col gap-1 px-(--gutter) py-4">
+      <div role="status" aria-busy="true" aria-label="Loading" className="flex flex-col gap-1 px-(--gutter) py-4">
         {each.map((index) => (
           <Blank key={index} />
         ))}
       </div>
     );
   return (
-    <div aria-busy="true" aria-label="Loading">
+    <div role="status" aria-busy="true" aria-label="Loading">
       <Table dense={dense}>
         <tbody aria-hidden>
           {each.map((index) => (
