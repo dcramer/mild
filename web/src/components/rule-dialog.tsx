@@ -20,10 +20,11 @@ import {
   inboxFirst,
   outcomeName,
 } from '@/lib/words.ts';
-import { Button, Check, Dialog, Does, Failure, Field, FieldGroup, Form, Input, Menu, Note, Select, TextLink, useToast } from '@/system';
+import { AddressInput, Button, Check, Dialog, Does, Failure, Field, FieldGroup, Form, Input, Menu, Note, Select, TextLink, useToast } from '@/system';
 import { useFilterOffer } from './gmail-filter.tsx';
 import { DescribeStep } from '@/components/describe.tsx';
 import { reveal } from '@/lib/reveal.ts';
+import { suggestPeople, suggestSenders, useSuggestSentTo } from '@/lib/api/people.ts';
 import { useManage, useRules, useSession } from '@/lib/api/reads.ts';
 import { withKey } from '@/lib/security-key.ts';
 
@@ -64,6 +65,22 @@ type Row = Condition | { fact: FactAnswer };
 const isNamed = (row: Row): row is Condition => 'by' in row;
 const rowsOf = (conditions: readonly Condition[], facts: readonly FactAnswer[]): Row[] =>
   conditions.length + facts.length === 0 ? [{ by: 'from', value: '' }] : [...conditions, ...facts.map((fact) => ({ fact }))];
+
+/** A line's value. An address is suggested as it is typed: whom they have mail from, or where it was sent. */
+function Value({ row, onChange, ...input }: { row: Condition; onChange: (row: Condition) => void; autoFocus: boolean; 'aria-label': string }) {
+  const suggestSentTo = useSuggestSentTo();
+  const box = {
+    ...input,
+    className: 'min-w-0 flex-1',
+    placeholder: PLACEHOLDER[row.by],
+    value: row.value,
+  };
+  return row.by === 'from' || row.by === 'to' ? (
+    <AddressInput {...box} suggest={row.by === 'from' ? suggestSenders : suggestSentTo} onChange={(value) => onChange({ by: row.by, value })} />
+  ) : (
+    <Input {...box} onChange={(event) => onChange({ by: row.by, value: event.target.value })} />
+  );
+}
 
 /** A rule already made, as the dialog opens on it to change it: everything it says. */
 interface RuleNow extends RuleStart {
@@ -388,13 +405,11 @@ export function RuleDialog({
                     />
                   </span>
                   {isNamed(row) ? (
-                    <Input
+                    <Value
+                      row={row}
+                      onChange={(next) => change(at, next)}
                       autoFocus={at === rows.length - 1 && (grown || at === 0)}
-                      className="min-w-0 flex-1"
                       aria-label={`Value ${at + 1}`}
-                      placeholder={PLACEHOLDER[row.by]}
-                      value={row.value}
-                      onChange={(event) => change(at, { by: row.by, value: event.target.value })}
                     />
                   ) : null}
                   <Button
@@ -534,14 +549,14 @@ export function RuleDialog({
                     )
                   }
                 >
-                  <Input
+                  <AddressInput
                     className="w-full"
-                    type="email"
                     aria-label="Forward to"
                     placeholder="receipts@example.com"
                     disabled={!keyed}
                     value={forward}
-                    onChange={(event) => setForward(event.target.value)}
+                    onChange={setForward}
+                    suggest={suggestPeople}
                   />
                 </Field>
               ) : null}

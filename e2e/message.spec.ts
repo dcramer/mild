@@ -415,7 +415,7 @@ test.describe('What Mild saw', () => {
     await expect(page).toHaveURL(DEALS);
 
     await dialog.getByRole('button', { name: 'Write it yourself' }).click();
-    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toHaveValue('deals@promo.example.com');
+    await expect(dialog.getByRole('combobox', { name: 'Value 1' })).toHaveValue('deals@promo.example.com');
     await expect(dialog.getByRole('combobox', { name: 'Condition 2' })).toHaveText(/has a one-click unsubscribe/);
 
     await page.keyboard.press('Escape');

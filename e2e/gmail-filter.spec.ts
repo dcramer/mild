@@ -84,7 +84,7 @@ test.describe('A rule as a Gmail filter', () => {
     await turnOn(page);
     await page.goto('/rules');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('someone@example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('someone@example.com');
     await addRule(dialog);
 
     const ask = page.getByRole('dialog', { name: 'Add it to Gmail as a filter?' });
@@ -99,7 +99,7 @@ test.describe('A rule as a Gmail filter', () => {
     await turnOn(page);
     await page.goto('/rules');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('someone@example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('someone@example.com');
     await addRule(dialog);
 
     await page.getByRole('dialog', { name: 'Add it to Gmail as a filter?' }).getByRole('button', { name: 'Not now' }).click();

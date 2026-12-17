@@ -22,9 +22,11 @@ import { hashOf, openEnvelope } from '../../store/content.ts';
 import { contactOf } from '../../store/senders.ts';
 import { type Given, givenBy } from '../../triage/standing.ts';
 import { type Scope, within } from '../scope.ts';
-import type { ContactPage, NextMail, RuleSummary } from '../types.ts';
+import type { AddressSuggestion, ContactPage, NextMail, RuleSummary } from '../types.ts';
+import { startsEach } from './addresses.ts';
 import { listRuleSummaries } from './rules.ts';
 import { plain } from '../../plain.ts';
+import { wordsOf } from '../../store/search.ts';
 import { isCurrent, ofMessage } from '../../store/decisions.ts';
 import { DAY_MS } from '../../time.ts';
 
@@ -122,6 +124,62 @@ interface ContactFilter {
 
 const MONTH_MS = 30 * DAY_MS;
 
+/** The person's own addresses, hashed: mail from one is theirs, not a contact's. */
+const ownHashes = async (db: Sql) =>
+  (await db.select({ id: mailboxes.id, aliases: mailboxes.aliases }).from(mailboxes)).flatMap((m) => [m.id, ...m.aliases].map((a) => hashOf(db, a)));
+
+const notOwn = (own: readonly string[]) => (own.length > 0 ? notInArray(messages.senderHash, [...own]) : undefined);
+
+type Opened = ReturnType<typeof openEnvelope<{ headers: string }>>;
+
+/** The newest message of each sender, which is where their name and address are. */
+async function envelopesOf(db: Sql, scope: Scope, some: readonly { hash: string; lastAt: number }[]): Promise<Map<string, Opened>> {
+  const opened = new Map<string, Opened>();
+  if (some.length === 0) return opened;
+  const newest = new Map(some.map((p) => [p.hash, p.lastAt]));
+  const rows = await db
+    .select({ hash: messages.senderHash, accountId: messages.accountId, id: messages.id, headers: messages.headers, receivedAt: messages.receivedAt })
+    .from(messages)
+    .where(
+      and(within(scope, messages.accountId), inArray(messages.senderHash, [...newest.keys()]), inArray(messages.receivedAt, [...new Set(newest.values())])),
+    );
+  for (const row of rows)
+    if (!opened.has(row.hash) && newest.get(row.hash) === row.receivedAt)
+      opened.set(row.hash, openEnvelope(db, row.accountId, row.id, { headers: row.headers }));
+  return opened;
+}
+
+/** Senders are opened this many at a time, newest first, until enough match. */
+const OPENED_AT_ONCE = 200;
+
+/**
+ * Whom to suggest as a rule's sender is typed: everyone the person has mail from, newest first, each word typed the
+ * start of a word of whose name or address. The address book (`suggestAddresses`) leaves out mail sent in bulk, which
+ * is most of what rules are for.
+ */
+export async function suggestSenders(db: Sql, scope: Scope, typed: string, most: number): Promise<AddressSuggestion[]> {
+  const words = wordsOf(typed);
+  if (words.length === 0 || scope.accounts.length === 0) return [];
+  const lastAt = sql<number>`max(${messages.receivedAt})`.mapWith(Number);
+  const senders = await db
+    .select({ hash: messages.senderHash, lastAt })
+    .from(messages)
+    .where(and(within(scope, messages.accountId), notOwn(await ownHashes(db))))
+    .groupBy(messages.senderHash)
+    .orderBy(desc(lastAt), asc(messages.senderHash));
+  const found: AddressSuggestion[] = [];
+  for (let at = 0; at < senders.length && found.length < most; at += OPENED_AT_ONCE) {
+    const some = senders.slice(at, at + OPENED_AT_ONCE);
+    const opened = await envelopesOf(db, scope, some);
+    for (const { hash } of some) {
+      const who = opened.get(hash);
+      if (who && startsEach(words, wordsOf(`${plain(who.fromName) ?? ''} ${plain(who.fromAddress)}`)))
+        found.push({ address: who.fromAddress, name: who.fromName });
+    }
+  }
+  return found.slice(0, most);
+}
+
 /**
  * Everyone the person has mail from in the scope's mailboxes, newest first, with what Mild does with their next mail,
  * where they stand and how they and the person know each other. Senders are found only by keyed hash, so a rule is
@@ -130,9 +188,6 @@ const MONTH_MS = 30 * DAY_MS;
  */
 export async function listContacts(db: Sql, scope: Scope, filter: ContactFilter, now: number): Promise<ContactPage> {
   if (scope.accounts.length === 0) return { total: 0, rows: [] };
-  const own = (await db.select({ id: mailboxes.id, aliases: mailboxes.aliases }).from(mailboxes)).flatMap((m) =>
-    [m.id, ...m.aliases].map((a) => hashOf(db, a)),
-  );
   const senders = await db
     .select({
       hash: messages.senderHash,
@@ -142,7 +197,7 @@ export async function listContacts(db: Sql, scope: Scope, filter: ContactFilter,
       recent: sql<number>`count(*) FILTER (WHERE ${messages.receivedAt} >= ${now - MONTH_MS})`.mapWith(Number),
     })
     .from(messages)
-    .where(and(within(scope, messages.accountId), own.length > 0 ? notInArray(messages.senderHash, own) : undefined))
+    .where(and(within(scope, messages.accountId), notOwn(await ownHashes(db))))
     .groupBy(messages.senderHash)
     .orderBy(desc(max(messages.receivedAt)), asc(messages.senderHash));
   const written = new Map(
@@ -180,36 +235,19 @@ export async function listContacts(db: Sql, scope: Scope, filter: ContactFilter,
     })
     .filter((p) => (filter.standing === undefined || p.given === filter.standing) && (filter.know === undefined || p.contact === filter.know));
 
-  // The newest message of each, which is where their name and address are.
-  const envelopes = async (some: typeof people) => {
-    if (some.length === 0) return new Map<string, ReturnType<typeof openEnvelope<{ headers: string }>>>();
-    const newest = new Map(some.map((p) => [p.hash, p.lastAt]));
-    const rows = await db
-      .select({ hash: messages.senderHash, accountId: messages.accountId, id: messages.id, headers: messages.headers, receivedAt: messages.receivedAt })
-      .from(messages)
-      .where(
-        and(within(scope, messages.accountId), inArray(messages.senderHash, [...newest.keys()]), inArray(messages.receivedAt, [...new Set(newest.values())])),
-      );
-    const opened = new Map<string, ReturnType<typeof openEnvelope<{ headers: string }>>>();
-    for (const row of rows)
-      if (!opened.has(row.hash) && newest.get(row.hash) === row.receivedAt)
-        opened.set(row.hash, openEnvelope(db, row.accountId, row.id, { headers: row.headers }));
-    return opened;
-  };
-
   const term = filter.search?.trim().toLowerCase();
   let total = people.length;
   let shown = people.slice(filter.offset, filter.offset + filter.limit);
-  let read: Awaited<ReturnType<typeof envelopes>>;
+  let read: Map<string, Opened>;
   if (term) {
-    read = await envelopes(people);
+    read = await envelopesOf(db, scope, people);
     const found = people.filter((p) => {
       const envelope = read.get(p.hash);
       return envelope !== undefined && [envelope.fromAddress, envelope.fromName].some((s) => plain(s)?.toLowerCase().includes(term));
     });
     total = found.length;
     shown = found.slice(filter.offset, filter.offset + filter.limit);
-  } else read = await envelopes(shown);
+  } else read = await envelopesOf(db, scope, shown);
 
   const kinds = await kindsOf(
     db,

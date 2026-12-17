@@ -122,7 +122,7 @@ test.describe('For review, with Mild on', () => {
     await expect(row(page, 'Quick question')).toBeVisible();
     await page.goto('/rules');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('lin@example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('lin@example.com');
     await addRule(dialog);
 
     await page.goto('/');

@@ -200,7 +200,7 @@ test.describe('A rule from For review', () => {
     const dialog = await ruleFromMessage(open);
     await expect(dialog.getByRole('textbox', { name: 'What should it do?' })).toHaveValue('Mail from ada@example.org: ');
     await dialog.getByRole('button', { name: 'Write it yourself' }).click();
-    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toHaveValue('ada@example.org');
+    await expect(dialog.getByRole('combobox', { name: 'Value 1' })).toHaveValue('ada@example.org');
     await param(page, 'message').toBe('m6');
 
     await page.keyboard.press('Escape');

@@ -91,6 +91,7 @@ Cost follows mail, not time ([AGENTS.md](../AGENTS.md#cheap-to-run)). Figures ar
 | Inbox pictures | `cid:` images fetched once, 20 units each, up to 1 MB | mail kept |
 | Drafts | saved at each pause; given to Gmail once left two minutes | presses |
 | The composer | one request per pause while typing an address; files streamed, never kept | presses |
+| The rule dialog | the same while typing an address; a sender reads the newest message of each, newest first, until 8 match | presses |
 | Inbox search index | about 3 ms and 2 KB a message. A search reads every index (70 ms for 100,000 on a laptop) then decrypts about 50 messages | mail kept; searches |
 | Copying a mailbox, once | 100,000 messages: about 6 million units, about 21 hours (26 on Vercel), about 3.2 GB stored, no model | once |
 | Check now | one call and a history page per press | presses |

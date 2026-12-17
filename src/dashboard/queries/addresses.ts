@@ -10,7 +10,7 @@ import type { AddressSuggestion } from '../types.ts';
 const READ_AT_MOST = 200;
 
 /** Whether every word typed starts a word of theirs. */
-const startsEach = (typed: readonly string[], theirs: readonly string[]) => typed.every((t) => theirs.some((w) => w.startsWith(t)));
+export const startsEach = (typed: readonly string[], theirs: readonly string[]) => typed.every((t) => theirs.some((w) => w.startsWith(t)));
 
 /**
  * Whom to suggest for what is typed in an address box: everyone in the person's address book, in the scope's mailboxes,

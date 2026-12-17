@@ -171,16 +171,16 @@ test.describe('Security keys', () => {
       await dialog.getByRole('combobox', { name: select }).click();
       await page.getByRole('option', { name: option, exact: true }).click();
     };
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('noreply@example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('noreply@example.com');
     await pick('Label it as', 'Leave in inbox');
     await dialog.getByRole('button', { name: 'Forward instead' }).click();
     await expect(dialog.getByRole('combobox', { name: 'Label it as' })).toContainText('No label, just act');
     await expect(dialog.getByRole('combobox', { name: 'What happens to it' })).toContainText('Forward');
-    await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toBeEnabled();
+    await expect(dialog.getByRole('combobox', { name: 'Forward to' })).toBeEnabled();
     // Only what a model calls a receipt, of that sender's mail.
     await pick('Only when it is this label', 'Receipts');
     await expect(dialog.getByRole('combobox', { name: 'What happens to it' })).toContainText('Forward');
-    await dialog.getByRole('textbox', { name: 'Forward to' }).fill('expenses@example.net');
+    await dialog.getByRole('combobox', { name: 'Forward to' }).fill('expenses@example.net');
     await expect(dialog.getByRole('button', { name: 'Add rule' })).toBeEnabled();
   });
 
@@ -191,9 +191,9 @@ test.describe('Security keys', () => {
     const dialog = ruleDialog(page);
     await dialog.getByRole('textbox', { name: 'What should it do?' }).fill('Forward the deals from promo to expenses@example.net');
     await dialog.getByRole('button', { name: 'Fill in the rule' }).click();
-    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toHaveValue('deals@promo.example.com');
+    await expect(dialog.getByRole('combobox', { name: 'Value 1' })).toHaveValue('deals@promo.example.com');
     await expect(dialog.getByRole('combobox', { name: 'What happens to it' })).toContainText('Forward');
-    await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toHaveValue('expenses@example.net');
+    await expect(dialog.getByRole('combobox', { name: 'Forward to' })).toHaveValue('expenses@example.net');
   });
 
   test('Forward is what a rule does, archiving what it sends, and only for someone with a key', async ({ page }) => {
@@ -205,9 +205,9 @@ test.describe('Security keys', () => {
     };
     await page.goto('/rules');
     let dialog = await forward();
-    await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toBeDisabled();
+    await expect(dialog.getByRole('combobox', { name: 'Forward to' })).toBeDisabled();
     await expect(dialog.getByText('Add a security key in Settings to forward mail.')).toBeVisible();
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('shop@example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('shop@example.com');
     await expect(dialog.getByRole('button', { name: 'Add rule' })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Close' }).click();
 
@@ -215,10 +215,10 @@ test.describe('Security keys', () => {
     await page.reload();
     dialog = await forward();
     await expect(dialog.getByText(/sent there and archived.*Saving asks for your security key\./)).toBeVisible();
-    await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toBeEnabled();
+    await expect(dialog.getByRole('combobox', { name: 'Forward to' })).toBeEnabled();
     await dialog.getByRole('combobox', { name: 'What happens to it' }).click();
     await page.getByRole('option', { name: 'Archive', exact: true }).click();
-    await expect(dialog.getByRole('textbox', { name: 'Forward to' })).toHaveCount(0);
+    await expect(dialog.getByRole('combobox', { name: 'Forward to' })).toHaveCount(0);
   });
 
   refusedUntilKey('a change that needs the key says so in Mild while the browser asks, and after it was closed or failed', async ({ page, sift }) => {
@@ -248,7 +248,7 @@ test.describe('Security keys', () => {
 
     await page.goto(`${url}/rules`);
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('noreply@example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('noreply@example.com');
     await dialog.getByRole('button', { name: 'Add rule' }).click();
     const ask = page.getByRole('dialog', { name: 'Use your security key' });
     await expect(ask).toContainText('Adding a rule that forwards mail needs your security key.');
