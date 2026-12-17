@@ -420,7 +420,7 @@ export function RuleDialog({
                   items={[
                     {
                       group: 'Mail',
-                      items: BY.map(([by, words]) => ({ label: words, enters: true, onSelect: () => grow({ by, value: '' }) })),
+                      items: BY.map(([by, words]) => ({ label: words, onSelect: () => grow({ by, value: '' }) })),
                     },
                     { group: 'Mail that', items: unasked.map((fact) => ({ label: factWords(fact), onSelect: () => grow({ fact }) })) },
                   ]}
