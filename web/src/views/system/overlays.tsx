@@ -7,6 +7,7 @@ import {
   Copyable,
   Dialog,
   Disclosure,
+  DraftText,
   Failure,
   Field,
   Form,
@@ -23,12 +24,15 @@ import {
 /** What opens over a page, and what is said on one: dialogs, panels, callouts, notes and failures. */
 export function Overlays({ panel, setPanel }: { panel: boolean; setPanel: (open: boolean) => void }) {
   const [dialog, setDialog] = useState(false);
+  const [filled, setFilled] = useState(false);
+  const [text, setText] = useState('');
   return (
     <>
       <Section title="Dialog and panel" meta="a form or a question; one item of a list">
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setDialog(true)}>Open a dialog</Button>
           <Button onClick={() => setPanel(true)}>Open the panel</Button>
+          <Button onClick={() => setFilled(true)}>Open a panel its body fills</Button>
         </div>
       </Section>
 
@@ -121,6 +125,14 @@ export function Overlays({ panel, setPanel }: { panel: boolean; setPanel: (open:
         }
       >
         <p className="max-w-[68ch] text-reading leading-relaxed">One item of a list: a rule, a label, Settings. A message opens in the list’s place instead.</p>
+      </Panel>
+      <Panel narrow fill open={filled} onClose={() => setFilled(false)} title="New message" actions={<Button>Send</Button>}>
+        <DraftText
+          aria-label="Message"
+          className="field-sizing-content min-h-72 shrink-0 grow"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
       </Panel>
     </>
   );

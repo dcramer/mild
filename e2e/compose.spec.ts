@@ -1242,6 +1242,28 @@ test.describe('with Inbox on', () => {
     expect((await boxOf(files)).y).toBeLessThan((await boxOf(writing.getByRole('textbox', { name: 'Message' }))).y);
   });
 
+  test('new mail’s text is all of the panel under its lines, and longer than that the panel scrolls, not the text in a box', async ({ page }) => {
+    for (const size of [{ width: 1280, height: 1200 }, PHONE]) {
+      await page.setViewportSize(size);
+      await page.goto('/inbox?compose=new');
+      const writing = composer(page, 'New message');
+      const text = writing.getByRole('textbox', { name: 'Message' });
+      const foot = (await boxOf(writing.getByRole('contentinfo'))).y;
+      const box = await boxOf(text);
+      // The body's own padding is under it.
+      expect(foot - (box.y + box.height)).toBeLessThanOrEqual(24);
+
+      await text.fill(Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join('\n'));
+      await expect.poll(() => text.evaluate((area: { scrollHeight: number; clientHeight: number }) => area.scrollHeight - area.clientHeight)).toBe(0);
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type(', the last');
+      // What is typed at its end is in view, over the presses.
+      const end = await boxOf(text);
+      expect(end.y + end.height).toBeLessThanOrEqual(foot + 24);
+      await text.fill('');
+    }
+  });
+
   test('on a phone Inbox has the press that writes, it covers the screen, the keyboard is for addresses, and nothing scrolls sideways', async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.goto('/inbox');

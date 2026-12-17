@@ -27,6 +27,7 @@ export function Panel({
   onPrevious,
   onNext,
   narrow,
+  fill,
   actions,
   focus,
   children,
@@ -41,6 +42,8 @@ export function Panel({
   onNext?: (() => void) | undefined;
   /** For one item that is a few facts and a short form (a label), rather than something to read beside the list. */
   narrow?: boolean;
+  /** Its body is at least as tall as the panel, for a part that takes what the others leave (the composer's text, with `grow`). */
+  fill?: boolean;
   /**
    * What is done to the item itself (save, change, remove), in a footer that stays put while the rest scrolls: what changes it
    * first, then a gap, and at the right what removes it. A section's own action stays beside its heading.
@@ -80,7 +83,7 @@ export function Panel({
           className={`focus-within-shown fixed inset-y-0 right-0 z-50 flex w-full flex-col border-(--frame) bg-card pr-(--safe-right) pb-(--safe-bottom) [--layer-top:var(--safe-top)] [--surface:var(--card)] text-sm outline-none transition-transform duration-(--motion-layer) ease-out data-ending-style:pointer-events-none data-ending-style:translate-x-full data-starting-style:translate-x-full data-still:transition-none md:border-l ${narrow ? 'md:w-[min(44rem,100vw)]' : 'md:w-[min(max(75vw,66rem),80rem,100vw)]'}`}
         >
           <KeyLayer moves>
-            <LayerContent title={title} subtitle={subtitle}>
+            <LayerContent title={title} subtitle={subtitle} fill={fill}>
               {children}
             </LayerContent>
             <AboveToasts>
