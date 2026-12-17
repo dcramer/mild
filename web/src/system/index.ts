@@ -1,3 +1,4 @@
+export { AddressInput } from './address-input.tsx';
 export { Ago, Arrived, Heard, useNow } from './ago.tsx';
 export { AnswerPicker, type Ending, LabelPick, type Pick } from './answer-picker.tsx';
 export { Button, Finish } from './button.tsx';

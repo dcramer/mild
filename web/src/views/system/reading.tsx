@@ -43,7 +43,7 @@ import {
   TextLink,
   useToast,
 } from '@/system';
-import { LABELS } from './samples.tsx';
+import { LABELS, suggestPeople } from './samples.tsx';
 
 /** A message as the reader shows it, its own HTML, and the history it quotes. */
 export function Reading() {
@@ -327,26 +327,6 @@ function SpecimenReader({ onBack }: { onBack: () => void }) {
     </div>
   );
 }
-
-const PEOPLE = [
-  { address: 'ada@example.org', name: 'Ada Lovelace' },
-  { address: 'grace@example.org', name: 'Grace Hopper' },
-  { address: 'alan@example.com', name: 'Alan Turing' },
-  { address: 'billing@example.com' },
-];
-
-/** The composer's suggestions, from a few people: whose name or address has a word starting as typed. */
-const suggestPeople = async (typed: string) => {
-  const words = typed.toLowerCase().split(/\W+/).filter(Boolean);
-  return PEOPLE.filter((p) =>
-    words.every((w) =>
-      `${p.name ?? ''} ${p.address}`
-        .toLowerCase()
-        .split(/\W+/)
-        .some((v) => v.startsWith(w)),
-    ),
-  );
-};
 
 const SIGNATURE = 'Me Example\nexample.org';
 

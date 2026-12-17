@@ -1,3 +1,4 @@
+import type { Request } from '@playwright/test';
 import { addCondition, addRule, fact, openRule, removeQuestion, removeRule, ruleDialog, ruleId, rulePanel, ruleRows, writeRule } from './rule.ts';
 import { expect, test, PHONE } from './fixture.ts';
 import { param, path, pointAt, query, tooltip } from './wait.ts';
@@ -40,9 +41,9 @@ test.describe('Rules', () => {
     await expect(dialog.getByText('A model checks this, one call per message the rule matches.')).toBeVisible();
     // What is typed is set as what is chosen beside it.
     await expect(dialog.getByRole('combobox', { name: 'Condition 1' })).toHaveCSS('font-size', '14px');
-    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toHaveCSS('font-size', '14px');
+    await expect(dialog.getByRole('combobox', { name: 'Value 1' })).toHaveCSS('font-size', '14px');
 
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('deals@promo.example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('deals@promo.example.com');
     await expect(dialog.getByText('Only this address.')).toBeVisible();
     await expect(add).toBeEnabled();
     await addRule(dialog);
@@ -85,7 +86,7 @@ test.describe('Rules', () => {
     await expect(tooltip(page)).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$/);
 
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('deals@promo.example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('deals@promo.example.com');
     await dialog.getByRole('combobox', { name: 'Label it as' }).click();
     await page.getByRole('option', { name: 'Marketing' }).click();
     await dialog.getByRole('textbox', { name: 'Only when it is, in your words' }).fill('a sale that ends today');
@@ -110,7 +111,7 @@ test.describe('Rules', () => {
       await throughChatGPT(page);
       await page.goto('/rules');
       const dialog = await writeRule(page);
-      await dialog.getByRole('textbox', { name: 'Value 1' }).fill('deals@promo.example.com');
+      await dialog.getByRole('combobox', { name: 'Value 1' }).fill('deals@promo.example.com');
       await dialog.getByRole('combobox', { name: 'Label it as' }).click();
       await page.getByRole('option', { name: 'Marketing' }).click();
       await dialog.getByRole('textbox', { name: 'Only when it is, in your words' }).fill('a sale that ends today');
@@ -138,7 +139,7 @@ test.describe('Rules', () => {
     await words.fill('Archive the deals from promo');
     await dialog.getByRole('button', { name: 'Fill in the rule' }).click();
 
-    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toHaveValue('deals@promo.example.com');
+    await expect(dialog.getByRole('combobox', { name: 'Value 1' })).toHaveValue('deals@promo.example.com');
     await expect(dialog.getByRole('combobox', { name: 'Condition 1' })).toContainText('from');
     await expect(dialog.getByText('Not in this rule')).toBeVisible();
     await expect(dialog.getByText('Add another rule for grace@example.net.')).toBeVisible();
@@ -157,20 +158,31 @@ test.describe('Rules', () => {
   test('several values read back as one rule, and the list says its name', async ({ page }) => {
     await page.goto('/rules');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('example.com');
     await expect(dialog.getByText('Mail from anyone at example.com.')).toBeVisible();
     await addCondition(dialog, 'from');
     // Typed without a press: the line added takes the cursor.
-    await expect(dialog.getByRole('textbox', { name: 'Value 2' })).toBeFocused();
-    await page.keyboard.type('shop@example.net');
+    await expect(dialog.getByRole('combobox', { name: 'Value 2' })).toBeFocused();
+    // Whom they have mail from is suggested, sent in bulk too. Escape closes only the list.
+    await page.keyboard.type('sto');
+    const store = page.getByRole('option', { name: /sale@store\.example\.com/ });
+    await expect(store).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(store).toHaveCount(0);
+    await page.keyboard.type('r');
+    await expect(store).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('combobox', { name: 'Value 2' })).toHaveValue('sale@store.example.com');
+    await expect(store).toHaveCount(0);
     await addCondition(dialog, 'subject contains');
     await dialog.getByRole('textbox', { name: 'Value 3' }).fill('receipt');
     await dialog.getByRole('textbox', { name: 'Name' }).fill('Shop receipts');
-    await expect(dialog.getByText('Mail from shop@example.net or from anyone at example.com, with a subject containing “receipt”.')).toBeVisible();
+    await expect(dialog.getByText('Mail from sale@store.example.com or from anyone at example.com, with a subject containing “receipt”.')).toBeVisible();
     await addRule(dialog);
 
     const opened = rulePanel(page, 'Shop receipts');
-    await expect(fact(opened, 'Mail')).toHaveText(/shop@example\.net.*example\.com.*receipt/);
+    await expect(fact(opened, 'Mail')).toHaveText(/sale@store\.example\.com.*example\.com.*receipt/);
     await opened.getByRole('button', { name: 'Close' }).click();
     await expect(row(page, 'Shop receipts')).toContainText('Archive');
   });
@@ -178,9 +190,13 @@ test.describe('Rules', () => {
   test('a rule for mail sent to one address, in one mailbox, says both, and opens on them to be changed', async ({ page }) => {
     await page.goto('/rules');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('example.com');
     await addCondition(dialog, 'sent to');
-    await dialog.getByRole('textbox', { name: 'Value 2' }).fill('billing@example.org');
+    // Their own addresses are suggested first, then whom they write to.
+    await dialog.getByRole('combobox', { name: 'Value 2' }).fill('example.org');
+    await expect(page.getByRole('option').first()).toHaveText(ME);
+    await expect(page.getByRole('option', { name: /Ada Lovelace/ })).toBeVisible();
+    await dialog.getByRole('combobox', { name: 'Value 2' }).fill('billing@example.org');
     await dialog.getByRole('combobox', { name: 'Mailbox' }).click();
     await page.getByRole('option', { name: WORK, exact: true }).click();
     await addRule(dialog);
@@ -199,7 +215,7 @@ test.describe('Rules', () => {
     await page.goto('/rules');
     await expect(row(page, 'anyone at promo.example.com')).toContainText('Spam');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('promo.example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('promo.example.com');
     await expect(dialog.getByText('Mail from anyone at promo.example.com.')).toBeVisible();
     await expect(dialog.getByRole('group', { name: 'Replaces' })).toHaveText(/Spam$/);
     await addRule(dialog);
@@ -221,7 +237,7 @@ test.describe('Rules', () => {
     // Each opening starts on the question, empty.
     await expect(dialog.getByRole('textbox', { name: 'What should it do?' })).toHaveValue('');
     await dialog.getByRole('button', { name: 'Write it yourself' }).click();
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('deals@promo.example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('deals@promo.example.com');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
 
@@ -250,7 +266,7 @@ test.describe('Rules', () => {
   test('a rule whose label leaves mail in the inbox offers nothing to apply there, and opens on its panel alone', async ({ page }) => {
     await page.goto('/rules');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('friend@example.org');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('friend@example.org');
     await dialog.getByRole('combobox', { name: 'Label it as' }).click();
     await page.getByRole('option', { name: 'Personal' }).click();
     await expect(dialog.getByRole('checkbox', { name: 'Apply to mail already there' })).toHaveCount(0);
@@ -318,7 +334,7 @@ test.describe('Rules', () => {
   test("a message the rule decided opens over the rule's panel, and closing it returns there", async ({ page }) => {
     await page.goto('/rules');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('sale@store.example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('sale@store.example.com');
     await addRule(dialog);
     const opened = rulePanel(page, 'sale@store.example.com');
     const rule = await ruleId(page);
@@ -341,7 +357,7 @@ test.describe('Rules', () => {
     test('Apply to your inbox says about how many and shows the newest, then applies in the background until stopped', async ({ page }) => {
       await page.goto('/rules');
       const dialog = await writeRule(page);
-      await dialog.getByRole('textbox', { name: 'Value 1' }).fill('sale@store.example.com');
+      await dialog.getByRole('combobox', { name: 'Value 1' }).fill('sale@store.example.com');
       await expect(dialog.getByRole('checkbox', { name: 'Apply to mail already there' })).toBeChecked();
       await dialog.getByRole('button', { name: 'Add rule', exact: true }).click();
 
@@ -422,16 +438,25 @@ test.describe('Rules', () => {
     await expect(fact(opened, 'Then')).toHaveText('Spam');
     await opened.getByRole('button', { name: 'Change…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Change this rule' });
-    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toHaveValue('promo.example.com');
+    await expect(dialog.getByRole('combobox', { name: 'Value 1' })).toHaveValue('promo.example.com');
     await expect(dialog.getByRole('combobox', { name: 'What happens to it' })).toContainText('Spam');
 
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('news.example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('news.example.com');
     await expect(dialog.getByText('Another rule has exactly these conditions. Change that one, or remove it first.')).toBeVisible();
     const save = dialog.getByRole('button', { name: 'Save', exact: true });
     await expect(save).toBeDisabled();
 
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('deals.example.com');
+    // Left before its suggestions come, the box gives them up rather than open them over the select pressed next.
+    const forDeals = (request: Request) => request.url().includes('/api/mail/addresses') && request.url().includes('deals');
+    const held = Promise.withResolvers<void>();
+    await page.route('**/api/mail/addresses**', () => held.promise);
+    const asked = page.waitForRequest(forDeals);
+    const dropped = page.waitForEvent('requestfailed', forDeals);
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('deals.example.com');
+    await asked;
     await dialog.getByRole('combobox', { name: 'What happens to it' }).click();
+    await dropped;
+    held.resolve();
     await page.getByRole('option', { name: 'Archive', exact: true }).click();
     await dialog.getByRole('textbox', { name: 'Name' }).fill('Deals');
     await save.click();
@@ -449,7 +474,7 @@ test.describe('Rules', () => {
   test('Undo takes the rule back, and its panel goes from the page and the address', async ({ page }) => {
     await page.goto('/rules');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('someone@example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('someone@example.com');
     await addRule(dialog);
     await expect(rulePanel(page, 'someone@example.com')).toBeVisible();
 
@@ -468,7 +493,7 @@ test.describe('Apply to your inbox, with what is due begun', () => {
   }) => {
     await page.goto('/rules');
     const dialog = await writeRule(page);
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('sale@store.example.com');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('sale@store.example.com');
     await dialog.getByRole('button', { name: 'Add rule', exact: true }).click();
     const apply = page.getByRole('dialog', { name: 'Apply to your inbox' });
     await expect(apply.getByRole('cell', { name: 'Winter sale starts now' })).toBeVisible();

@@ -781,7 +781,7 @@ describe('sending mail', () => {
     expect((await me.call('POST', '/api/mail/send', { ...reply, id: '<re.3@example.org>', forwarding: { messageId: other, parts: ['1'] } })).status).toBe(400);
   });
 
-  it('suggests, as an address is typed, whom the person wrote to, then who wrote to them, never a list', async () => {
+  it('suggests, as an address is typed, whom the person wrote to, then who wrote to them, and a list only for a rule', async () => {
     const { box, me, arrives } = await canSend();
     box.deliver({ from: 'Ada Lovelace <ada@example.com>', subject: 'Hello' });
     box.deliver({
@@ -794,13 +794,23 @@ describe('sending mail', () => {
       200,
     );
 
-    const suggested = async (q: string) =>
-      ((await me.call('GET', `/api/mail/addresses?q=${encodeURIComponent(q)}`)).body as { addresses: { address: string }[] }).addresses.map((a) => a.address);
+    const suggested = async (q: string, who = '') =>
+      ((await me.call('GET', `/api/mail/addresses?q=${encodeURIComponent(q)}${who}`)).body as { addresses: { address: string }[] }).addresses.map(
+        (a) => a.address,
+      );
     expect(await suggested('ad')).toEqual(['adam@example.org', 'ada@example.com']);
     expect(await suggested('love')).toEqual(['ada@example.com']);
     expect(await suggested('ada lov')).toEqual(['ada@example.com']);
     expect(await suggested('example.net')).toEqual([]);
     expect(await suggested('')).toEqual([]);
+
+    // A rule's sender is anyone who has written, a list too, and nobody who has not.
+    const senders = (q: string) => suggested(q, '&who=senders');
+    expect((await senders('ad')).toSorted()).toEqual(['ada@example.com', 'ads@example.net']);
+    expect(await senders('example.net')).toEqual(['ads@example.net']);
+    expect(await senders('lovelace ada')).toEqual(['ada@example.com']);
+    expect(await senders(ME)).toEqual([]);
+    expect(await senders('')).toEqual([]);
   });
 
   it('sends nothing from someone else’s mailbox', async () => {

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ACTIONS, inboxFirst } from '@/lib/words.ts';
 import {
   ActionIcon,
+  AddressInput,
   Button,
   Check,
   ChoiceGroup,
@@ -22,7 +23,7 @@ import {
   TextArea,
   useToast,
 } from '@/system';
-import { LABELS, VARIANTS, Row } from './samples.tsx';
+import { LABELS, VARIANTS, Row, suggestPeople } from './samples.tsx';
 
 /** Buttons, the controls a form is made of, and forms. */
 export function Controls({ labelled, setLabelled }: { labelled: string; setLabelled: (labelled: string) => void }) {
@@ -32,6 +33,7 @@ export function Controls({ labelled, setLabelled }: { labelled: string; setLabel
   const [standing, setStanding] = useState<string | null>(null);
   const [model, setModel] = useState<'small' | 'medium' | 'large'>('small');
   const [checked, setChecked] = useState(false);
+  const [from, setFrom] = useState('');
   return (
     <>
       <Section title="Button" meta="corners cut by hand; given an address it is a link">
@@ -182,6 +184,10 @@ export function Controls({ labelled, setLabelled }: { labelled: string; setLabel
           <Row label="input">
             <Input aria-label="Example" placeholder="example.com" className="w-56" />
             <Input aria-label="Disabled" placeholder="Disabled" className="w-40" disabled />
+          </Row>
+          <Row label="address input">
+            <AddressInput aria-label="From" placeholder="an address or a domain" className="w-72" value={from} onChange={setFrom} suggest={suggestPeople} />
+            <AddressInput aria-label="From, disabled" placeholder="Disabled" className="w-40" value="" onChange={setFrom} suggest={suggestPeople} disabled />
           </Row>
           <Row label="check">
             <Check checked={checked} onChange={setChecked}>

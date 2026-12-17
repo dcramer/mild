@@ -19,7 +19,7 @@ test.describe('Rules from a shortcut', () => {
     );
     await dialog.getByRole('button', { name: 'Write it yourself' }).click();
     await expect(dialog.getByRole('combobox', { name: 'Condition 1' })).toContainText('from');
-    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toHaveValue('billing@utility.example.net');
+    await expect(dialog.getByRole('combobox', { name: 'Value 1' })).toHaveValue('billing@utility.example.net');
     await expect(dialog.getByRole('combobox', { name: 'Only when it is this label' })).toContainText('Receipts');
     await expect(dialog.getByRole('combobox', { name: 'What happens to it' })).toContainText('Keep');
     await expect(dialog.getByText('A model reads each message it matches to tell.')).toBeVisible();
@@ -34,7 +34,7 @@ test.describe('Rules from a shortcut', () => {
     await page.goto('/');
     const dialog = await makeRule(proposal(page));
     await dialog.getByRole('button', { name: 'Write it yourself' }).click();
-    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('utility.example.net');
+    await dialog.getByRole('combobox', { name: 'Value 1' }).fill('utility.example.net');
     await expect(dialog.getByText('Mail from anyone at utility.example.net.')).toBeVisible();
     await addRule(dialog);
     await expect(toast(page, 'Mail from utility.example.net, once it is Receipts: leave it in the inbox')).toContainText('Rule added');
@@ -71,7 +71,7 @@ test.describe('Rules from a shortcut', () => {
     const dialog = await ruleFromMessage(message);
     await expect(dialog.getByRole('textbox', { name: 'What should it do?' })).toHaveValue('Mail from sale@store.example.com is Marketing.');
     await dialog.getByRole('button', { name: 'Write it yourself' }).click();
-    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toHaveValue('sale@store.example.com');
+    await expect(dialog.getByRole('combobox', { name: 'Value 1' })).toHaveValue('sale@store.example.com');
     await expect(dialog.getByRole('combobox', { name: 'Label it as' })).toContainText('Marketing');
     await param(page, 'message').toBe('m8');
     await page.keyboard.press('Escape');

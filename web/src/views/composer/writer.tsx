@@ -2,7 +2,7 @@
 import { ArchiveIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { type Party, type Recipient, wrongAddresses } from '@/lib/addresses.ts';
-import { api } from '@/lib/api/endpoints.ts';
+import { suggestPeople } from '@/lib/api/people.ts';
 import { useSession } from '@/lib/api/reads.ts';
 import { type From, quoteOf, resigned, trimmedOf, withTrimmed } from '@/lib/answering.ts';
 import { useAutosave } from '@/lib/autosave.ts';
@@ -10,7 +10,6 @@ import { addedTo } from '@/lib/mentions.ts';
 import type { Draft, Writing } from '@/lib/compose.ts';
 import { blank } from '@/lib/draft-checks.ts';
 import { dateTime } from '@/lib/format.ts';
-import { reveal } from '@/lib/reveal.ts';
 import {
   AddLines,
   Ask,
@@ -39,10 +38,6 @@ import { SendBlocked } from './send-blocked.tsx';
 
 /** Mild's copy of a draft, and when it is scheduled to go or why it did not. */
 export type SavedDraft = { draft: Draft; sendAt: number | null; sendError: string | null } | null;
-
-/** Whom to suggest as an address is typed: the person's own address book, on the server. */
-const suggest = async (q: string, signal: AbortSignal): Promise<Party[]> =>
-  (await api.addresses(q, signal)).addresses.map((a) => ({ address: reveal(a.address), ...(a.name ? { name: reveal(a.name) } : {}) }));
 
 /** What is wrong with a line's recipients, in a sentence, or null. */
 const wrongOf = (list: readonly Recipient[]) => wrongAddresses(list.filter((r) => r.wrong).map((r) => r.address));
@@ -91,7 +86,7 @@ export function Writer({
 
   // Someone named in the text goes on To, as Gmail adds them, unless they are on To, Cc or Bcc already.
   const mentions = {
-    suggest,
+    suggest: suggestPeople,
     onName: (text: string, who: Party) => {
       const to = addedTo(draft, who);
       change(to ? { text, to } : { text });
@@ -182,7 +177,7 @@ export function Writer({
         onChange={(next) => change({ [line]: next })}
         text={typing[line]}
         onText={(text) => setTyping((was) => ({ ...was, [line]: text }))}
-        suggest={suggest}
+        suggest={suggestPeople}
         inputRef={entered[line]}
       />
     </DraftLine>
@@ -225,7 +220,7 @@ export function Writer({
                 onChange={(to) => change({ to })}
                 text={typing.to}
                 onText={(to) => setTyping((was) => ({ ...was, to }))}
-                suggest={suggest}
+                suggest={suggestPeople}
                 inputRef={toInput}
               />
               <AddLines

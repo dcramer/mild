@@ -49,6 +49,8 @@ try {
     `/api/rules/usage?id=${rule}`,
     `/api/rules/waiting?id=${rule}`,
     '/api/contacts',
+    '/api/mail/addresses?q=sender&who=senders',
+    '/api/mail/addresses?q=nobody&who=senders',
     `/api/sender?address=${encodeURIComponent('s0@d0.example.com')}`,
     '/api/domain?domain=d0.example.com',
     '/api/message?id=m6',

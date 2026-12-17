@@ -1,9 +1,10 @@
 'use client';
 import { Combobox } from '@base-ui/react/combobox';
 import { XIcon } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { type Party, type Recipient, readRecipients, sameAddress, typed } from '@/lib/addresses.ts';
 import { cn } from '@/lib/utils.ts';
+import { PeopleList, type Suggest, useFound } from './people-list.tsx';
 import { Tooltip } from './tooltip.tsx';
 
 /** `list` and what was typed after it, each address once. */
@@ -14,9 +15,6 @@ export const withTyped = (list: readonly Recipient[], typedText: string): Recipi
 
 /** The chip being dragged, and the line it is from: the browser hands a drop only text, and a drop on its own line moves nothing. */
 let dragging: { from: string; recipient: Recipient } | null = null;
-
-/** A pause in typing before suggestions are asked for, so a word typed quickly is one request. */
-const PAUSE_MS = 120;
 
 /**
  * A draft's To, Cc or Bcc, bare on its `DraftLine`: who it goes to as chips (the name, or the address where there is
@@ -40,7 +38,7 @@ export function Recipients({
   onChange: (next: Recipient[]) => void;
   text: string;
   onText: (text: string) => void;
-  suggest: (typed: string, signal: AbortSignal) => Promise<Party[]>;
+  suggest: Suggest;
   /** Told the box typed in, as it is drawn: made once, since one that changed each render would be told again each render. */
   inputRef?: (input: HTMLInputElement | null) => void;
 }) {
@@ -61,32 +59,16 @@ export function Recipients({
     setText(r.wrong ? r.address : typed(r));
     own.current?.focus();
   };
-  const [found, setFound] = useState<Party[]>([]);
+  const [found, forget] = useFound(text, suggest);
   const [open, setOpen] = useState(false);
   const highlighted = useRef<Party | undefined>(undefined);
   const chosen = (p: Party) => value.some((v) => sameAddress(v, p));
-
-  useEffect(() => {
-    const words = text.trim();
-    if (words === '') return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      suggest(words, controller.signal).then(
-        (parties) => setFound(parties),
-        () => {},
-      );
-    }, PAUSE_MS);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [text, suggest]);
 
   /** What was typed, as chips, the ones already there kept once. */
   const commit = (typedText: string, rest = '') => {
     onChange(withTyped(value, typedText));
     setText(rest);
-    if (rest === '') setFound([]);
+    if (rest === '') forget();
   };
   const items = text.trim() === '' ? [] : found.filter((p) => !chosen(p));
 
@@ -107,7 +89,7 @@ export function Recipients({
       onValueChange={(next) => {
         onChange(next);
         setText('');
-        setFound([]);
+        forget();
       }}
       onInputValueChange={(next, { reason, isItemPress }) => {
         if (reason === 'item-press' || isItemPress) return;
@@ -196,24 +178,7 @@ export function Recipients({
           }}
         />
       </Combobox.Chips>
-      <Combobox.Portal>
-        <Combobox.Positioner sideOffset={4} align="start" className="z-50">
-          <Combobox.Popup className="sheet max-h-(--available-height) w-[min(24rem,var(--available-width))] overflow-y-auto bg-popover p-1 text-sm outline-none">
-            <Combobox.List>
-              {(p: Party) => (
-                <Combobox.Item
-                  key={p.address.toLowerCase()}
-                  value={p}
-                  className="flex cursor-pointer flex-col px-2 py-1.5 outline-none select-none data-highlighted:bg-(--fill-strong) pointer-coarse:min-h-11"
-                >
-                  <span className="truncate">{p.name ?? p.address}</span>
-                  {p.name ? <span className="truncate text-muted-foreground">{p.address}</span> : null}
-                </Combobox.Item>
-              )}
-            </Combobox.List>
-          </Combobox.Popup>
-        </Combobox.Positioner>
-      </Combobox.Portal>
+      <PeopleList />
     </Combobox.Root>
   );
 }

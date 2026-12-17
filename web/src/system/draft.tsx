@@ -5,6 +5,7 @@ import type { Party } from '@/lib/addresses.ts';
 import { caretRect } from '@/lib/caret.ts';
 import { mentionAt, named } from '@/lib/mentions.ts';
 import { MentionList } from './mention-list.tsx';
+import type { Suggest } from './people-list.tsx';
 import { Button } from './button.tsx';
 import { Select } from './select.tsx';
 import { TextArea } from './field.tsx';
@@ -161,7 +162,7 @@ export function DraftText({
 }: Omit<ComponentProps<typeof TextArea>, 'bare' | 'value'> & {
   value: string;
   mentions?: {
-    suggest: (typed: string, signal: AbortSignal) => Promise<Party[]>;
+    suggest: Suggest;
     onName: (text: string, who: Party) => void;
   };
 }) {

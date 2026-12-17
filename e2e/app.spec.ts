@@ -106,7 +106,7 @@ test.describe("The phone's Back", () => {
     // Its next step is another dialog in the same place: one entry for both.
     await page.getByRole('button', { name: 'Add a rule' }).click();
     await dialog.getByRole('button', { name: 'Write it yourself' }).click();
-    await expect(dialog.getByRole('textbox', { name: 'Value 1' })).toBeVisible();
+    await expect(dialog.getByRole('combobox', { name: 'Value 1' })).toBeVisible();
     await page.goBack();
     await expect(dialog).toHaveCount(0);
     await path(page).toBe('/rules');

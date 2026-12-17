@@ -118,3 +118,23 @@ export function Row({ label, note, children }: { label: string; note?: string; c
     </div>
   );
 }
+
+const PEOPLE = [
+  { address: 'ada@example.org', name: 'Ada Lovelace' },
+  { address: 'grace@example.org', name: 'Grace Hopper' },
+  { address: 'alan@example.com', name: 'Alan Turing' },
+  { address: 'billing@example.com' },
+];
+
+/** An address box's suggestions, from a few people: whose name or address has a word starting as typed. */
+export const suggestPeople = async (typed: string) => {
+  const words = typed.toLowerCase().split(/\W+/).filter(Boolean);
+  return PEOPLE.filter((p) =>
+    words.every((w) =>
+      `${p.name ?? ''} ${p.address}`
+        .toLowerCase()
+        .split(/\W+/)
+        .some((v) => v.startsWith(w)),
+    ),
+  );
+};
