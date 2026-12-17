@@ -25,6 +25,12 @@ export async function writeRule(page: Page) {
   return dialog;
 }
 
+/** Add a condition of `kind`, chosen from all a rule can have. */
+export async function addCondition(dialog: Locator, kind: string) {
+  await dialog.getByRole('button', { name: 'Add a condition' }).click();
+  await dialog.page().getByRole('menuitem', { name: kind, exact: true }).click();
+}
+
 /** A rule's panel, by its title: its name, or its conditions. */
 export const rulePanel = (page: Page, title: string) => page.getByRole('dialog', { name: title, exact: true });
 

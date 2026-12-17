@@ -5,6 +5,7 @@ import type { Sql } from './sql.ts';
 import { conditionsHash, openJson, ruleDraftName, ruleName, sealJson } from './content.ts';
 import type { RuleDraft } from '../prompts/rule-draft.ts';
 import { type Rule, type RuleMatch, forwardRefusal, tidyMatch } from '../triage/rule.ts';
+import { listAccounts } from './accounts.ts';
 import { listLabels } from './labels.ts';
 import { LEAVE_IN_INBOX, type Usage } from '../triage/types.ts';
 import { type Given, givenBy } from '../triage/standing.ts';
@@ -94,6 +95,8 @@ async function check(db: Sql, rule: RuleSays, match: RuleMatch): Promise<void> {
   if (rule.when?.trim() && rule.labelId === undefined) throw new Refusal('A condition in your own words needs a label for the mail it describes.');
   const named = rule.labelId ?? rule.whenLabel;
   if (named !== undefined && !(await listLabels(db)).some((l) => l.id === named)) throw new Refusal(`There is no label "${named}".`);
+  if (match.mailbox !== undefined && !(await listAccounts(db)).some((a) => a.id === match.mailbox))
+    throw new Refusal(`${match.mailbox} is not one of your mailboxes.`);
   const forwarding = rule.forward ? forwardRefusal({ ...rule, match, forward: rule.forward }) : null;
   if (forwarding) throw new Refusal(forwarding);
 }

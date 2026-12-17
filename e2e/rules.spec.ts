@@ -1,4 +1,4 @@
-import { addRule, fact, openRule, removeQuestion, removeRule, ruleDialog, ruleId, rulePanel, ruleRows, writeRule } from './rule.ts';
+import { addCondition, addRule, fact, openRule, removeQuestion, removeRule, ruleDialog, ruleId, rulePanel, ruleRows, writeRule } from './rule.ts';
 import { expect, test, PHONE } from './fixture.ts';
 import { param, path, pointAt, query, tooltip } from './wait.ts';
 import { row } from './parts.ts';
@@ -7,7 +7,7 @@ import { forReviewLink } from './navigation.ts';
 import { toast } from './toast.ts';
 import { throughChatGPT } from './network.ts';
 import { settingsActive } from './settings.ts';
-import { ME } from './mailboxes.ts';
+import { ME, WORK } from './mailboxes.ts';
 
 test.describe('Rules', () => {
   test('a label is named with its tag, on Rules, Labels and a sender’s page, and Leave in inbox, which is not one, without', async ({ page }) => {
@@ -159,11 +159,11 @@ test.describe('Rules', () => {
     const dialog = await writeRule(page);
     await dialog.getByRole('textbox', { name: 'Value 1' }).fill('example.com');
     await expect(dialog.getByText('Mail from anyone at example.com.')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Add a condition' }).click();
-    await dialog.getByRole('textbox', { name: 'Value 2' }).fill('shop@example.net');
-    await dialog.getByRole('button', { name: 'Add a condition' }).click();
-    await dialog.getByRole('combobox', { name: 'Condition 3' }).click();
-    await page.getByRole('option', { name: 'subject contains', exact: true }).click();
+    await addCondition(dialog, 'from');
+    // Typed without a press: the line added takes the cursor.
+    await expect(dialog.getByRole('textbox', { name: 'Value 2' })).toBeFocused();
+    await page.keyboard.type('shop@example.net');
+    await addCondition(dialog, 'subject contains');
     await dialog.getByRole('textbox', { name: 'Value 3' }).fill('receipt');
     await dialog.getByRole('textbox', { name: 'Name' }).fill('Shop receipts');
     await expect(dialog.getByText('Mail from shop@example.net or from anyone at example.com, with a subject containing “receipt”.')).toBeVisible();
@@ -173,6 +173,26 @@ test.describe('Rules', () => {
     await expect(fact(opened, 'Mail')).toHaveText(/shop@example\.net.*example\.com.*receipt/);
     await opened.getByRole('button', { name: 'Close' }).click();
     await expect(row(page, 'Shop receipts')).toContainText('Archive');
+  });
+
+  test('a rule for mail sent to one address, in one mailbox, says both, and opens on them to be changed', async ({ page }) => {
+    await page.goto('/rules');
+    const dialog = await writeRule(page);
+    await dialog.getByRole('textbox', { name: 'Value 1' }).fill('example.com');
+    await addCondition(dialog, 'sent to');
+    await dialog.getByRole('textbox', { name: 'Value 2' }).fill('billing@example.org');
+    await dialog.getByRole('combobox', { name: 'Mailbox' }).click();
+    await page.getByRole('option', { name: WORK, exact: true }).click();
+    await addRule(dialog);
+
+    const opened = rulePanel(page, `anyone at example.com, sent to billing@example.org, in ${WORK}`);
+    await opened.getByRole('button', { name: 'Change…' }).click();
+    const changing = page.getByRole('dialog', { name: 'Change this rule' });
+    await expect(changing.getByRole('combobox', { name: 'Mailbox' })).toContainText(WORK);
+    await changing.getByRole('combobox', { name: 'Mailbox' }).click();
+    await page.getByRole('option', { name: 'All mailboxes' }).click();
+    await changing.getByRole('button', { name: 'Save' }).click();
+    await expect(rulePanel(page, 'anyone at example.com, sent to billing@example.org')).toBeVisible();
   });
 
   test('a rule with the conditions of one already there replaces it', async ({ page }) => {

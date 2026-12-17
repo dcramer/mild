@@ -13,6 +13,7 @@ import { everyRouteAnswered } from './areas.ts';
 
 const { fake, start, settled } = theApp();
 const NEWS = 'news@example.com';
+const WORK = 'me@work.example.com';
 
 const rulesOf = async (b: Browser) => (await b.call('GET', '/api/rules')).body['rules'] as RuleSummary[];
 const waitingOn = async (b: Browser, id: string) =>
@@ -51,6 +52,36 @@ describe('making a rule', () => {
     expect(await rulesOf(me)).toMatchObject([{ id, labelId: 'receipts' }]);
     expect((await me.call('POST', '/api/rules', { match: { fromName: ['News'] }, disposition: 'archive' })).status).toBe(400);
     expect(await rulesOf(me)).toHaveLength(1);
+  });
+
+  it('for one mailbox is looked for, applied and made a filter there alone, and only for a mailbox of theirs', async () => {
+    const { sift, box, me } = await settled();
+    await me.signIn(WORK, { add: true });
+    await sift.work();
+    const work = fake.google.mailbox(WORK);
+    const here = box.deliver({ from: NEWS, subject: 'To me' });
+    const there = work.deliver({ from: NEWS, subject: 'To work' });
+    await me.call('POST', '/api/check', {});
+    await sift.work();
+    await me.call('POST', '/api/active', { active: true });
+
+    const rule = { match: { from: [NEWS], mailbox: WORK }, label: 'receipts' };
+    expect((await me.call('POST', '/api/rules', { ...rule, match: { ...rule.match, mailbox: OTHER } })).status).toBe(409);
+    const { id } = (await me.call('POST', '/api/rules', rule)).body as { id: string };
+    expect(await rulesOf(me)).toMatchObject([{ id, match: { from: [NEWS], mailbox: WORK } }]);
+
+    const asked = box.asked('users.messages.list').length;
+    expect((await me.call('GET', `/api/rules/inbox?id=${id}`)).body).toMatchObject({ messages: 1, examples: [{ accountId: WORK, messageId: there }] });
+    expect((await me.call('POST', '/api/rules/apply', { id })).status).toBe(200);
+    await sift.work();
+    await sift.tick();
+    expect(work.labelsOf(there)).not.toContain('INBOX');
+    expect(box.labelsOf(here)).toContain('INBOX');
+    expect(box.asked('users.messages.list')).toHaveLength(asked);
+
+    expect((await me.call('POST', '/api/rules/filter', { id, on: true })).status).toBe(200);
+    expect(work.filters).toHaveLength(1);
+    expect(box.filters).toEqual([]);
   });
 
   it('changes what a rule says in place, and removing it hands its mail back to what the model said', async () => {

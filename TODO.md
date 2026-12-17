@@ -31,7 +31,6 @@ The working list for Mild. Remove an item when it lands; add what you find. What
 - [ ] **The names a sender uses.** An address that writes under many names that are people rather than kinds of mail (GitHub's notifications carry the actor's name) lists every one; decide how many to show. Propose a rule per name when an address's mail is mixed but one name's agrees. The rule dialog started from a message fills in the name only when the sender has used more than one.
 - [ ] Make an exception to a rule from its panel (it shows them; nothing makes one). Reorder rules and labels.
 - [ ] **Undo an apply as one.** Applying a rule to the inbox can move hundreds of messages, each with its own Undo in Activity and none for the press as a whole.
-- [ ] **Rules for one mailbox.** A rule is the person's, for every mailbox. Someone with a personal and a work account may want one in one and not the other: decide how a rule says so, likely a condition on the mailbox the mail came to, and on which of the user's own addresses it was sent to, for aliases.
 - [ ] **What is still per mailbox now that labels and rules are the person's.** A proposal comes from one mailbox's answers, so two can propose the same rule.
 
 ## Teaching loop

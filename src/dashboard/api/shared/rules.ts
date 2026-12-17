@@ -24,6 +24,7 @@ const conditions = z
     listId: values,
     subjectContains: values,
     facts: RuleFacts.optional(),
+    mailbox: z.string().max(254).optional(),
   })
   .transform((given): RuleMatch => tidyMatch(given))
   .refine((match) => Object.keys(match).length > 0, 'A rule needs at least one condition.')

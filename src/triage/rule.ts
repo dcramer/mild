@@ -32,10 +32,15 @@ export interface RuleMatch {
   subjectContains?: string[];
   /** What Mild recorded about the message (`Facts`): each one named must have the answer given. */
   facts?: RuleFacts;
+  /**
+   * The one mailbox of the person's the mail came to, by its id; without it, a rule is for all of them. Not the
+   * address it was sent to (`to`): an alias or a group's address is delivered to a mailbox with another.
+   */
+  mailbox?: string;
 }
 
-/** The conditions of a match that name values, as opposed to facts. */
-export type Named = Exclude<keyof RuleMatch, 'facts'>;
+/** The conditions of a match that name values, as opposed to facts and the mailbox. */
+export type Named = Exclude<keyof RuleMatch, 'facts' | 'mailbox'>;
 const NAMED: readonly Named[] = ['from', 'fromDomain', 'fromName', 'fromNameContains', 'to', 'listId', 'subjectContains'];
 
 /** A match with each value trimmed, blanks and repeats (ignoring case) dropped, and conditions left with no value removed. */
@@ -47,6 +52,7 @@ export function tidyMatch(match: RuleMatch): RuleMatch {
     if (values.length > 0) tidy[key] = values;
   }
   if (match.facts && Object.values(match.facts).some((v) => v !== undefined)) tidy.facts = match.facts;
+  if (match.mailbox) tidy.mailbox = match.mailbox;
   return tidy;
 }
 
@@ -122,7 +128,7 @@ export const listKey = (id: string) => (parseListId(id) ?? '').replace('@', '.')
 export const plainName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 function matches(match: RuleMatch, facts: MessageFacts): boolean {
-  const checks: boolean[] = [];
+  const checks: boolean[] = match.mailbox === undefined ? [] : [match.mailbox === facts.accountId];
   const any = (...fits: boolean[][]) => {
     const all = fits.flat();
     if (all.length > 0) checks.push(all.some(Boolean));
@@ -151,6 +157,9 @@ function matches(match: RuleMatch, facts: MessageFacts): boolean {
 /** Whether a match names who sent it by name alone, which anyone can claim. An exception may: its rule names the sender. */
 export const nameAlone = (match: RuleMatch) => (has(match.fromName) || has(match.fromNameContains)) && !has(match.from) && !has(match.fromDomain);
 
+/** Whether a rule could apply to any mail of this mailbox. */
+export const isFor = (rule: Pick<Rule, 'match'>, accountId: string) => rule.match.mailbox === undefined || rule.match.mailbox === accountId;
+
 export function applies(rule: Rule, facts: MessageFacts): boolean {
   return !nameAlone(rule.match) && matches(rule.match, facts) && !(rule.except ?? []).some((e) => matches(e, facts));
 }
@@ -169,13 +178,13 @@ export function describeMatch(match: RuleMatch): string {
     ...(has(match.subjectContains) ? [`subject contains ${either(match.subjectContains)}`] : []),
   ];
   const facts = Object.entries(factsOf(match) ?? {}).flatMap(([key, want]) => factCondition(key, want) ?? []);
-  return [...named, ...facts].join(', ');
+  return [...named, ...facts, ...(match.mailbox === undefined ? [] : [`in ${match.mailbox}`])].join(', ');
 }
 
 /**
  * How narrowly a match is drawn. A condition on who sent it, their name, to whom, the list or the subject
  * counts 2; exact senders 1 more than a domain, and an exact name 1 more than part of one; a fact counts 1,
- * since one fact ("is a reply") takes in mail from anyone. A condition with several values counts as one
+ * since one fact ("is a reply") takes in mail from anyone, and so does the mailbox. A condition with several values counts as one
  * with one: a tie goes to the earlier rule either way.
  */
 export const specificity = (match: RuleMatch) =>
@@ -189,4 +198,5 @@ export const specificity = (match: RuleMatch) =>
     2 +
   (has(match.from) && !has(match.fromDomain) ? 1 : 0) +
   (has(match.fromName) && !has(match.fromNameContains) ? 1 : 0) +
+  (match.mailbox === undefined ? 0 : 1) +
   Object.values(factsOf(match) ?? {}).filter((v) => v !== undefined).length;

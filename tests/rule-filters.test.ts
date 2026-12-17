@@ -8,7 +8,7 @@ import { connectGmail, fakeGoogle, openUserDb, raw, unmarked } from './fixtures.
 import type { FakeGmail } from './google.ts';
 import { getRuleFilter, ruleFilterStatus } from '../src/store/filters.ts';
 import { updateLabel } from '../src/store/labels.ts';
-import { addRule, removeRule, setRule } from '../src/store/rules.ts';
+import { addRule, editRule, removeRule, setRule } from '../src/store/rules.ts';
 import { filterFor } from '../src/triage/filter.ts';
 import type { Rule } from '../src/triage/rule.ts';
 import { validateFilter } from '../src/actions/filters.ts';
@@ -133,6 +133,9 @@ describe('whether a rule can be a Gmail filter', () => {
     const agrees = rule({ id: 'agrees', match: { fromDomain: ['example.com'] } });
     const dead = rule({ id: 'dead', match: { fromDomain: ['example.com'] }, labelId: 'no-such-label' });
     expect(verdict(rule(), [elsewhere, agrees, dead]).possible).toBe(true);
+    const inWork = rule({ id: 'work', match: { ...rule().match, mailbox: 'work@example.net' }, labelId: 'personal' });
+    expect(reason(rule(), [inWork])).toMatch(/Another rule/);
+    expect(verdict(rule({ match: { ...rule().match, mailbox: ACCOUNT } }), [inWork]).possible).toBe(true);
   });
 });
 
@@ -290,6 +293,25 @@ describe("a rule's Gmail filter", () => {
     await expect(writeRuleFilter(deps(), other, ACCOUNT)).rejects.toThrow();
     await retryRuleFilters(deps(), ACCOUNT);
     expect((await getRuleFilter(db, other, ACCOUNT))?.filterId).not.toBeNull();
+  });
+
+  it('is only in the mailbox its rule is for, and taken out of the others once the rule is for one', async () => {
+    const WORK = 'work@example.net';
+    db = await openUserDb(ACCOUNT, WORK);
+    const work = connectGmail(fake.google, WORK);
+    const there = { db, mailbox: work.mailbox, now: () => clock };
+    const id = await addRule(db, { match: { from: ['news@example.com'] }, labelId: 'newsletter' }, 'user');
+    await writeRuleFilter(deps(), id, ACCOUNT);
+    await writeRuleFilter(there, id, WORK);
+
+    await editRule(db, id, { from: ['news@example.com'], mailbox: ACCOUNT }, { labelId: 'newsletter' });
+    await checkRuleFilters(deps(), ACCOUNT, true);
+    await checkRuleFilters(there, WORK, true);
+    await retryRuleFilters(there, WORK);
+    expect(box.filters).toHaveLength(1);
+    expect(work.gmail.filters).toEqual([]);
+    expect((await ruleFilterStatus(db)).get(id)).toMatchObject({ state: 'active' });
+    await expect(writeRuleFilter(there, id, WORK)).rejects.toThrow('It is for another mailbox.');
   });
 
   it('is written to a mailbox connected after it was made, once, while Mild is on', async () => {

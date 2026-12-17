@@ -4,6 +4,7 @@ import { filterHistory, filterVerdicts, filteredElsewhere, getRuleFilter, listRu
 import { reportError } from '../telemetry.ts';
 import { actions, and, asc, eq, inArray } from '../store/query.ts';
 import type { FilterPlan } from '../triage/filter.ts';
+import { isFor } from '../triage/rule.ts';
 import type { ActionDeps } from './executor.ts';
 import { type ExistingFilter, type FilterProposal, sameFilter, validateFilter } from './filters.ts';
 import { Refusal } from '../refusal.ts';
@@ -37,7 +38,7 @@ export async function writeRuleFilter(deps: ActionDeps, ruleId: string, accountI
   if (!(await getRuleFilter(deps.db, ruleId, accountId))) throw new Refusal('That rule no longer exists.');
   await settleRuleFilters(deps, accountId);
   const row = (await getRuleFilter(deps.db, ruleId, accountId))!;
-  const verdict = (await filterVerdicts(deps.db)).get(ruleId);
+  const verdict = (await filterVerdicts(deps.db, accountId)).get(ruleId);
   if (!verdict?.possible) throw new Refusal(verdict?.reason ?? 'That rule cannot be a Gmail filter.');
   if (row.filterId) await removeRuleFilter(deps, ruleId, accountId);
 
@@ -84,7 +85,7 @@ const FILTER_TRIES = 3;
  * before this mailbox was connected, which is in the person's other mailboxes' Gmail and was never tried in this one.
  */
 export async function filterRetries(db: Sql, accountId: string): Promise<{ ruleId: string; add: boolean; tries: number }[]> {
-  const verdicts = await filterVerdicts(db);
+  const verdicts = await filterVerdicts(db, accountId);
   const due: { ruleId: string; add: boolean; tries: number }[] = [];
   const history = await filterHistory(db, accountId);
   for (const ruleId of await filteredElsewhere(db, accountId))
@@ -206,7 +207,7 @@ async function settleRuleFilters(deps: ActionDeps, accountId: string): Promise<v
     }
     const owned = (await listRuleFilters(deps.db, accountId)).some((r) => r.filterId === landed.id);
     if (!owned) {
-      const verdict = rule && !rule.filterId ? (await filterVerdicts(deps.db)).get(ruleId) : undefined;
+      const verdict = rule && !rule.filterId ? (await filterVerdicts(deps.db, accountId)).get(ruleId) : undefined;
       if (verdict?.possible && sameFilter(landed, await proposal(deps, verdict.plan)))
         await setRuleFilter(
           deps.db,
@@ -258,7 +259,7 @@ export async function checkRuleFilters(deps: ActionDeps, accountId: string, fix:
       continue;
     }
     // Asked afresh each time: removing or replacing one filter can clear the way for another rule.
-    const verdict = (await filterVerdicts(deps.db)).get(row.ruleId);
+    const verdict = (await filterVerdicts(deps.db, accountId)).get(row.ruleId);
     if (verdict?.possible && samePlan(verdict.plan, written.plan)) {
       await setRuleFilter(deps.db, row.ruleId, accountId, { ...row, state: 'active' }, clock(deps));
       continue;
@@ -268,7 +269,8 @@ export async function checkRuleFilters(deps: ActionDeps, accountId: string, fix:
     else if (verdict?.possible) await writeRuleFilter(deps, row.ruleId, accountId);
     else {
       await removeRuleFilter(deps, row.ruleId, accountId);
-      await setRuleFilter(deps.db, row.ruleId, accountId, { ...NONE, state: 'outdated' }, clock(deps));
+      // A rule now for another mailbox has nothing to say of this one.
+      await setRuleFilter(deps.db, row.ruleId, accountId, isFor(row, accountId) ? { ...NONE, state: 'outdated' } : NONE, clock(deps));
     }
   }
   return check;

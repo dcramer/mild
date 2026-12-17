@@ -44,11 +44,12 @@ A rule is conditions, then a label, an action, or both:
 
 Details that matter:
 
+- **A rule is for all the person's mailboxes, or for the one it names** (`mailbox`). That is which mailbox the mail came to; which address it was sent to, an alias or a group's, is `to`.
 - **Values in one condition are alternatives**; different conditions must all hold. A rule may have a name, shown in place of its conditions.
 - **"Sent to"** matches To, or the list the mail came through (List-Id). Cc alone doesn't, and nor does the list when the owner is in To or Cc too.
 - **A display-name condition** must be paired with an address or domain, since anyone can put any name on mail.
 - **A condition in the person's words** needs a model to check it, and a label for the model to answer with.
-- **Which rule wins:** a rule that keeps all its mail beats every other. Otherwise the most specific wins (more conditions; an exact sender over a domain; a whole name over part; a rule that waits for a label over one that doesn't). A condition on a fact counts half.
+- **Which rule wins:** a rule that keeps all its mail beats every other. Otherwise the most specific wins (more conditions; an exact sender over a domain; a whole name over part; a rule that waits for a label over one that doesn't). A condition on a fact, or the mailbox, counts half.
 - **Rules Mild writes itself** (only when it blocks) never hide mail from someone the person has written to.
 - **A rule whose label was removed** does nothing.
 - **The rule dialog** opens on the rule in words, filled in by the person's model from what they said (`POST /api/rules/draft`, recorded in `rule_drafts`). Its only extra tool looks up senders already in the record. Nothing is made until the person adds it.
@@ -147,7 +148,7 @@ Boundaries are enforced by lint; see [AGENTS.md](../AGENTS.md).
 
 ## Rules as Gmail filters
 
-A rule can be copied to Gmail as a filter so it runs while Mild is down: only when the person asks, per rule, and only while Mild is on. It's written to every mailbox of theirs and tracked per mailbox (`rule_filters`).
+A rule can be copied to Gmail as a filter so it runs while Mild is down: only when the person asks, per rule, and only while Mild is on. It's written to every mailbox the rule is for and tracked per mailbox (`rule_filters`).
 
 - **Which rules qualify** (`filterFor`, `src/triage/filter.ts`): only those where the filter can never do something Mild wouldn't. Refused: rules that wait for a label or use the person's words; spam, mark read and digest; list id, display name, fact conditions or exceptions; a learned archive rule; values that would change a Gmail search; and a rule another rule could overrule.
 - **Gmail differs**: a recipient also matches Cc and Bcc, and subject words match whole words. The dialog says so before the person agrees.

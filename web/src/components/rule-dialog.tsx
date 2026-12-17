@@ -20,11 +20,11 @@ import {
   inboxFirst,
   outcomeName,
 } from '@/lib/words.ts';
-import { Button, Check, Dialog, Does, Failure, Field, FieldGroup, Form, Input, Note, Select, TextLink, useToast } from '@/system';
+import { Button, Check, Dialog, Does, Failure, Field, FieldGroup, Form, Input, Menu, Note, Select, TextLink, useToast } from '@/system';
 import { useFilterOffer } from './gmail-filter.tsx';
 import { DescribeStep } from '@/components/describe.tsx';
 import { reveal } from '@/lib/reveal.ts';
-import { useRules, useSession } from '@/lib/api/reads.ts';
+import { useManage, useRules, useSession } from '@/lib/api/reads.ts';
 import { withKey } from '@/lib/security-key.ts';
 
 const BY = [
@@ -81,6 +81,7 @@ function ruleNow(rule: RuleSummary): RuleNow {
   return {
     conditions: conditionsOf(match),
     facts: factAnswers(match.facts),
+    ...(match.mailbox === undefined ? {} : { mailbox: match.mailbox }),
     ...(rule.labelId === null ? {} : { label: rule.labelId }),
     ...(rule.whenLabel === null ? {} : { whenLabel: rule.whenLabel }),
     ...(own === undefined ? {} : { action: own }),
@@ -142,6 +143,10 @@ export function RuleDialog({
   const [openRuleId, setOpenRule] = useOpened('rules');
   const start = now ?? given;
   const [rows, setRows] = useState<Row[]>(() => rowsOf(start?.conditions ?? [], start?.facts ?? []));
+  const [mailbox, setMailbox] = useState(start?.mailbox ?? '');
+  // Theirs to choose from with several; a rule for one since removed still says so.
+  const theirs = (useManage({ mailbox: '' }).data?.accounts ?? []).map((a) => a.email);
+  const mailboxes = mailbox === '' || theirs.includes(mailbox) ? theirs : [...theirs, mailbox];
   // A line the reader just added takes the cursor; the ones it opened on do not.
   const [grown, setGrown] = useState(false);
   const [condition, setCondition] = useState(now?.when ?? '');
@@ -165,6 +170,7 @@ export function RuleDialog({
   const [note, setNote] = useState<string | null>(null);
   const fill = ({ match: drafted, ...rule }: RuleDraft) => {
     setRows(rowsOf(conditionsOf(reveal(drafted)), factAnswers(drafted.facts)));
+    setMailbox(reveal(drafted.mailbox) ?? '');
     setGrown(false);
     setLabel(startLabel(reveal({ ...rule, ...(rule.disposition ? { action: rule.disposition } : {}) })));
     setWhenLabel(reveal(rule.whenLabel) ?? '');
@@ -196,7 +202,7 @@ export function RuleDialog({
   const filterStep = useFilterOffer(() => opened(offer?.id));
   const facts = rows.flatMap((row) => (isNamed(row) ? [] : [row.fact]));
   const named = matchOf(rows.filter(isNamed));
-  const match = facts.length > 0 ? { ...named, facts: factConditions(facts) } : named;
+  const match = { ...named, ...(facts.length > 0 ? { facts: factConditions(facts) } : {}), ...(mailbox ? { mailbox } : {}) };
   // A name is only asked about beside the address or domain it comes from: anyone can send under any name.
   const nameAlone = (named.fromName !== undefined || named.fromNameContains !== undefined) && named.from === undefined && named.fromDomain === undefined;
   const values = Object.values(named).flat().length;
@@ -207,7 +213,9 @@ export function RuleDialog({
     values === 0
       ? facts.length > 0
         ? 'From anyone.'
-        : undefined
+        : mailbox
+          ? `Everything in ${mailbox}.`
+          : undefined
       : values > 1 || named.fromDomain !== undefined
         ? `Mail ${describeMatch(named)}.`
         : named.from !== undefined
@@ -225,6 +233,7 @@ export function RuleDialog({
     : nameAlone
       ? 'Anyone can send under any name, so give an address or domain too.'
       : [readBack, facts.some((f) => READ.has(f.key)) ? 'Mild reads each message to check this.' : undefined].filter(Boolean).join(' ') || undefined;
+  const unasked = ANSWERS.filter((a) => !facts.some((f) => f.key === a.key));
   // What a line can be: any kind of value, or an answer about a fact no other line asks.
   const kinds = (row: Row) => [
     ...BY,
@@ -239,10 +248,8 @@ export function RuleDialog({
     return fact ? { fact } : row;
   };
   const change = (at: number, row: Row) => setRows(rows.map((r, i) => (i === at ? row : r)));
-  const grow = () => {
-    // Another line is most often another of the kind before it: a second sender.
-    const last = rows.findLast(isNamed);
-    setRows([...rows, { by: last?.by ?? 'from', value: '' }]);
+  const grow = (row: Row) => {
+    setRows([...rows, row]);
     setGrown(true);
   };
   const body = (): RuleBody => ({
@@ -261,6 +268,7 @@ export function RuleDialog({
   const said = (): RuleStart => ({
     conditions: rows.filter(isNamed),
     facts,
+    ...(mailbox ? { mailbox } : {}),
     ...(chosen ? { label: chosen.id } : {}),
     ...(waitsFor ? { whenLabel: waitsFor.id } : {}),
     ...(action ? { action } : {}),
@@ -400,12 +408,36 @@ export function RuleDialog({
                   </Button>
                 </span>
               ))}
-              <Button variant="quiet" className="-ml-3" onClick={grow}>
-                <PlusIcon aria-hidden />
-                Add a condition
-              </Button>
+              <span className="-ml-3 flex">
+                <Menu
+                  label="Add a condition"
+                  trigger={
+                    <span className="flex h-(--control) items-center gap-1.5 px-3 text-sm font-semibold">
+                      <PlusIcon aria-hidden className="size-4" />
+                      Add a condition
+                    </span>
+                  }
+                  items={[
+                    {
+                      group: 'Mail',
+                      items: BY.map(([by, words]) => ({ label: words, enters: true, onSelect: () => grow({ by, value: '' }) })),
+                    },
+                    { group: 'Mail that', items: unasked.map((fact) => ({ label: factWords(fact), onSelect: () => grow({ fact }) })) },
+                  ]}
+                />
+              </span>
             </div>
           </Field>
+          {mailboxes.length > 1 || mailbox ? (
+            <Field inline label="Mailbox">
+              <Select
+                label="Mailbox"
+                value={mailbox}
+                options={[['', 'All mailboxes'] as const, null, ...mailboxes.map((m) => [m, m] as const)]}
+                onChange={setMailbox}
+              />
+            </Field>
+          ) : null}
           <Field inline label="Name" hint={name.trim() === '' ? undefined : 'Rules and Activity say this in place of the conditions.'}>
             <Input className="w-full" aria-label="Name" maxLength={80} placeholder="optional" value={name} onChange={(event) => setName(event.target.value)} />
           </Field>

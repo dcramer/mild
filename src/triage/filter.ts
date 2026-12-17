@@ -41,6 +41,7 @@ const sameSender = (a: string, b: string) => {
 
 /** False only when no message could match both. Errs towards true. */
 function mayOverlap(a: RuleMatch, b: RuleMatch): boolean {
+  if (a.mailbox !== undefined && b.mailbox !== undefined && a.mailbox !== b.mailbox) return false;
   const senders = (m: RuleMatch) => [...(m.from ?? []), ...(m.fromDomain ?? [])];
   const meet = (x: readonly string[], y: readonly string[], same: (v: string, w: string) => boolean) =>
     x.length === 0 || y.length === 0 || x.some((v) => y.some((w) => same(v, w)));

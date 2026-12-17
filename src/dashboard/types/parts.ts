@@ -39,6 +39,7 @@ const match = z.object({
   listId: values,
   subjectContains: values,
   facts: RuleFacts.optional(),
+  mailbox: z.string().optional(),
 });
 export type RuleMatch = z.infer<typeof match>;
 export const heldValues = z.array(held).optional();
@@ -52,6 +53,7 @@ export const heldMatch = z.object({
   listId: heldValues,
   subjectContains: heldValues,
   facts: RuleFacts.optional(),
+  mailbox: held.optional(),
 });
 
 /** The facts For review and Activity can be narrowed by (`?fact=`), each a condition on what Mild recorded about the message. */
