@@ -251,7 +251,8 @@ export function Writer({
       <DraftText
         ref={textField}
         aria-label="Message"
-        className={inline ? 'min-h-48' : 'min-h-72'}
+        // In the panel, all of it under the lines is the text, and the panel scrolls, not a box inside it.
+        className={inline ? 'min-h-48' : 'field-sizing-content min-h-72 shrink-0 grow'}
         value={draft.text}
         onChange={(event) => change({ text: event.target.value })}
         mentions={mentions}
@@ -284,7 +285,7 @@ export function Writer({
       </ReplyBox>
     );
   return (
-    <Panel narrow open onClose={onClose} title={title} actions={actions} focus={first}>
+    <Panel narrow fill open onClose={onClose} title={title} actions={actions} focus={first}>
       {fields}
     </Panel>
   );

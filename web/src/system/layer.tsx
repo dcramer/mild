@@ -125,9 +125,10 @@ const GUTTER = 'px-5 md:px-6';
  * The title, what is under it, and the body. On a large screen the header stays and the body scrolls under it, so a
  * panel can lay its body out to the screen's height; below that the two scroll as one, so a tall header (a message
  * to a mailing list, its recipients opened) never leaves the body no room. Close stays in the corner either way, on
- * the layer's own fill, over whatever scrolls under it.
+ * the layer's own fill, over whatever scrolls under it. `fill` makes the body a column at least as tall as the layer, for
+ * a child that takes what is left of it (`grow`).
  */
-export function LayerContent({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
+export function LayerContent({ title, subtitle, fill, children }: { title: string; subtitle?: ReactNode; fill?: boolean | undefined; children?: ReactNode }) {
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col max-lg:overflow-y-auto">
@@ -135,7 +136,7 @@ export function LayerContent({ title, subtitle, children }: { title: string; sub
           <Base.Title className="title break-words">{title}</Base.Title>
           {subtitle ? <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div> : null}
         </header>
-        {children ? <div className={cn('pt-1 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto', GUTTER)}>{children}</div> : null}
+        {children ? <div className={cn('pt-1 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto', fill && 'flex grow flex-col', GUTTER)}>{children}</div> : null}
       </div>
       <Base.Close
         aria-label="Close"

@@ -80,7 +80,7 @@ Tokens and role classes are in `web/src/index.css`.
 
 | Part | Use |
 | --- | --- |
-| `Panel` | One item from a list, slid in from the right, with previous and next. Its actions sit in a footer, delete at the right. Settings and a new message are panels. |
+| `Panel` | One item from a list, slid in from the right, with previous and next. Its actions sit in a footer, delete at the right. Settings and a new message are panels. `fill` lets a part take the height left (a new message's text, which then grows past it and the panel scrolls). |
 | `Dialog` | A form or a question, centred. Shares its layer with `Panel`. |
 | `Popover` | A note to glance at behind a quiet press (the reader's Why); a sheet on a phone. |
 | `Menu`, `Avatar` | A few things behind one button. An avatar is an initial, never a picture: the page loads nothing from another origin. |
