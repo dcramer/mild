@@ -1,5 +1,5 @@
 import type { RuleMatch, RuleSummary } from './api/endpoints.ts';
-import { type FactAnswer, INBOX, factAnswers, factWords } from './words.ts';
+import { type FactAnswer, INBOX, factAnswers, factWords, inMailbox } from './words.ts';
 
 /** A kind of condition the rule dialog holds a value for. `from` takes an address or a domain. */
 export type By = 'from' | 'fromName' | 'fromNameContains' | 'listId' | 'to' | 'subjectContains';
@@ -16,6 +16,8 @@ export interface Condition {
 export interface RuleStart {
   conditions: Condition[];
   facts: FactAnswer[];
+  /** The one mailbox it is for; left out, all of them. */
+  mailbox?: string;
   label?: string;
   /** The label the rule waits for a tier to give, in place of `label`. */
   whenLabel?: string;
@@ -145,7 +147,10 @@ export const addedWords = (rule: RuleStart, labels: readonly { id: string; name:
 function said(start: RuleStart, labels: readonly { id: string; name: string }[], { name, when }: { name?: string; when?: string } = {}): string {
   const named = (id: string | undefined) => labels.find((l) => l.id === id)?.name;
   const mail =
-    name?.trim() || ['Mail', ...which(start.conditions), ...(start.facts.length > 0 ? [`that ${start.facts.map(factWords).join(' and ')}`] : [])].join(' ');
+    name?.trim() ||
+    ['Mail', ...which(start.conditions), ...(start.facts.length > 0 ? [`that ${start.facts.map(factWords).join(' and ')}`] : []), ...inMailbox(start)].join(
+      ' ',
+    );
   const label = when?.trim() && named(start.label) ? `${named(start.label)}, if it is “${when.trim()}”` : named(start.label);
   const waits = named(start.whenLabel);
   if (waits) return `${mail}, once it is ${waits}: ${DO[start.action ?? 'keep']}.`;

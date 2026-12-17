@@ -1,7 +1,7 @@
 'use client';
 import { type LabelSummary, type RuleMatch, type RuleSummary, api } from '@/lib/api/endpoints.ts';
 import { useAction } from '@/components/action.ts';
-import { HANDLED, INBOX_NAME, saidOf, doesName, describeMatch, factAnswers, factWords, madeBy, outcomeName, willBe } from '@/lib/words.ts';
+import { HANDLED, INBOX_NAME, saidOf, doesName, describeMatch, factAnswers, factWords, inMailbox, madeBy, outcomeName, willBe } from '@/lib/words.ts';
 import { count, longDay, duration, money, moneyTick, plural, roughly, shortDate, shortDay } from '@/lib/format.ts';
 import { NamedLabel, Verdict } from '@/components/bits.tsx';
 import { messageKey } from '@/lib/rows.ts';
@@ -73,6 +73,12 @@ export function Who({ match }: { match: RuleMatch }) {
           {asked.join(' and ')}
         </span>
       ) : null}
+      {match.mailbox === undefined ? null : (
+        <span className="font-normal">
+          <span className="text-muted-foreground">{named.length + asked.length > 0 ? ', in ' : 'mail in '}</span>
+          {match.mailbox}
+        </span>
+      )}
     </span>
   );
 }
@@ -84,7 +90,8 @@ export function whoText(match: RuleMatch): string {
   const said = saidOf(match);
   const named = said.map(({ key, value, joint, first }) => `${joint}${first && QUIET[key] ? `${QUIET[key]} ` : ''}${value}`).join('');
   const asked = factAnswers(match.facts).map(factWords);
-  return [...(named ? [named] : []), ...(asked.length > 0 ? [`${said.length > 0 ? 'that' : 'mail that'} ${asked.join(' and ')}`] : [])].join(', ');
+  const rest = [...(asked.length > 0 ? [`that ${asked.join(' and ')}`] : []), ...inMailbox(match)].join(', ');
+  return named && rest ? `${named}, ${rest}` : named || `mail ${rest}`;
 }
 
 /**

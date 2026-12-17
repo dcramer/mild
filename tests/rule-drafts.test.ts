@@ -32,7 +32,7 @@ const BLANK = {
 
 describe('the rule the model fills in', () => {
   const read = (args: Partial<typeof BLANK> | Record<string, unknown>, goal = 'Forward receipts from shop@example.org to Expenses@Example.net') => {
-    const result = readRuleDraft({ ...BLANK, ...args }, { labels: LABELS, goal });
+    const result = readRuleDraft({ ...BLANK, ...args }, { labels: LABELS, goal, mailboxes: [ACCOUNT, 'work@example.net'] });
     return 'draft' in result ? result.draft : result;
   };
 
@@ -114,6 +114,16 @@ describe('the rule the model fills in', () => {
     expect(read({ action: '' })).toEqual({ unusable: 'a rule with no label needs an `action`' });
   });
 
+  it('is for one mailbox only when they named one of theirs', () => {
+    const news = by(['from', 'news@example.org']);
+    expect(read({ ...news, mailbox: 'work@example.net' })).toEqual({
+      match: { from: ['news@example.org'], mailbox: 'work@example.net' },
+      disposition: 'archive',
+    });
+    expect(read({ ...news, mailbox: '' })).toEqual({ match: { from: ['news@example.org'] }, disposition: 'archive' });
+    expect(read({ ...news, mailbox: 'else@example.net' })).toEqual({ unusable: '`mailbox` is not one of theirs' });
+  });
+
   it('says what else is needed, and never marks spam read', () => {
     expect(read({ action: 'spam', markRead: true, unsubscribe: true, note: ' Add another\nfor example.net. ' })).toEqual({
       match: { fromDomain: ['example.org'] },
@@ -173,7 +183,7 @@ describe('the model filling in a rule', () => {
     const { models, model, complete, answers } = fauxModel();
     return { answers, complete, draft: createRuleDrafter(models, model, 'low') };
   }
-  const input = { goal: 'Archive the Example digest', labels: LABELS };
+  const input = { goal: 'Archive the Example digest', labels: LABELS, mailboxes: [ACCOUNT] };
 
   it('looks senders up, is shown what it found, and fills the rule in', async () => {
     const { answers, complete, draft } = faux();
@@ -193,6 +203,18 @@ describe('the model filling in a rule', () => {
     const shown = complete.mock.calls[1]?.[1].messages.at(-1);
     expect(shown).toMatchObject({ role: 'toolResult', toolName: FIND_TOOL });
     expect(JSON.stringify(shown)).toContain('Example Digest <digest@example.org>, 2 messages, list digest.example.org, labelled Newsletters');
+  });
+
+  it('is asked which mailbox only of someone with several', async () => {
+    const { answers, complete, draft } = faux();
+    const filled = toolReply(FILL_TOOL, { ...BLANK, conditions: [{ by: 'from', value: 'news@example.org' }] });
+    answers(filled, filled);
+    await draft(input, async () => []);
+    await draft({ ...input, mailboxes: [ACCOUNT, 'work@example.net'] }, async () => []);
+    const [one, several] = complete.mock.calls.map(([, context]) => JSON.stringify(context));
+    expect(one).not.toContain('# Their mailboxes');
+    expect(several).toContain('# Their mailboxes');
+    expect(several).toContain(JSON.stringify(['', ACCOUNT, 'work@example.net']));
   });
 
   it(`stops offering look-ups after ${MAX_LOOKUPS}, and fails when no rule comes`, async () => {
@@ -242,6 +264,7 @@ describe('asking for a rule', () => {
     await recordSync(db, ACCOUNT, [facts({ accountId: ACCOUNT, messageId: 'm1', from: email('hi@acme.example.org') })], '2');
     const draft: RuleDrafter = async (given, find) => {
       expect(given.goal).toBe('Archive Acme');
+      expect(given.mailboxes).toEqual([ACCOUNT]);
       expect(given.labels.map((l) => l.id)).toContain('newsletter');
       expect((await find('acme')).map((s) => s.address)).toEqual(['hi@acme.example.org']);
       return { draft: { match: { fromDomain: ['acme.example.org'] }, disposition: 'archive' }, usage, lookups: 1 };

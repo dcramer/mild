@@ -4,7 +4,7 @@ import type { Sql } from './sql.ts';
 import { openJson, ruleName, sealJson } from './content.ts';
 import { openPayload } from './actions.ts';
 import { type FilterPlan, type FilterVerdict, filterFor } from '../triage/filter.ts';
-import { type RuleMatch } from '../triage/rule.ts';
+import { type RuleMatch, isFor } from '../triage/rule.ts';
 import { listLabels } from './labels.ts';
 import { listRules } from './rules.ts';
 import { plain, held } from '../plain.ts';
@@ -99,11 +99,16 @@ export async function setRuleFilter(
     .onConflictDoUpdate({ target: [ruleFilters.userId, ruleFilters.ruleId, ruleFilters.accountId], set: row });
 }
 
-/** For each of the person's rules, whether it can be a Gmail filter as things stand. */
-export async function filterVerdicts(db: Sql): Promise<Map<string, FilterVerdict>> {
+/** For each of the person's rules, whether it can be a Gmail filter as things stand: in `accountId`'s Gmail, or wherever the rule applies. */
+export async function filterVerdicts(db: Sql, accountId?: string): Promise<Map<string, FilterVerdict>> {
   const rules = await listRules(db);
   const labels = await listLabels(db);
-  return new Map(rules.map((rule) => [rule.id, filterFor(rule, labels, rules)]));
+  return new Map(
+    rules.map((rule) => [
+      rule.id,
+      accountId === undefined || isFor(rule, accountId) ? filterFor(rule, labels, rules) : { possible: false, reason: 'It is for another mailbox.' },
+    ]),
+  );
 }
 
 export async function filtersCheckedAt(db: Sql, accountId: string): Promise<number | null> {

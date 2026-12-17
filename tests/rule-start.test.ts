@@ -67,6 +67,9 @@ describe('where each way into the rule dialog starts it', () => {
     expect(startWords(start, [{ id: 'newsletter', name: 'Newsletters' }])).toBe(
       'Mail from a@example.com or example.net with a subject containing “receipt” or “invoice”, once it is Newsletters: archive it.',
     );
+    expect(startWords({ ...messageStart('a@example.com', null), mailbox: 'work@example.net', action: 'archive' }, [])).toBe(
+      'Mail from a@example.com in work@example.net: archive it.',
+    );
     expect(nameStart('a@example.com', 'Ada', null).conditions).toEqual([
       { by: 'from', value: 'a@example.com' },
       { by: 'fromName', value: 'Ada' },

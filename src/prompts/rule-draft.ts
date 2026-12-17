@@ -67,6 +67,8 @@ export interface RuleDraftInput {
   /** The rule they want, in their own words. */
   goal: string;
   labels: readonly Pick<Label, 'id' | 'name' | 'description' | 'disposition'>[];
+  /** Their mailboxes, by id. */
+  mailboxes: readonly string[];
 }
 
 export type RuleDrafter = (
@@ -77,7 +79,7 @@ export type RuleDrafter = (
 /** Each answer a rule can ask of what Mild saw in a message, in the words the model picks from. */
 export const FACT_WORDS: readonly string[] = Object.values(RULE_FACTS).flatMap((answers) => answers.map(([, words]) => words));
 
-export const RULE_DRAFT_PROMPT = `You fill in one email rule for the owner of a mailbox, from what they say they want it to do.
+export const RULE_DRAFT_PROMPT = `You fill in one email rule for the owner of one or more mailboxes, from what they say they want it to do.
 
 What a rule can say, all of which must hold for it to apply:
 - Which mail, by any of: who sent it, as an address or a domain for everyone at it (no subdomains); the
@@ -87,6 +89,8 @@ What a rule can say, all of which must hold for it to apply:
   kind are alternatives: mail from either of two domains, or with either of two words in its subject.
   Conditions of different kinds must all hold. It may name none of these and ask only about what Mild saw in
   the message.
+- Which of their mailboxes it came to, when they have several. It covers all of them unless they name one
+  ("in my work inbox"). That is not an address it was sent to.
 - What Mild saw in the message: any of the conditions offered in ${FILL_TOOL}, at most one answer per fact.
 - Then either a label, which says what the mail is and brings what that label does; or no label and an
   action alone (keep, archive or spam), which may also mark the mail read and unsubscribe from the sender's
@@ -127,11 +131,16 @@ How to fill it in:
 Call ${FILL_TOOL} exactly once, at the end. Leave out what the rule does not use: an empty string, false, or
 no conditions.`;
 
-/** The user message for a draft: their words and their labels. */
+/** The user message for a draft: their words, their labels, and their mailboxes when there are several. */
 export function buildRuleDraftPrompt(input: RuleDraftInput): string {
-  return ['# The rule they want', input.goal.trim(), '', '# Their labels', ...input.labels.map((l) => `- ${l.name} (${l.disposition}): ${l.description}`)].join(
-    '\n',
-  );
+  return [
+    '# The rule they want',
+    input.goal.trim(),
+    '',
+    '# Their labels',
+    ...input.labels.map((l) => `- ${l.name} (${l.disposition}): ${l.description}`),
+    ...(input.mailboxes.length > 1 ? ['', '# Their mailboxes', ...input.mailboxes.map((m) => `- ${m}`)] : []),
+  ].join('\n');
 }
 
 /** What a look-up found, as the tool's answer. */
@@ -208,13 +217,15 @@ function factsOf(raw: unknown): RuleFacts {
  * The rule in the tool's arguments, with labels named by their id; or, when it is not one the dialog can hold,
  * what is wrong with it, in words for the model to correct it by.
  */
-export function readRuleDraft(args: unknown, { labels, goal }: RuleDraftInput): { draft: RuleDraft } | { unusable: string } {
+export function readRuleDraft(args: unknown, { labels, goal, mailboxes }: RuleDraftInput): { draft: RuleDraft } | { unusable: string } {
   if (args === null || typeof args !== 'object') return { unusable: 'the rule is not an object' };
   const raw = args as Record<string, unknown>;
   const named = matchOf(raw['conditions']);
   if (typeof named === 'string') return { unusable: named };
   const facts = factsOf(raw['facts']);
-  const match = tidyMatch({ ...named, ...(Object.keys(facts).length > 0 ? { facts } : {}) });
+  const mailbox = tidy(raw['mailbox'], MAX_VALUE);
+  if (mailbox !== '' && !mailboxes.includes(mailbox)) return { unusable: '`mailbox` is not one of theirs' };
+  const match = tidyMatch({ ...named, ...(Object.keys(facts).length > 0 ? { facts } : {}), mailbox });
   if (Object.keys(match).length === 0) return { unusable: 'the rule names no condition, so it would match all mail' };
   if (nameAlone(match)) return { unusable: "a sender's name counts only beside a `from`" };
 

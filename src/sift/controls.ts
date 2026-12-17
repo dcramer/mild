@@ -21,6 +21,8 @@ import { createGmailApi } from '../gmail/api.ts';
 import { startEval } from '../learn/evals.ts';
 import { proposeLabels } from '../learn/labels.ts';
 import { draftRule } from '../learn/rules.ts';
+import { listRules } from '../store/rules.ts';
+import { isFor } from '../triage/rule.ts';
 import { askMail } from '../learn/mail.ts';
 import { clientFor, loadClientSecrets, revokeGrant } from '../gmail/auth.ts';
 import { createGmailMailbox } from '../gmail/mailbox.ts';
@@ -260,7 +262,9 @@ export async function buildControls(
     ruleFilter: async (db, ruleId, on) => {
       // Every mailbox is tried, so one Gmail refusing does not leave the others as they were.
       let failed: unknown;
+      const [rule] = await listRules(db, ruleId);
       for (const account of await listAccounts(db)) {
+        if (on && rule && !isFor(rule, account.id)) continue;
         const deps = { db, mailbox: (await gmail(db, account.id)).mailbox };
         await (on ? writeRuleFilter(deps, ruleId, account.id) : removeRuleFilter(deps, ruleId, account.id)).catch((error: unknown) => {
           failed ??= error;
@@ -270,7 +274,9 @@ export async function buildControls(
     },
     ruleInbox: async (db, ruleId) => {
       const samples = [];
+      const [rule] = await listRules(db, ruleId);
       for (const account of await listAccounts(db)) {
+        if (rule && !isFor(rule, account.id)) continue;
         const { api } = await gmail(db, account.id);
         // The search is the look's one call to Gmail once what it found is recorded; the query names senders, so its key is a keyed hash.
         const searchInbox: typeof api.searchInbox = async (query) =>

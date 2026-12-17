@@ -4,7 +4,8 @@ import { DECIDED } from '../triage/types.ts';
 import { withLookups } from './lookups.ts';
 import type { Reasoning } from './reasoning.ts';
 
-function fill(labels: readonly string[]): Tool {
+function fill(labels: readonly string[], mailboxes: readonly string[]): Tool {
+  const several = mailboxes.length > 1;
   return {
     name: FILL_TOOL,
     description: 'Fill in the rule.',
@@ -35,6 +36,7 @@ function fill(labels: readonly string[]): Tool {
           },
         },
         facts: { type: 'array', items: { type: 'string', enum: FACT_WORDS } },
+        ...(several ? { mailbox: { type: 'string', enum: ['', ...mailboxes], description: 'The one mailbox the rule is for; empty for all of them.' } } : {}),
         name: { type: 'string', description: 'A few words, only for a rule with several values or kinds of condition; empty otherwise.' },
         label: { type: 'string', enum: ['', ...labels], description: 'One of their labels, or empty.' },
         onlyOnceLabelled: { type: 'boolean', description: 'Wait for a model to give the mail this label, then do `action` instead of what the label does.' },
@@ -45,7 +47,21 @@ function fill(labels: readonly string[]): Tool {
         note: { type: 'string', description: 'What else they need, or what a rule cannot do; empty if nothing.' },
         forward: { type: 'string', description: 'The address they wrote to forward the mail to, with `action` archive and no label; empty otherwise.' },
       },
-      required: ['reading', 'conditions', 'facts', 'name', 'label', 'onlyOnceLabelled', 'when', 'action', 'markRead', 'unsubscribe', 'note', 'forward'],
+      required: [
+        'reading',
+        'conditions',
+        'facts',
+        ...(several ? ['mailbox'] : []),
+        'name',
+        'label',
+        'onlyOnceLabelled',
+        'when',
+        'action',
+        'markRead',
+        'unsubscribe',
+        'note',
+        'forward',
+      ],
       additionalProperties: false,
     },
     constrainedSampling: { type: 'json_schema', strict: 'prefer' },
@@ -58,7 +74,10 @@ export function createRuleDrafter(models: Models, model: Model<Api>, reasoning: 
     const drafted = await withLookups(models, model, reasoning, {
       systemPrompt: RULE_DRAFT_PROMPT,
       prompt: buildRuleDraftPrompt(input),
-      record: fill(input.labels.map((l) => l.name)),
+      record: fill(
+        input.labels.map((l) => l.name),
+        input.mailboxes,
+      ),
       read: (args) => {
         const read = readRuleDraft(args, input);
         return 'draft' in read ? { answer: read.draft } : read;

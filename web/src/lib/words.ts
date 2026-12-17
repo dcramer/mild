@@ -281,13 +281,16 @@ export const MATCH_WORDS: Record<Named, string> = {
   listId: 'on the list',
   subjectContains: 'with a subject containing',
 };
+/** The one mailbox a rule is for, after the rest of its conditions; nothing when it is for all of them. */
+export const inMailbox = (match: Pick<RuleMatch, 'mailbox'>): string[] => (match.mailbox === undefined ? [] : [`in ${match.mailbox}`]);
+
 /** A rule's conditions as words to follow "mail": "from news@example.com or anyone at example.org, with a subject containing …, that is a reply". */
 export function describeMatch(match: RuleMatch): string {
   const named = saidOf(match)
     .map(({ key, value, joint, first }) => `${joint}${first ? `${MATCH_WORDS[key]} ` : ''}${value}`)
     .join('');
   const asked = factAnswers(match.facts).map(factWords);
-  return [...(named ? [named] : []), ...(asked.length > 0 ? [`that ${asked.join(' and ')}`] : [])].join(', ');
+  return [...(named ? [named] : []), ...(asked.length > 0 ? [`that ${asked.join(' and ')}`] : []), ...inMailbox(match)].join(', ');
 }
 
 /** How the owner and a sender (or a domain) know each other, as pointing at its icon says it. */

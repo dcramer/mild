@@ -174,6 +174,16 @@ describe('rules stage', () => {
     expect(await decide([rule], facts({ to: [email('editor@example.net')], headers: { 'list-id': '<press.lists.example.org>' } }))).toBeNull();
   });
 
+  it('is for one mailbox when it names one, and beats the same conditions for all of them', async () => {
+    const all: Rule = { id: 'all', match: { from: ['news@example.com'] }, disposition: 'archive' };
+    const work: Rule = { id: 'work', match: { from: ['news@example.com'], mailbox: 'work@example.net' }, disposition: 'spam' };
+    const from = email('news@example.com');
+    expect(await decide([all, work], facts({ from }))).toMatchObject({ ruleId: 'all' });
+    expect(await decide([all, work], facts({ from, accountId: 'work@example.net' }))).toMatchObject({ ruleId: 'work' });
+    expect(await decide([{ ...work, match: { mailbox: 'work@example.net' } }], facts({ accountId: 'work@example.net' }))).toMatchObject({ ruleId: 'work' });
+    expect(describeMatch(work.match)).toBe('from news@example.com, in work@example.net');
+  });
+
   it('matches on List-Id, by the id or the address of the list', async () => {
     const listed = facts({ headers: { 'list-id': 'Dev List <dev.lists.example.com>' } });
     for (const id of ['dev.lists.example.com', 'dev@lists.example.com', '<Dev.Lists.example.com>'])
