@@ -732,6 +732,8 @@ test.describe('Inbox', () => {
   });
 
   test('a digest Mild put in the inbox opens as what it lists, the picks first with why, each opening in the reader', async ({ page }) => {
+    // Nothing read ahead, which would open the message without the digest put in it below.
+    await page.route('**/api/messages?*', (route) => route.fulfill({ json: { messages: [] } }));
     await page.goto('/inbox');
     const idOf = async (subject: string) => (await inboxRow(page, subject).getAttribute('data-holds'))!.split('/')[1]!;
     const [digest, order, lunch] = [await idOf('This week in widgets'), await idOf('Your order has shipped'), await idOf('Lunch on Thursday?')];
