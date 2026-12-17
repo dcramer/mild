@@ -417,6 +417,8 @@ refused.describe('A mailbox with one label', () => {
     await page.getByRole('button', { name: 'Use this label' }).click();
     await page.getByRole('button', { name: 'New mail only' }).click();
     await page.goto('/labels');
+    // The setting-up steps can be drawn first, from what the device kept, and they list the label too.
+    await expect(page.getByRole('heading', { name: 'Labels', level: 1, exact: true })).toBeVisible();
     await page.getByText('Sales pitches', { exact: true }).click();
     const opened = page.getByRole('dialog', { name: 'Sales pitches', exact: true });
     await opened.getByRole('button', { name: 'Remove…' }).click();

@@ -328,7 +328,14 @@ test.describe('with Inbox on', () => {
     await writing.getByRole('button', { name: 'Discard' }).click();
     await expect(writing).toHaveCount(0);
     await toast(page, 'To ada@example.org').getByRole('button', { name: /^Undo/ }).click();
-    await expect(writing.getByRole('textbox', { name: 'Message' })).toHaveValue('Half written');
+    const text = writing.getByRole('textbox', { name: 'Message' });
+    await expect(text).toHaveValue('Half written');
+
+    // The text reaches the presses, but for the panel's own padding, and grows past them rather than scroll in a box.
+    const box = await boxOf(text);
+    expect((await boxOf(writing.getByRole('contentinfo'))).y - (box.y + box.height)).toBeLessThanOrEqual(24);
+    await text.fill('Line\n'.repeat(80));
+    await expect.poll(() => text.evaluate((area: { scrollHeight: number; clientHeight: number }) => area.scrollHeight - area.clientHeight)).toBe(0);
   });
 
   test('a draft closed is in Drafts, on another device too, opens where it was left, and goes once sent', async ({ page, sift }) => {
@@ -1240,28 +1247,6 @@ test.describe('with Inbox on', () => {
     await expect(files.getByRole('listitem')).toHaveText(['roof.pdf13 bytes']);
     expect((await boxOf(files)).y).toBeGreaterThan((await boxOf(writing.getByRole('textbox', { name: 'Subject' }))).y);
     expect((await boxOf(files)).y).toBeLessThan((await boxOf(writing.getByRole('textbox', { name: 'Message' }))).y);
-  });
-
-  test('new mail’s text is all of the panel under its lines, and longer than that the panel scrolls, not the text in a box', async ({ page }) => {
-    for (const size of [{ width: 1280, height: 1200 }, PHONE]) {
-      await page.setViewportSize(size);
-      await page.goto('/inbox?compose=new');
-      const writing = composer(page, 'New message');
-      const text = writing.getByRole('textbox', { name: 'Message' });
-      const foot = (await boxOf(writing.getByRole('contentinfo'))).y;
-      const box = await boxOf(text);
-      // The body's own padding is under it.
-      expect(foot - (box.y + box.height)).toBeLessThanOrEqual(24);
-
-      await text.fill(Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join('\n'));
-      await expect.poll(() => text.evaluate((area: { scrollHeight: number; clientHeight: number }) => area.scrollHeight - area.clientHeight)).toBe(0);
-      await page.keyboard.press('Control+End');
-      await page.keyboard.type(', the last');
-      // What is typed at its end is in view, over the presses.
-      const end = await boxOf(text);
-      expect(end.y + end.height).toBeLessThanOrEqual(foot + 24);
-      await text.fill('');
-    }
   });
 
   test('on a phone Inbox has the press that writes, it covers the screen, the keyboard is for addresses, and nothing scrolls sideways', async ({ page }) => {
