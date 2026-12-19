@@ -258,13 +258,16 @@ const BEFORE_MATCH_CHARS = 45;
 
 /** The part of a message's `text`, on one line, where `search` first finds it, or null when it was found by something else: its sender, its subject. */
 export function excerptOf(text: string, search: Search): string | null {
-  const line = text.replace(/\s+/g, ' ').trim();
-  const runs = [...line.matchAll(/[\p{L}\p{N}\p{M}]+/gu)];
-  const read = runs.map((run) => wordsOf(run[0])[0] ?? '');
-  const places = search.clauses
+  const wanted = search.clauses
     .filter((c) => !c.not)
     .flatMap((c) => c.either)
-    .filter((words) => words.field === null)
+    .filter((words) => words.field === null);
+  if (wanted.length === 0) return null;
+  const line = text.replace(/\s+/g, ' ').trim();
+  const runs = [...line.matchAll(/[\p{L}\p{N}\p{M}]+/gu)];
+  // Most words have no accents to take off, which is nearly all of what reading a long message again would cost.
+  const read = runs.map(([run]) => (/^[a-z0-9]+$/i.test(run) ? run.toLowerCase().slice(0, MAX_WORD) : (wordsOf(run)[0] ?? '')));
+  const places = wanted
     .map((words) => (words.phrase ? phraseAt(read, words) : read.findIndex((word) => words.words.some((_, i) => isWord(words, word, i)))))
     .filter((at) => at !== -1);
   if (places.length === 0) return null;
