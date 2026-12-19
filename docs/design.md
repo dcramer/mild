@@ -10,7 +10,7 @@ A proof sheet on a dark desk: ink on charcoal, one highlighter, hard edges. Calm
 
 - **Dark only.**
 - **Two colours mean something.** Yellow (`highlight`) means "look here": the name, the headline figure, what waits on the reader, a search match. Red (`destructive`) means a failure, or deleting something for good (`DeleteButton`). Everything else is ink at some strength. The one exception is a mailbox's icon (`MailboxIcon`), in its domain's colours.
-- **Little chrome.** Nothing on the page has a fill. Only what floats (panel, dialog, menu, toast) and the sections on `--rail` have a surface. A sheet is a group of settings set apart by a thin frame; inside it, space separates things before lines do. Controls are filled, not outlined.
+- **Little chrome.** Nothing on the page has a fill but a list's search (`--field`), so it's found at a glance. Only what floats (panel, dialog, menu, toast) and the sections on `--rail` have a surface. A sheet is a group of settings set apart by a thin frame; inside it, space separates things before lines do. Controls are filled, not outlined.
 - **Ink at three strengths:** `--foreground` for what a thing says, `--supporting` for what supports it, `--faint` for what only places it (a time, an address, a count).
 - **Lines are ink, thinned:** `--frame` for a sheet's edge, `--rule` between rows. Conversations use a fainter solid line (`--mail-rule`) so consecutive unread rows stay distinct.
 - **What floats is lighter than the page**, and what it covers is dimmed (`--scrim`).
@@ -55,7 +55,7 @@ Tokens and role classes are in `web/src/index.css`.
 
 | Part | Use |
 | --- | --- |
-| `ListPage`, `ListView`, `FilterGroup` | How every screen shows many of one thing: one bar with search and Filters, then optional `intro`, then rows. Search and filters live in the address. `view` is for whole alternative lists. Selected rows put their presses in the search's place. |
+| `ListPage`, `ListView`, `FilterGroup` | How every screen shows many of one thing: one bar with search and Filters, then optional `intro`, then rows. Search and filters live in the address. A search that looks further than the list (Inbox, Sent, Archive, Spam) opens over it: give `found`, and the page dims while the results sit on a sheet that says how many and where, until it's closed (the rail stays lit and in reach). One that only narrows the list does so in place. `view` is for whole alternative lists. Selected rows put their presses in the search's place. |
 | `Table`, `Heads`, `Tr`, `Th`, `Td`, `TrGroup`, `Sub`, `OnPhone`, `RowActions`, `RowPresses`, `RowCheck` | The only way to show a list. Unread mail has a faint tint. Hover and selection are stronger, keyboard focus strongest. `RowPresses` shows the time and, on hover, icon presses with the label (`lead`) first. `RowCheck` is a check alone. `dense` makes one-line rows (Inbox). Every table has `Heads`. `TrGroup` heads a run of rows (a day). |
 | `Pager`, `More` | Newer/Older under a long list (page in the address); `More` loads the next page on scroll. |
 | `Empty`, `Loading`, `Blank` | An empty list says what would fill it; `Empty art` is a doodle, only where empty is good news. `Loading` draws a row's real cells with `Blank`s. |
@@ -116,13 +116,13 @@ Tokens and role classes are in `web/src/index.css`.
 
 Every part has an answer for a phone before it's added.
 
-- **A row keeps only what identifies it.** Figures, dates and anything that can't be taken back go to the panel it opens, so a thumb can't remove something by brushing a row. Mail rows are the exception: three lines as in a mail app, sender and time, subject, preview; newest first under Today, Yesterday, This week, Last week and each month.
+- **A row keeps only what identifies it.** Figures, dates and anything that can't be taken back go to the panel it opens, so a thumb can't remove something by brushing a row. Mail rows are the exception: three lines as in a mail app, sender and time, subject, preview; newest first under Today, Yesterday, This week, Last week and each month (search results have no such heads).
 - **The masthead** holds the menu button and the list's search, hides on scroll down and returns on scroll up. The menu slides in from the left with the sections, Mild's status line, the account and the mailbox switch.
 - **The tab bar** has the sections and Compose in the middle (Labels is in the menu). It's hidden while a message or search is open.
 - **Tooltips, hover cards and chart hovers** aren't shown.
 - **Panels and dialogs** cover the screen; a popover is a sheet from the bottom.
 - **The reader** has no masthead: its bar on top, presses along the bottom under the thumb.
-- **Search** replaces the menu with Back. Only the filter button opens the filters, so the first result stays in reach. Holding a row selects it.
+- **Search** replaces the menu with Back, and what it finds fills the screen on the lighter surface. Only the filter button opens the filters, so the first result stays in reach. Holding a row selects it.
 - **Tables** drop `phone="hide"` columns into an `OnPhone` line under the first.
 - **Anything pressed is at least 44px** on a touch screen.
 - **The installed app** reaches under the status bar; parts that meet a screen edge pad by `--safe-top` and the rest.

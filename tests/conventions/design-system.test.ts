@@ -124,6 +124,7 @@ describe('as little chrome as it takes', () => {
     'select.tsx',
     'people-list.tsx',
     'search-input.tsx',
+    'search-sheet.tsx',
     'mention-list.tsx',
     'toast.tsx',
     'hover-card.tsx',
@@ -282,7 +283,7 @@ test('every part is on the specimen page', () => {
 
 test('keys are for working through a list, and screens bind none of their own', () => {
   // Keys kept spreading to every list and step because the parts allowed them. Only these lists are worked through one item after another.
-  const LISTS = new Set(['views/suggestions.tsx', 'components/mail-log.tsx', 'views/inbox/index.tsx']);
+  const LISTS = new Set(['views/suggestions.tsx', 'components/mail-log.tsx', 'views/inbox/index.tsx', 'views/inbox/results.tsx']);
   const failures = SCREENS.flatMap((path) => {
     const source = readFileSync(path, 'utf8');
     const file = relative(WEB, path);

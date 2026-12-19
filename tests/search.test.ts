@@ -10,7 +10,7 @@ import { indexKept, keepText, recordKept, searchDue } from '../src/store/kept.ts
 import { recordLabels, recordSync } from '../src/store/messages.ts';
 import { setMail } from '../src/store/preferences.ts';
 import { mailBodies } from '../src/store/query.ts';
-import { foundWords, indexTerms, matches, messageTerms, readOf, searchOf, wordsOf } from '../src/store/search.ts';
+import { excerptOf, foundWords, indexTerms, matches, messageTerms, readOf, searchOf, wordsOf } from '../src/store/search.ts';
 import type { Sql } from '../src/store/sql.ts';
 import { runOnce } from '../src/work/run.ts';
 import { connectGmail, fakeGoogle, freshStore, personWith, raw } from './fixtures.ts';
@@ -97,6 +97,15 @@ describe('Inbox’s search', () => {
       ['news', 'inbox'],
       ['roof', 'inbox'],
     ]);
+  });
+
+  it('gives the part of the text it found, of the newest message it found it in, and nothing for a sender or without a search', async () => {
+    const excerpts = async (q: string) => plain(await listThreads(db, scope, { q })).threads.map((t) => t.excerpt);
+    // The newer message has it in its subject alone.
+    expect(await excerpts('quote')).toEqual([null]);
+    expect(await excerpts('roof')).toEqual(['Here is the quote for the roof.']);
+    expect(await excerpts('lovelace')).toEqual([null]);
+    expect(await excerpts('')).toEqual([null, null]);
   });
 
   it('looks past the inbox, saying where the conversation is, but not into spam or trash', async () => {
@@ -342,6 +351,21 @@ describe('Gmail’s operators', () => {
     expect(searchOf('older_than:1y', now)?.before).toBe(now - 365 * 86_400_000);
     expect(searchOf('label:"Cold outreach"', now)?.label).toEqual(['Cold outreach']);
     expect(found('lunch:plans')).toBe(true);
+  });
+
+  it('show the part of a long text the search found, and none when something else was found', () => {
+    const text =
+      'Glad you like the second version.\nI will send the final files tonight, and once you have\nchecked them the Café invoice for the second half.';
+    const at = (typed: string) => excerptOf(text, searchOf(typed)!);
+    expect(at('second')).toMatch(/^Glad you like the second version\. I will/);
+    expect(at('invo')).toBe('…and once you have checked them the Café invoice for the second half.');
+    expect(at('cafe')).toContain('Café invoice');
+    // The phrase, not the first of its words.
+    expect(at('"second half"')).toMatch(/^….*the second half\.$/);
+    expect(at('from:glad')).toBeNull();
+    expect(at('from:ada invoice')).toContain('invoice');
+    expect(at('roof')).toBeNull();
+    expect(at('is:unread -second')).toBeNull();
   });
 
   it('mark the words found by, not those a search leaves out', () => {

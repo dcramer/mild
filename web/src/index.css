@@ -120,6 +120,8 @@
   /* What a control is filled with, in place of an outline. */
   --fill: color-mix(in oklab, var(--foreground) 16%, transparent);
   --fill-strong: color-mix(in oklab, var(--foreground) 30%, transparent);
+  /* A list's search, in its bar: opaque, since it stays lit over the page it dims. */
+  --field: #32322f;
   /* Unread mail stays quieter than hover, selection and keyboard focus. */
   --row-unread: color-mix(in oklab, var(--foreground) 5%, transparent);
   --row: color-mix(in oklab, var(--foreground) 10%, transparent);

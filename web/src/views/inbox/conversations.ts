@@ -23,17 +23,17 @@ const COPY_PAGE = 100;
 const FIRST_DRAWN = 30;
 const NONE: readonly Found[] = [];
 
-/**
- * The conversations Inbox lists, but those a press took off it, and whether they are still coming. The inbox is drawn
- * from the copy in this browser; a search, or what Ask made of one, looks through all the mail Mild keeps, which only the
- * server can.
- */
-export function useConversations({
+/** `listed` but the conversations a press took off it. */
+function useLeft(hidden: ReadonlySet<string>) {
+  const pressed = useOutbox().hidden;
+  return (listed: readonly Listed[]) => listed.filter((t) => !hidden.has(threadKey(t)) && !pressed.has(copiedKey(t.accountId, t.threadId)));
+}
+
+/** The conversations in the inbox, drawn from the copy in this browser, and whether they are still coming. */
+export function useInbox({
   on,
   label,
   unread,
-  q,
-  ask,
   mailbox,
   hidden,
   rowOf,
@@ -41,18 +41,12 @@ export function useConversations({
   on: boolean;
   label: string;
   unread: string;
-  q: string;
-  ask: Pick<ReturnType<typeof useAsk>, 'query' | 'narrowed'>;
   mailbox: string;
   hidden: ReadonlySet<string>;
   rowOf: (row: Copied | MailThread) => Listed;
 }) {
-  const query = { label, q, unread: unread === '1', ...ask.query } as const;
-  const started = useStarted();
-  const local = on && started && q === '' && !ask.narrowed;
-  // Asked only once the page has started: until then it cannot say whether the copy will draw the list.
-  const server = on && started && !local;
-  const pages = useMailThreads(server, query, ask.query);
+  const local = useStarted() && on;
+  const left = useLeft(hidden);
   const [reach, setReach] = useState(COPY_PAGE);
   const copy = useLiveQuery({
     query: (from) => {
@@ -80,13 +74,47 @@ export function useConversations({
   useEffect(() => {
     if (some && drawing === FIRST_DRAWN) startTransition(() => setDrawing(Infinity));
   }, [some, drawing]);
-  const more = local ? (copied?.length ?? 0) > reached && drawing > reached : pages.more;
-  const listed: Listed[] = local ? (copied ?? []).slice(0, Math.min(reached, drawing)).map(rowOf) : pages.pages.flatMap((page) => page.threads).map(rowOf);
-  const pressed = useOutbox().hidden;
-  const threads = listed.filter((t) => !hidden.has(threadKey(t)) && !pressed.has(copiedKey(t.accountId, t.threadId)));
-  // An empty list is nothing only once the copy is whole, and drawn: the deferred list may still be behind it.
-  const waiting = local ? !copy.isReady || (threads.length === 0 && (!whole || deferred !== copy.data)) : !server || pages.loading;
-  // What the search found by, to mark in what it found.
-  const found = local ? NONE : (pages.pages[0]?.found ?? NONE);
-  return { local, threads, found, waiting, more, next: local ? () => setReach((r) => r + COPY_PAGE) : pages.next, error: pages.error };
+  const threads = left((copied ?? []).slice(0, Math.min(reached, drawing)).map(rowOf));
+  return {
+    threads,
+    // An empty list is nothing only once the copy is whole, and drawn: the deferred list may still be behind it.
+    waiting: !local || !copy.isReady || (threads.length === 0 && (!whole || deferred !== copy.data)),
+    more: (copied?.length ?? 0) > reached && drawing > reached,
+    next: () => setReach((r) => r + COPY_PAGE),
+  };
+}
+
+/**
+ * What a search, or what Ask made of one, found in all the mail Mild keeps, which only the server can look through, and
+ * the words it found by. Asks nothing while there is none (`on`).
+ */
+export function useResults({
+  on,
+  label,
+  unread,
+  q,
+  ask,
+  hidden,
+  rowOf,
+}: {
+  on: boolean;
+  label: string;
+  unread: string;
+  q: string;
+  ask: Pick<ReturnType<typeof useAsk>, 'query'>;
+  hidden: ReadonlySet<string>;
+  rowOf: (row: MailThread) => Listed;
+}) {
+  // Asked only once the page has started, which is when the address is read.
+  const server = useStarted() && on;
+  const pages = useMailThreads(server, { label, q, unread: unread === '1', ...ask.query }, ask.query);
+  const left = useLeft(hidden);
+  return {
+    threads: left(pages.pages.flatMap((page) => page.threads).map(rowOf)),
+    words: pages.pages[0]?.found ?? NONE,
+    waiting: !server || pages.loading,
+    more: pages.more,
+    next: pages.next,
+    error: pages.error,
+  };
 }

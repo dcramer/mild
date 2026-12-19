@@ -229,15 +229,17 @@ export function readOf(m: Searched): Read {
   };
 }
 
+/** Whether `word` is the `i`th of `words`, or the start typed of the last. */
+const isWord = (words: Words, word: string | undefined, i: number) =>
+  word !== undefined && (word === words.words[i] || (words.start && i === words.words.length - 1 && word.startsWith(words.words[i]!)));
+
+/** Where in `read` the phrase `words` starts, or -1. */
+const phraseAt = (read: readonly string[], words: Words) => read.findIndex((_, at) => words.words.every((_, i) => isWord(words, read[at + i], i)));
+
 /** Whether `read`, in one place, has `words`: in order for a phrase, the last perhaps as a start. */
 function holds(read: readonly string[], words: Words): boolean {
-  const is = (word: string | undefined, i: number) =>
-    word !== undefined && (word === words.words[i] || (words.start && i === words.words.length - 1 && word.startsWith(words.words[i]!)));
-  if (words.phrase) {
-    for (let at = 0; at + words.words.length <= read.length; at++) if (words.words.every((_, i) => is(read[at + i], i))) return true;
-    return false;
-  }
-  return words.words.every((_, i) => read.some((word) => is(word, i)));
+  if (words.phrase) return phraseAt(read, words) !== -1;
+  return words.words.every((_, i) => read.some((word) => isWord(words, word, i)));
 }
 
 /** Whether a message, read as `readOf` reads it, matches the words of `search`; its other filters are in its record. */
@@ -248,6 +250,30 @@ export function matches(read: Read, search: Search): boolean {
     return holds(Object.values(read).flat(), words);
   };
   return search.clauses.every((clause) => clause.either.some(has) !== clause.not);
+}
+
+/** A row's worth of text, two lines on a phone, and how much of it comes before the match, which must show on a desktop's one line. */
+const EXCERPT_CHARS = 240;
+const BEFORE_MATCH_CHARS = 45;
+
+/** The part of a message's `text`, on one line, where `search` first finds it, or null when it was found by something else: its sender, its subject. */
+export function excerptOf(text: string, search: Search): string | null {
+  const line = text.replace(/\s+/g, ' ').trim();
+  const runs = [...line.matchAll(/[\p{L}\p{N}\p{M}]+/gu)];
+  const read = runs.map((run) => wordsOf(run[0])[0] ?? '');
+  const places = search.clauses
+    .filter((c) => !c.not)
+    .flatMap((c) => c.either)
+    .filter((words) => words.field === null)
+    .map((words) => (words.phrase ? phraseAt(read, words) : read.findIndex((word) => words.words.some((_, i) => isWord(words, word, i)))))
+    .filter((at) => at !== -1);
+  if (places.length === 0) return null;
+  const { index } = runs[Math.min(...places)]!;
+  if (index <= BEFORE_MATCH_CHARS) return line.slice(0, EXCERPT_CHARS);
+  // From the start of a word, where one starts in reach.
+  const space = line.indexOf(' ', index - BEFORE_MATCH_CHARS);
+  const from = space !== -1 && space < index ? space + 1 : index;
+  return `…${line.slice(from, from + EXCERPT_CHARS)}`;
 }
 
 /**

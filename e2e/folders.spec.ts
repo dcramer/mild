@@ -63,7 +63,7 @@ test.describe('with Inbox on', () => {
     await path(page).toBe('/sent');
     await expect(folderRow(page, 'Gutters')).toBeVisible();
     await page.getByRole('searchbox', { name: 'Search sent' }).fill('nothing like it');
-    await expect(page.getByText('No mail matches.')).toBeVisible();
+    await expect(page.getByText('No results in Sent')).toBeVisible();
 
     await sections(page).getByRole('link', { name: 'Drafts' }).click();
     await path(page).toBe('/drafts');

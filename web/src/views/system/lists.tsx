@@ -57,6 +57,7 @@ export function Lists({
   const [made, setMade] = useState('');
   const [offset, setOffset] = useState(0);
   const [searching, setSearching] = useState(false);
+  const matching = ROWS.filter((row) => `${row.sender} ${row.subject}`.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <>
       <Section title="Page header and section" meta="the top of a page about one thing, and the parts under it; the second narrowed to one mailbox">
@@ -217,7 +218,7 @@ export function Lists({
 
       <Section
         title="Rows to select"
-        meta="dense: a line of small type each; a check on each row (X on the one the keys are on), which fills it, and with Shift every row from the check pressed before; what to do with them takes the search's place, with a check that selects every row and a menu for what is seldom wanted; pointed at, a row's presses take its time's place; more rows load as the end is reached; AI search turns a description into filters"
+        meta="dense: a line of small type each; a check on each row (X on the one the keys are on), which fills it, and with Shift every row from the check pressed before; what to do with them takes the search's place, with a check that selects every row and a menu for what is seldom wanted; pointed at, a row's presses take its time's place; more rows load as the end is reached; AI search turns a description into filters; a search opens over the list, which dims"
       >
         <Sheet className="p-5">
           <ListPage title="Inbox">
@@ -233,8 +234,38 @@ export function Lists({
                   },
                   busy: searching,
                 },
-                ...(search ? { results: { waiting: searching, total: ROWS.length, more: false } } : {}),
               }}
+              found={
+                search
+                  ? {
+                      place: 'all mail',
+                      waiting: searching,
+                      total: matching.length,
+                      more: false,
+                      rows:
+                        searching || matching.length === 0 ? null : (
+                          <Table dense>
+                            <Heads>
+                              <Th>From</Th>
+                              <Th phone="hide">Subject</Th>
+                            </Heads>
+                            <tbody>
+                              {matching.map((row) => (
+                                <Tr key={row.address} onOpen={() => setPanel(true)}>
+                                  <Td className="whitespace-nowrap">
+                                    <Marked text={row.sender} term={search} />
+                                  </Td>
+                                  <Td phone="hide" className="w-full">
+                                    <Marked text={row.subject} term={search} />
+                                  </Td>
+                                </Tr>
+                              ))}
+                            </tbody>
+                          </Table>
+                        ),
+                    }
+                  : null
+              }
               selected={{
                 count: picked.size,
                 clear: () => setPicked(new Set()),

@@ -8,7 +8,7 @@ import { outcomeName, sureness } from '@/lib/words.ts';
 import { plural } from '@/lib/format.ts';
 import { threadKey } from '@/lib/rows.ts';
 import { reveal } from '@/lib/reveal.ts';
-import { type Did, Meter, useToast } from '@/system';
+import { type Did, type Found, Marked, Meter, useToast } from '@/system';
 
 /**
  * A conversation as a press on it needs it, and the label its row shows with that label's own action, which Archive and
@@ -105,14 +105,16 @@ export function useMailPress(): {
   };
 }
 
+const NONE: readonly Found[] = [];
+
 /** One who wrote in a conversation: their name, or their address; the reader as "me", with no address. */
 export type Writer = { name: string; address: string | null };
 
 /**
  * Who wrote in a conversation, as a mail app lists them: one name whole, several by first name. Each but the reader
- * opens their card on hover, since a name alone could be anyone.
+ * opens their card on hover, since a name alone could be anyone. `found`: the words a search found them by, marked.
  */
-export function WhoWrote({ writers }: { writers: readonly Writer[] }) {
+export function WhoWrote({ writers, found = NONE }: { writers: readonly Writer[]; found?: readonly Found[] }) {
   const short = (name: string) => (writers.length === 1 ? name : name.includes('@') ? name.split('@')[0] : name.split(/\s+/)[0]);
   return writers.map((w, index) => (
     <Fragment key={w.address ?? ''}>
@@ -121,7 +123,7 @@ export function WhoWrote({ writers }: { writers: readonly Writer[] }) {
         short(w.name)
       ) : (
         <SenderName address={w.address} name={w.name === w.address ? null : w.name}>
-          {short(w.name)}
+          <Marked text={short(w.name) ?? ''} words={found} />
         </SenderName>
       )}
     </Fragment>

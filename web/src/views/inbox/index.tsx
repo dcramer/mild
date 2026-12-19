@@ -4,7 +4,6 @@ import { type ReactNode, useContext, useEffect } from 'react';
 import { RuleDialog } from '@/components/rule-dialog.tsx';
 import { standingStart } from '@/lib/rule-start.ts';
 import type { AnswerLabel } from '@/components/answer.tsx';
-import { ErrorNote } from '@/components/bits.tsx';
 import { useAsk } from '@/components/ask.tsx';
 import { InboxOff } from '@/components/inbox-switch.tsx';
 import { useAnswersBegun } from '@/components/drafts.tsx';
@@ -40,11 +39,12 @@ import {
 import { useManage, useSuggestions, readTopAhead } from '@/lib/api/reads.ts';
 import { useFreshness } from '@/components/status.tsx';
 import { checkGmail, lastChecked } from '@/lib/check.ts';
-import { useConversations } from './conversations.ts';
+import { useInbox, useResults } from './conversations.ts';
 import { useHands } from './hands.ts';
 import { type Listed, byPeriod, newest, useRows } from './listed.ts';
 import { ProposalRow } from './proposal-row.tsx';
 import { OlderMail } from './older.tsx';
+import { Results } from './results.tsx';
 import { ThreadRow } from './thread-row.tsx';
 
 const NO_LABELS: readonly AnswerLabel[] = [];
@@ -67,8 +67,11 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const labels = manage.data?.labels ?? NO_LABELS;
   const { names, rowOf } = useRows(manage.data);
   const begun = useAnswersBegun();
-  const list = useConversations({ on, label, unread, q, ask, mailbox, hidden, rowOf });
-  const { local, threads } = list;
+  const searching = q !== '' || ask.narrowed;
+  const inbox = useInbox({ on, label, unread, mailbox, hidden, rowOf });
+  const results = useResults({ on: on && searching, label, unread, q, ask, hidden, rowOf });
+  // What the keys, the checks and the reader go through: what a search found is over the inbox, which is out of reach.
+  const { threads } = searching ? results : inbox;
   const mail = useMailPress();
   // The label each row shows, with its own action: Archive and Spam give it, however sure Mild was.
   const labelled = (rows: readonly Listed[]) =>
@@ -81,10 +84,10 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
   const { ruling, stopRuling } = mail;
   const proposals = (suggestions.data?.proposals ?? []).filter((p) => !hidden.has(proposalKey(p)));
   const now = useNow();
-  const periods = byPeriod(threads, now);
+  const periods = byPeriod(inbox.threads, now);
   const refs = threads.map((t) => ({ ...newest(t), subject: t.subject, threadId: t.threadId }));
   useEffect(() => readTopAhead(refs));
-  useEffect(() => keepFound(q, list.found), [q, list.found]);
+  useEffect(() => keepFound(q, results.words), [q, results.words]);
   const offered = useSearchSuggestions(typed);
   const { selected, setSelected, hands } = useHands({ threads, refs, press, block, opened: () => rememberSearch(q) });
   const chosen = threads.filter((t) => selected.has(threadKey(t)));
@@ -92,149 +95,165 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
 
   const checked = lastChecked(manage.data?.accounts ?? []);
   const { late } = useFreshness(manage.data?.accounts ?? []);
-  const searching = q !== '' || ask.narrowed;
-  const waiting = list.waiting || !manage.data || ask.busy;
-  useShown('Inbox rows', !waiting, { rows: threads.length, from: local ? 'copy' : 'server' });
+  const looking = results.waiting || !manage.data || ask.busy;
+  const waiting = inbox.waiting || !manage.data;
+  useShown('Inbox rows', searching ? !looking : !waiting, { rows: threads.length, from: searching ? 'server' : 'copy' });
 
   if (manage.data && !on) return <InboxOff />;
 
-  const placeholder = searching ? null : loadingRows;
   const narrowed = label !== '' || unread === '1';
   return (
-    <PullToRefresh
-      onRefresh={async () => (await checkGmail(), 'Up to date')}
-      busy="Checking Gmail"
-      look={late}
-      idle={
-        checked === null ? (
-          'Pull to check Gmail'
-        ) : (
-          <>
-            {late ? 'Last checked' : 'Checked'} <Ago at={checked} />
-          </>
-        )
-      }
-    >
-      <ListView
-        search={{
-          value: typed,
-          onChange: (text) => {
-            ask.reset();
-            setTyped(text);
-          },
-          onSubmit: () => {
-            ask.reset();
-            submit();
-          },
-          onExit: () => {
-            ask.reset();
-            setTyped('');
-            if (ask.narrowed) setParams({ from: '', domain: '', since: '' });
-          },
-          placeholder: 'Search mail',
-          ask: {
-            onAsk: () => {
-              submit();
-              ask.ask(typed.trim());
-            },
-            busy: ask.busy,
-          },
-          ...(searching && !list.error ? { results: { waiting, total: threads.length, more: list.more } } : {}),
-          suggestions: offered,
-        }}
-        filters={{
-          active: [
-            ...(label === '' ? [] : [{ label: `Label: ${names.get(label) ?? label}`, clear: () => setLabel('') }]),
-            ...(unread === '1' ? [{ label: 'Unread', clear: () => setUnread('') }] : []),
-            ...ask.active,
-          ],
-          panel: (
+    <>
+      {ruling ? <RuleDialog labels={labels} start={standingStart({ address: ruling }, 'blocked')} onClose={stopRuling} /> : null}
+      <PullToRefresh
+        onRefresh={async () => (await checkGmail(), 'Up to date')}
+        busy="Checking Gmail"
+        look={late}
+        idle={
+          checked === null ? (
+            'Pull to check Gmail'
+          ) : (
             <>
-              <FilterGroup label="Label" value={label} options={[['', 'Any'] as const, null, ...inboxFirst(names)]} onChange={setLabel} />
-              <Check checked={unread === '1'} onChange={(next) => setUnread(next ? '1' : '')}>
-                Unread
-              </Check>
+              {late ? 'Last checked' : 'Checked'} <Ago at={checked} />
             </>
-          ),
-        }}
-        selected={{
-          count: chosen.length,
-          clear: () => setSelected(new Set()),
-          all: { total: threads.length, select: () => setSelected(new Set(threads.map(threadKey))) },
-          actions: [
-            { label: 'Archive', key: 'Shift+e', onPress: () => act('archive') },
-            { label: 'Spam', key: '!', onPress: () => act('spam') },
-            { label: chosen.length === 1 ? 'Block sender' : 'Block senders', key: 'Shift+b', onPress: () => block(chosen, () => setSelected(new Set())) },
-            { label: 'Mute', key: 'Shift+m', onPress: () => act('mute') },
-            { label: 'Mark read', key: 'Shift+i', onPress: () => act('read'), tucked: true },
-            { label: 'Mark unread', key: 'Shift+u', onPress: () => act('unread'), tucked: true },
-          ],
-          thumbs: [
-            { label: 'Archive', icon: <ArchiveIcon />, onPress: () => act('archive') },
-            { label: 'Mute', icon: <BellOffIcon />, onPress: () => act('mute') },
-            chosen.some((t) => t.unread)
-              ? { label: 'Read', icon: <MailOpenIcon />, onPress: () => act('read') }
-              : { label: 'Unread', icon: <MailIcon />, onPress: () => act('unread') },
-            { label: 'Spam', icon: <ShieldAlertIcon />, onPress: () => act('spam') },
-            { label: 'Block', icon: <BanIcon />, onPress: () => block(chosen, () => setSelected(new Set())) },
-          ],
-        }}
+          )
+        }
       >
-        {ruling ? <RuleDialog labels={labels} start={standingStart({ address: ruling }, 'blocked')} onClose={stopRuling} /> : null}
-        {list.error ? <ErrorNote message={list.error} /> : null}
-        <Failure>{ask.error}</Failure>
-        {ask.said ? (
-          <Note>
-            <p>{ask.said}</p>
-          </Note>
-        ) : null}
-        {list.error && threads.length === 0 ? null : waiting ? (
-          placeholder
-        ) : threads.length === 0 ? (
-          <Empty>{searching ? 'No mail matches.' : narrowed ? 'Nothing in your inbox matches.' : 'Nothing is in your inbox.'}</Empty>
-        ) : (
-          <>
-            <Table keys dense>
-              <Heads>
-                <Th phone="hide">Select</Th>
-                <Th>From</Th>
-                <Th phone="hide">Subject</Th>
-                <Th phone="hide">Received</Th>
-              </Heads>
-              {/* Not something the search found. */}
-              {proposals.length > 0 && q === '' && !ask.narrowed ? (
-                <tbody className="phone:[html:has([data-searching])_&]:hidden">
-                  {proposals.map((p) => (
-                    <ProposalRow key={p.id} proposal={p} labels={labels} />
-                  ))}
-                </tbody>
-              ) : null}
-              {periods.map(({ title, rows }) => (
-                <tbody key={title ?? ''}>
-                  {title ? <TrGroup title={title} span={4} /> : null}
-                  {rows.map((thread) => (
-                    <ThreadRow
-                      key={threadKey(thread)}
-                      thread={thread}
-                      labels={labels}
-                      selected={selected.has(threadKey(thread))}
-                      begun={thread.messageIds.some((id) => begun?.has(id))}
-                      hands={hands}
-                      found={list.found}
-                    />
-                  ))}
-                </tbody>
-              ))}
-            </Table>
-            {list.more ? <More onReach={list.next} /> : null}
-          </>
-        )}
-        {/* What Inbox keeps the text of is searched first; Gmail is asked for what is older only once that has run out. */}
-        {q !== '' && q === typed.trim() && !waiting && !list.error && !list.more && manage.data?.mailWindow !== 'all' ? (
-          <OlderMail key={q} q={q} words={list.found} rowOf={rowOf} />
-        ) : null}
-      </ListView>
-    </PullToRefresh>
+        <ListView
+          search={{
+            value: typed,
+            onChange: (text) => {
+              ask.reset();
+              setTyped(text);
+            },
+            onSubmit: () => {
+              ask.reset();
+              submit();
+            },
+            onExit: () => {
+              ask.reset();
+              setTyped('');
+              if (ask.narrowed) setParams({ from: '', domain: '', since: '' });
+            },
+            placeholder: 'Search mail',
+            ask: {
+              onAsk: () => {
+                submit();
+                ask.ask(typed.trim());
+              },
+              busy: ask.busy,
+            },
+            suggestions: offered,
+          }}
+          found={
+            searching
+              ? {
+                  place: 'all mail',
+                  waiting: looking,
+                  total: threads.length,
+                  more: results.more,
+                  error: results.error,
+                  rows: (
+                    <>
+                      <Failure>{ask.error}</Failure>
+                      {ask.said ? (
+                        <Note>
+                          <p>{ask.said}</p>
+                        </Note>
+                      ) : null}
+                      {!looking && threads.length > 0 ? (
+                        <Results threads={threads} words={results.words} hands={hands} where pick={{ labels, selected, begun }} />
+                      ) : null}
+                      {!looking && results.more ? <More onReach={results.next} /> : null}
+                      {/* What Inbox keeps the text of is searched first; Gmail is asked for what is older only once that has run out. */}
+                      {q !== '' && q === typed.trim() && !looking && !results.error && !results.more && manage.data?.mailWindow !== 'all' ? (
+                        <OlderMail key={q} q={q} words={results.words} rowOf={rowOf} />
+                      ) : null}
+                    </>
+                  ),
+                }
+              : null
+          }
+          filters={{
+            active: [
+              ...(label === '' ? [] : [{ label: `Label: ${names.get(label) ?? label}`, clear: () => setLabel('') }]),
+              ...(unread === '1' ? [{ label: 'Unread', clear: () => setUnread('') }] : []),
+              ...ask.active,
+            ],
+            panel: (
+              <>
+                <FilterGroup label="Label" value={label} options={[['', 'Any'] as const, null, ...inboxFirst(names)]} onChange={setLabel} />
+                <Check checked={unread === '1'} onChange={(next) => setUnread(next ? '1' : '')}>
+                  Unread
+                </Check>
+              </>
+            ),
+          }}
+          selected={{
+            count: chosen.length,
+            clear: () => setSelected(new Set()),
+            all: { total: threads.length, select: () => setSelected(new Set(threads.map(threadKey))) },
+            actions: [
+              { label: 'Archive', key: 'Shift+e', onPress: () => act('archive') },
+              { label: 'Spam', key: '!', onPress: () => act('spam') },
+              { label: chosen.length === 1 ? 'Block sender' : 'Block senders', key: 'Shift+b', onPress: () => block(chosen, () => setSelected(new Set())) },
+              { label: 'Mute', key: 'Shift+m', onPress: () => act('mute') },
+              { label: 'Mark read', key: 'Shift+i', onPress: () => act('read'), tucked: true },
+              { label: 'Mark unread', key: 'Shift+u', onPress: () => act('unread'), tucked: true },
+            ],
+            thumbs: [
+              { label: 'Archive', icon: <ArchiveIcon />, onPress: () => act('archive') },
+              { label: 'Mute', icon: <BellOffIcon />, onPress: () => act('mute') },
+              chosen.some((t) => t.unread)
+                ? { label: 'Read', icon: <MailOpenIcon />, onPress: () => act('read') }
+                : { label: 'Unread', icon: <MailIcon />, onPress: () => act('unread') },
+              { label: 'Spam', icon: <ShieldAlertIcon />, onPress: () => act('spam') },
+              { label: 'Block', icon: <BanIcon />, onPress: () => block(chosen, () => setSelected(new Set())) },
+            ],
+          }}
+        >
+          {waiting ? (
+            loadingRows
+          ) : inbox.threads.length === 0 ? (
+            <Empty>{narrowed ? 'Nothing in your inbox matches.' : 'Nothing is in your inbox.'}</Empty>
+          ) : (
+            <>
+              <Table keys={!searching} dense>
+                <Heads>
+                  <Th phone="hide">Select</Th>
+                  <Th>From</Th>
+                  <Th phone="hide">Subject</Th>
+                  <Th phone="hide">Received</Th>
+                </Heads>
+                {proposals.length > 0 ? (
+                  <tbody className="phone:[html:has([data-searching])_&]:hidden">
+                    {proposals.map((p) => (
+                      <ProposalRow key={p.id} proposal={p} labels={labels} />
+                    ))}
+                  </tbody>
+                ) : null}
+                {periods.map(({ title, rows }) => (
+                  <tbody key={title ?? ''}>
+                    {title ? <TrGroup title={title} span={4} /> : null}
+                    {rows.map((thread) => (
+                      <ThreadRow
+                        key={threadKey(thread)}
+                        thread={thread}
+                        labels={labels}
+                        selected={!searching && selected.has(threadKey(thread))}
+                        begun={thread.messageIds.some((id) => begun?.has(id))}
+                        hands={hands}
+                      />
+                    ))}
+                  </tbody>
+                ))}
+              </Table>
+              {inbox.more ? <More onReach={inbox.next} /> : null}
+            </>
+          )}
+        </ListView>
+      </PullToRefresh>
+    </>
   );
 }
 

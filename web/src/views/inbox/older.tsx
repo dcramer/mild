@@ -1,15 +1,12 @@
 'use client';
 import { useState } from 'react';
-import type { AnswerLabel } from '@/components/answer.tsx';
 import { rememberSearch } from '@/components/search-suggestions.tsx';
 import { type MailThread, api } from '@/lib/api/endpoints.ts';
-import { threadKey } from '@/lib/rows.ts';
-import { Button, Failure, type Found, Heads, Table, Th, TrGroup } from '@/system';
+import { Button, Failure, type Found } from '@/system';
 import { useHands } from './hands.ts';
 import { type Listed, newest } from './listed.ts';
-import { ThreadRow } from './thread-row.tsx';
+import { Results } from './results.tsx';
 
-const NO_LABELS: readonly AnswerLabel[] = [];
 const nothing = () => {};
 
 /**
@@ -40,26 +37,14 @@ export function OlderMail({ q, words, rowOf }: { q: string; words: readonly Foun
   return (
     <div className="flex flex-col gap-3">
       {threads.length > 0 ? (
-        <Table dense>
-          <Heads>
-            <Th>From</Th>
-            <Th phone="hide">Subject</Th>
-            <Th phone="hide">Received</Th>
-          </Heads>
-          <tbody>
-            <TrGroup title="Older, in Gmail" span={3} />
-            {threads.map((thread) => (
-              <ThreadRow key={threadKey(thread)} thread={thread} labels={NO_LABELS} selected={false} begun={false} hands={hands} found={words} still />
-            ))}
-          </tbody>
-        </Table>
+        <Results threads={threads} words={words} hands={hands} where title="Older, in Gmail" />
       ) : found ? (
         <p className="px-(--gutter) text-muted-foreground">Gmail has nothing older that matches.</p>
       ) : null}
       <Failure>{error}</Failure>
       {more ? (
         <div className="px-(--gutter)">
-          <Button variant="quiet" busy={busy} onClick={() => void ask()}>
+          <Button variant="quiet" className="-ml-3" busy={busy} onClick={() => void ask()}>
             {found === null ? 'Search older mail in Gmail' : 'More from Gmail'}
           </Button>
         </div>

@@ -34,6 +34,7 @@ function listedOf({ conversation: c, unread, newestAt }: Copied, mine: ReadonlyS
     newestAt,
     place: 'inbox',
     preview: last.preview,
+    excerpt: null,
     thinks: c.thinks ? { ...c.thinks, labelName: (c.thinks.labelId && names.get(c.thinks.labelId)) ?? null } : null,
   };
 }

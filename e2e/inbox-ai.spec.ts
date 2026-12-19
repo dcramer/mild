@@ -48,7 +48,7 @@ test.describe('Inbox, with the model', () => {
     await expect(inboxRow(page, 'Your March bill')).toBeVisible();
 
     await search.fill('ready nowhere');
-    await expect(page.getByText('No mail matches.')).toBeVisible();
+    await expect(page.getByText('No results in all mail')).toBeVisible();
   });
 
   test('a late answer cannot replace a newer search', async ({ page }) => {
