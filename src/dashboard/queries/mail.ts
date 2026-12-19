@@ -25,7 +25,7 @@ import type { Sql } from '../../store/sql.ts';
 import { listAccounts } from '../../store/accounts.ts';
 import { listLabels } from '../../store/labels.ts';
 import { hashOf, openEnvelope, openPart } from '../../store/content.ts';
-import { type Search, byWords, fileNames, foundWords, matches, mayMatch, readOf, searchOf } from '../../store/search.ts';
+import { type Search, byWords, excerptOf, fileNames, foundWords, matches, mayMatch, readOf, searchOf } from '../../store/search.ts';
 import { previewOf } from '../../store/kept.ts';
 import { type Scope, within } from '../scope.ts';
 import { Refusal } from '../../refusal.ts';
@@ -247,7 +247,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
     .limit((reading ? SEARCH_REACH : PAGE) + 1);
 
   const scanned = rows.slice(0, reading ? SEARCH_REACH : PAGE);
-  const matched = search && reading ? await confirmed(db, scope, scanned, search, folder) : scanned;
+  const matched = search && reading ? await confirmed(db, scope, scanned, search, folder) : scanned.map((r) => ({ ...r, excerpt: null }));
   const shown = matched.slice(0, PAGE);
   const last = matched.length > PAGE ? shown.at(-1) : rows.length > scanned.length ? scanned.at(-1) : undefined;
   const inThreads = await threadMessages(
@@ -285,6 +285,7 @@ export async function listThreads(db: Sql, scope: Scope, query: ThreadQuery): Pr
         newestAt: r.newestAt,
         place: folder === 'spam' ? 'spam' : r.inInbox ? 'inbox' : r.sent ? 'sent' : 'archived',
         preview: previews.get(`${r.accountId}\n${r.newestId}`) ?? null,
+        excerpt: held(r.excerpt),
         thinks:
           r.decisionId === null
             ? null
@@ -313,7 +314,8 @@ async function labelsNamed(db: Sql, names: readonly string[]): Promise<string[]>
 
 /**
  * The conversations of `rows`, in order, one of whose messages has every word of `search`: the messages the index lets
- * through are opened and their words read, a page and one at a time, until more than a page match.
+ * through are opened and their words read, a page and one at a time, until more than a page match. Each with where the
+ * newest of them was found in its text (`excerptOf`).
  */
 async function confirmed<R extends { accountId: string; threadId: string }>(
   db: Sql,
@@ -321,8 +323,8 @@ async function confirmed<R extends { accountId: string; threadId: string }>(
   rows: readonly R[],
   search: Search,
   folder: MailFolder | undefined,
-): Promise<R[]> {
-  const found: R[] = [];
+): Promise<(R & { excerpt: string | null })[]> {
+  const found: (R & { excerpt: string | null })[] = [];
   for (let start = 0; start < rows.length && found.length <= PAGE; start += PAGE + 1) {
     const batch = rows.slice(start, start + PAGE + 1);
     const wanted = new Set(batch.map((r) => `${r.accountId}\n${r.threadId}`));
@@ -346,22 +348,27 @@ async function confirmed<R extends { accountId: string; threadId: string }>(
           byWords(search) ? isNotNull(mailBodies.messageId) : undefined,
           mayMatch(db, mailBodies.search, mailBodies.searchVersion, search),
         ),
-      );
-    const matched = new Set<string>();
+      )
+      .orderBy(desc(messages.receivedAt), desc(messages.id));
+    const matched = new Map<string, string | null>();
     for (const c of candidates) {
       const key = `${c.accountId}\n${c.threadId}`;
       if (!wanted.has(key) || matched.has(key)) continue;
       const envelope = plain(openEnvelope(db, c.accountId, c.id, { headers: c.headers }));
       const files = plain(openPart(db, c.accountId, c.id, 'attachments', c.attachments));
+      const text = plain(openPart(db, c.accountId, c.id, 'text', c.text)) ?? '';
       const read = readOf({
         ...envelope,
         to: [...envelope.to, ...envelope.cc],
-        text: plain(openPart(db, c.accountId, c.id, 'text', c.text)) ?? '',
+        text,
         files: fileNames(files === null ? null : (JSON.parse(files) as { name: string; cid?: string }[])),
       });
-      if (matches(read, search)) matched.add(key);
+      if (matches(read, search)) matched.set(key, excerptOf(text, search));
     }
-    found.push(...batch.filter((r) => matched.has(`${r.accountId}\n${r.threadId}`)));
+    for (const r of batch) {
+      const excerpt = matched.get(`${r.accountId}\n${r.threadId}`);
+      if (excerpt !== undefined) found.push({ ...r, excerpt });
+    }
   }
   return found;
 }

@@ -13,6 +13,8 @@ import { Menu } from './menu.tsx';
 import { Mailbox } from '@/lib/narrowed.ts';
 import { Narrowed } from './mailbox.tsx';
 import { BarSlot, ToBar } from './nav.tsx';
+import { Failure } from './note.tsx';
+import { SearchScrim, SearchSheet } from './search-sheet.tsx';
 import { SearchInput, type Suggestion } from './search-input.tsx';
 import { type Thumb, ThumbBar } from './thumbs.tsx';
 
@@ -118,7 +120,25 @@ interface ListSearch {
   onExit?: () => void;
   ask?: { onAsk: () => void; busy: boolean };
   suggestions?: readonly Suggestion[];
-  results?: { waiting: boolean; total: number; more: boolean };
+}
+
+/** What a search that looks further than the list has found. */
+interface ListFound {
+  /** Where it looked, as "9 results in all mail" ends. */
+  place: string;
+  waiting: boolean;
+  total: number;
+  more: boolean;
+  /** Why it could not look, in the error's words. */
+  error?: string | null;
+  rows: ReactNode;
+}
+
+function resultsSaid({ place, waiting, total, more, error }: ListFound): string {
+  if (error) return `Could not search ${place}`;
+  if (waiting) return `Searching ${place}…`;
+  if (total === 0) return `No results in ${place}`;
+  return `${more ? `${count(total)}+ results` : plural(total, 'result')} in ${place}`;
 }
 
 /**
@@ -136,12 +156,18 @@ interface ListSearch {
  * A desktop names the page only in its rail: the page's own action, and the mailbox it is narrowed to, end the bar,
  * or sit on a line of their own at the top where the list has none.
  *
+ * A search either narrows the list in place, or looks further than it and has `found`, `null` until something is
+ * searched. Then it opens over the list: on a desktop the page dims as soon as the search is typed in, and what it found
+ * is a sheet under the bar, so results are never taken for the list, which is still there, out of reach, until the
+ * search is closed (Esc, the button, or a press on what is dimmed). On a phone they are a screen of their own.
+ *
  * On a phone the search is the top bar (`ToBar`) and the views are tabs under it (`ListHead`). Pressing the search
  * makes it a screen of its own, with Back in place of the menu. Back, or the browser’s, restores the list as it was.
  */
 export function ListView({
   intro,
   search,
+  found,
   view,
   filters,
   selected,
@@ -150,6 +176,7 @@ export function ListView({
   /** What the page shows between its bar and its list. */
   intro?: ReactNode;
   search?: ListSearch;
+  found?: ListFound | null;
   /** Which of a few ways to see the list, as segments at the end of the search bar: "Changed" or "Everything". */
   view?: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void };
   filters?: { panel: ReactNode; active: ActiveFilter[] };
@@ -173,10 +200,10 @@ export function ListView({
   const { actions } = useContext(Views);
   const phone = usePhone() && bar !== undefined;
   const entry = useSearchEntry();
-  const results = search?.results;
-  const searching = phone && search !== undefined && (entry || !!results);
+  const over = found !== undefined;
+  const searching = phone && search !== undefined && (entry || !!found);
   const hasText = !!search?.value.trim();
-  const active = search !== undefined && (entry || hasText || !!results);
+  const active = search !== undefined && (entry || hasText || !!found);
   const choosing = !!selected?.count;
   const exit = () => {
     setOpen(false);
@@ -185,7 +212,7 @@ export function ListView({
     else search?.onChange('');
   };
   const slash = useShortcut('/', 'Search', () => (phone ? phoneInput : desktopInput).current?.focus(), { enabled: !!search && !choosing });
-  const escape = useShortcut('Escape', choosing ? 'Select none' : 'Exit search', selected?.count ? selected.clear : exit, { enabled: active });
+  const escape = useShortcut('Escape', choosing ? 'Select none' : 'Close search', selected?.count ? selected.clear : exit, { enabled: active });
   // The inbox may reuse the focused field and the very row that was selected in the results.
   const leave = useEffectEvent(() => {
     setOpen(false);
@@ -202,12 +229,19 @@ export function ListView({
   const field = (mobile: boolean) => {
     if (!search) return null;
     const input = mobile ? phoneInput : desktopInput;
-    const hasBack = mobile ? searching : active;
+    // A search over the list closes from the sheet it opened.
+    const hasBack = mobile ? searching : active && !over;
     return (
       <div ref={mobile ? topBox : barBox} className={cn('flex min-w-0 flex-1 items-center', mobile ? 'h-full' : 'h-9 pr-2')}>
         {hasBack ? (
-          <Tooltip says={<>Exit search {escape}</>} className="flex shrink-0">
-            <Button variant="quiet" size="icon" aria-label={mobile ? 'Back' : 'Exit search'} className={mobile ? 'size-11 text-base' : 'size-9'} onClick={exit}>
+          <Tooltip says={<>Close search {escape}</>} className="flex shrink-0">
+            <Button
+              variant="quiet"
+              size="icon"
+              aria-label={mobile ? 'Back' : 'Close search'}
+              className={mobile ? 'size-11 text-base' : 'size-9'}
+              onClick={exit}
+            >
               <ArrowLeftIcon aria-hidden />
             </Button>
           </Tooltip>
@@ -275,6 +309,29 @@ export function ListView({
       </div>
     );
   };
+  /** Rows, with what goes beside and under whichever the reader is on (`here`): the filters once opened, the thumbs' presses. */
+  const laidOut = (rows: ReactNode, here: boolean) => (
+    <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', open && here && 'md:grid-cols-[minmax(0,1fr)_15rem]')}>
+      <div className="flex min-w-0 flex-col gap-3 md:order-1">
+        {rows}
+        {/* After the rows, so the room it keeps at the end of the page does not push them down as it comes. */}
+        {here && selected && selected.count > 0 && selected.thumbs ? <ThumbBar thumbs={selected.thumbs} /> : null}
+      </div>
+      {here && panel && filters ? (
+        <aside aria-label="Filters" className="order-first flex flex-col gap-5 md:order-2 md:border-l md:border-dashed md:border-(--rule) md:pl-4">
+          <div className="flex items-center justify-between">
+            <p className="slug text-muted-foreground">Filters</p>
+            {on > 0 ? (
+              <Button variant="quiet" className="-my-1 -mr-2" onClick={() => filters.active.forEach((filter) => filter.clear())}>
+                Clear all
+              </Button>
+            ) : null}
+          </div>
+          {filters.panel}
+        </aside>
+      ) : null}
+    </div>
+  );
   const mailbox = useContext(Mailbox);
   // A desktop's only head: the mailbox and the page's action, at the top of the page, beside the search, or on a line of
   // their own over a list with none.
@@ -330,17 +387,24 @@ export function ListView({
         <ToBar>{field(true)}</ToBar>
       ) : null}
 
-      <div className="flex flex-col gap-3">
+      <div className="group/list flex flex-col gap-3">
+        {over ? <SearchScrim open={!!found} onPress={exit} /> : null}
         {search || filters || view ? (
           // On a phone the search is the top bar: nothing is left here but the filters that are on.
-          <div className={cn('flex flex-col gap-2', search && bar !== undefined && !(on > 0 && !panel) && 'phone:hidden')}>
+          <div
+            className={cn(
+              'flex flex-col gap-2',
+              over && (found ? 'md:relative md:z-40' : 'md:group-has-[[type=search]:focus]/list:relative md:group-has-[[type=search]:focus]/list:z-40'),
+              search && bar !== undefined && !(on > 0 && !panel) && 'phone:hidden',
+            )}
+          >
             <div className="flex items-center gap-3">
-              {/* One bar: the search and the filters share an outline, and nothing is filled until it is used. On a phone they are the top bar. */}
+              {/* One bar: the search and the filters share an outline. On a phone they are the top bar. */}
               <div
                 className={cn(
-                  'flex min-w-0 flex-1 flex-wrap items-stretch rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) focus-within:border-foreground/45 md:flex-nowrap',
+                  'flex min-w-0 flex-1 flex-wrap items-stretch rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) has-[[type=search]:focus]:border-foreground has-[[type=search]:focus]:ring-1 has-[[type=search]:focus]:ring-foreground md:flex-nowrap',
+                  search && 'bg-(--field)',
                   search && bar !== undefined && 'phone:hidden',
-                  active && !choosing && 'bg-(--fill)',
                 )}
               >
                 {selected && selected.count > 0 ? (
@@ -422,30 +486,34 @@ export function ListView({
         )}
         {searching ? null : intro}
 
-        <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', open && 'md:grid-cols-[minmax(0,1fr)_15rem]')}>
-          <div className="flex min-w-0 flex-col gap-3 md:order-1">
-            {results && (results.waiting || results.total > 0) ? (
-              <p role="status" className="px-(--gutter) text-sm text-muted-foreground tabular-nums">
-                {results.waiting ? 'Searching…' : results.more ? `${count(results.total)}+ results` : plural(results.total, 'result')}
-              </p>
-            ) : null}
-            {children}
-            {/* After the rows, so the room it keeps at the end of the page does not push them down as it comes. */}
-            {selected && selected.count > 0 && selected.thumbs ? <ThumbBar thumbs={selected.thumbs} /> : null}
-          </div>
-          {panel && filters ? (
-            <aside aria-label="Filters" className="order-first flex flex-col gap-5 md:order-2 md:border-l md:border-dashed md:border-(--rule) md:pl-4">
-              <div className="flex items-center justify-between">
-                <p className="slug text-muted-foreground">Filters</p>
-                {on > 0 ? (
-                  <Button variant="quiet" className="-my-1 -mr-2" onClick={() => filters.active.forEach((filter) => filter.clear())}>
-                    Clear all
-                  </Button>
-                ) : null}
-              </div>
-              {filters.panel}
-            </aside>
+        {/* As tall as the screen, so the list shows around a short sheet; the list is cut to it, so a long one adds no page under the results. */}
+        <div className={cn(found && 'md:relative md:min-h-[calc(100svh-4.5rem)]')}>
+          {found ? (
+            <SearchSheet>
+              {laidOut(
+                <>
+                  <div className="flex min-h-(--control) items-center justify-between gap-3">
+                    <h2 role="status" className="name tabular-nums">
+                      {resultsSaid(found)}
+                    </h2>
+                    <Button className="phone:hidden" onClick={exit}>
+                      Close search {escape}
+                    </Button>
+                  </div>
+                  <Failure>{found.error}</Failure>
+                  {found.rows}
+                </>,
+                true,
+              )}
+            </SearchSheet>
           ) : null}
+          <div
+            inert={!!found}
+            aria-hidden={!!found || undefined}
+            className={cn(found && 'phone:hidden md:absolute md:inset-x-0 md:top-0 md:h-full md:overflow-y-clip')}
+          >
+            {laidOut(children, !found)}
+          </div>
         </div>
       </div>
     </>

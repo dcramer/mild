@@ -44,12 +44,12 @@ Code: `src/model/ask.ts`, `src/prompts/mail-ask.ts`, `web/src/components/ask.tsx
 
 ## Search
 
-Finds conversations where one message has every word typed, in its text, sender, recipients, subject or file names, ignoring case and accents. The last word may be the start of one. It searches all the mail Mild keeps, except Spam and Trash unless asked (`in:spam`, `in:trash`, `in:anywhere`). Results outside the inbox say Archived or Sent.
+Finds conversations where one message has every word typed, in its text, sender, recipients, subject or file names, ignoring case and accents. The last word may be the start of one. It searches all the mail Mild keeps, except Spam and Trash unless asked (`in:spam`, `in:trash`, `in:anywhere`). Results open over the dimmed inbox, newest first, until the search is closed. Each says why it's there: the words are marked in the sender, the subject and the line of the message that has them (`excerptOf`, `src/store/search.ts`). Those outside the inbox say Archived or Sent.
 
 - **Gmail's operators** work where Mild holds the data (`searchOf`, `src/store/search.ts`): `from:`, `to:`, `cc:`, `bcc:`, `subject:`, `filename:`, `"phrases"`, `OR`, `{a b}`, `-word`, `in:`, `is:unread`/`read`/`starred`/`important`, `has:attachment`, `after:`, `before:`, `newer_than:`, `older_than:`, and `label:` for Mild's labels. Unknown operators are words, as in Gmail.
 - **Enter** searches immediately or takes the highlighted suggestion. Typing and Enter never call the model.
 - **Suggestions** offer operators and people as you type, and the last five searches you opened mail from when empty. Clicking in a query just places the caret. The arrow keys reopen suggestions.
-- **Escape** dismisses suggestions first, then leaves search. Clear keeps the field ready for another query. Back restores the list and filters from before the search.
+- **Escape** dismisses suggestions first, then closes the search, as Close search or a press on the dimmed page does. Clear keeps the field ready for another query. Back restores the list and filters from before the search.
 - **Older mail:** once Mild's copy runs out, and unless Inbox keeps all mail, a press asks Gmail for the same search before the window (`src/work/older.ts`). Headers are recorded; opening one reads it whole and keeps it. What was never opened goes at the next upkeep.
 
 ### The index

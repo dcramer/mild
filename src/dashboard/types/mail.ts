@@ -34,6 +34,8 @@ export const MailThread = z.object({
   place: z.enum(['inbox', ...MAIL_FOLDERS]),
   /** The start of its newest message's text, on one line, where Mild holds it. */
   preview: held.nullable(),
+  /** Where in a message's text a search found it, on one line; null without one, or when it was found by its sender, subject or files. */
+  excerpt: held.nullable(),
   /** Null when Mild has not decided it. */
   thinks: ThreadThinks.nullable(),
 });

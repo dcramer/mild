@@ -16,11 +16,10 @@ import { type Listed, newest } from './listed.ts';
 /** Its newest message read ahead of a press that opens it, which then waits on nothing. */
 const ahead = (t: Listed) => readMessageAhead(t.accountId, newest(t).messageId, true);
 
-/** Where a conversation Inbox's search found is, when that is not the inbox, in front of its subject as Gmail puts a label. */
-function Place({ thread, still }: { thread: Listed; still: boolean }) {
-  if (still || thread.place === 'inbox') return null;
-  return <span className="mr-2 font-normal text-muted-foreground">{thread.place === 'sent' ? 'Sent' : 'Archived'}</span>;
-}
+const NONE: readonly Found[] = [];
+
+/** Where a conversation a search of all mail found is. */
+const PLACE = { inbox: 'Inbox', archived: 'Archived', sent: 'Sent', spam: 'Spam' } as const;
 
 /** One of its messages has files, as Gmail marks a conversation. */
 const Files = ({ thread }: { thread: Listed }) => (thread.files ? <Hint icon={PaperclipIcon} says="Has attachments" /> : null);
@@ -33,6 +32,9 @@ const unplaced = (t: Listed) => t.thinks?.disposition === 'review' && t.thinks.l
  * newest, and when, marked where Mild could not place it; pointed at, its label, Archive, Spam and Block take the time's
  * place. Unread is bold and bright, read is plain and dimmer. On a phone it reads as a mail app's: who and when, the subject, then a line of
  * the text, with no label. `still`, in Archive, Sent or Spam, it only opens: what Inbox's presses do is for mail in the inbox.
+ *
+ * With `found`, a search found it: the subject is over the part of its text the search found, so the row says why it is
+ * there, the words marked in both and in who wrote; `where` says which place it is in too.
  */
 export const ThreadRow = memo(function ThreadRow({
   thread,
@@ -41,11 +43,13 @@ export const ThreadRow = memo(function ThreadRow({
   begun,
   hands,
   found,
+  where = false,
   still = false,
 }: {
   thread: Listed;
-  /** The words a search found it by, marked in its subject and the start of its text. */
-  found: readonly Found[];
+  /** The words a search found it by. */
+  found?: readonly Found[];
+  where?: boolean;
   labels: readonly AnswerLabel[];
   selected: boolean;
   /** A reply or forward of one of its messages is begun. */
@@ -54,7 +58,10 @@ export const ThreadRow = memo(function ThreadRow({
   still?: boolean;
 }) {
   const { press, block } = hands;
+  const words = found ?? NONE;
   const subject = reveal(thread.subject) || '(no subject)';
+  const text = thread.excerpt ?? thread.preview;
+  const said = text ? <Marked text={reveal(text)} words={words} /> : null;
   const { who } = thread;
   const many = thread.messageIds.length > 1 ? <span className="font-normal text-muted-foreground tabular-nums">{thread.messageIds.length}</span> : null;
   const drafted = begun ? (
@@ -65,7 +72,7 @@ export const ThreadRow = memo(function ThreadRow({
   const sender = (
     <>
       <span className="truncate">
-        <WhoWrote writers={who} />
+        <WhoWrote writers={who} found={words} />
         {drafted}
       </span>
       {many}
@@ -88,15 +95,15 @@ export const ThreadRow = memo(function ThreadRow({
       <span className="flex items-baseline gap-3">
         <span className={`flex min-w-0 flex-1 items-baseline gap-1.5 ${thread.unread ? 'name leading-snug' : 'text-supporting'}`}>{sender}</span>
         <span className={`shrink-0 text-sm tabular-nums ${thread.unread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
+          {where && thread.place !== 'inbox' ? <span className="mr-2 font-normal text-muted-foreground">{PLACE[thread.place]}</span> : null}
           <Arrived at={thread.newestAt} />
         </span>
       </span>
       <span className={`truncate ${ink}`}>
-        <Place thread={thread} still={still} />
-        <Marked text={subject} words={found} />
+        <Marked text={subject} words={words} />
       </span>
       <span className="flex items-baseline gap-3 text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate">{thread.preview ? <Marked text={reveal(thread.preview)} words={found} /> : null}</span>
+        <span className={found ? 'line-clamp-2 min-w-0 flex-1' : 'min-w-0 flex-1 truncate'}>{said}</span>
         <Files thread={thread} />
         {!still && unplaced(thread) ? <Hint icon={CircleHelpIcon} says="Unlabelled" tone="look" /> : null}
       </span>
@@ -134,21 +141,27 @@ export const ThreadRow = memo(function ThreadRow({
       </Td>
       <Td phone="hide" className="max-w-0 md:w-full">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate">
-            <Place thread={thread} still={still} />
-            <span className={ink}>
-              <Marked text={subject} words={found} />
-            </span>
-            {thread.preview ? (
-              <span className="text-muted-foreground">
-                {' '}
-                — <Marked text={reveal(thread.preview)} words={found} />
+          {found ? (
+            <span className="min-w-0 py-1">
+              <span className={`block truncate text-base ${ink}`}>
+                <Marked text={subject} words={words} />
               </span>
-            ) : null}
-          </span>
+              <span className="block truncate text-supporting">{said}</span>
+            </span>
+          ) : (
+            <span className="min-w-0 truncate">
+              <span className={ink}>{subject}</span>
+              {said ? <span className="text-muted-foreground"> — {said}</span> : null}
+            </span>
+          )}
           <Files thread={thread} />
         </span>
       </Td>
+      {where ? (
+        <Td phone="hide" quiet>
+          {PLACE[thread.place]}
+        </Td>
+      ) : null}
       {still ? (
         <Td phone="hide" num>
           {when}

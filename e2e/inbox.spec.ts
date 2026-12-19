@@ -1121,7 +1121,7 @@ test.describe('Inbox', () => {
     await param(page, 'q').toBe('order 1042 way');
     await expect(inboxRows(page)).toHaveCount(1);
     await inboxSearch(page).fill('order 1043');
-    await expect(page.getByText('No mail matches.')).toBeVisible();
+    await expect(page.getByText('No results in all mail')).toBeVisible();
 
     await inboxSearch(page).fill('');
     await expect(inboxRows(page)).toHaveCount(19);

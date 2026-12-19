@@ -142,6 +142,7 @@ When David corrects you, fix the mistake and add its rule here. If the rule is a
 | An archive stays off the inbox while its refresh is pending. If Gmail did not confirm the archive, check its labels and tell the person when it failed | `e2e/inbox.spec.ts`, `tests/api/mail.test.ts` |
 | Refocusing a search keeps its results in view. A pending search shows neither a miss nor a different query’s results. Back restores the list as it was | `e2e/search.spec.ts`, `e2e/phone.spec.ts`, `e2e/inbox-ai.spec.ts` |
 | Once Mild has read a message, nothing reads it from Gmail again; Gmail is asked only to change mail, for mail never recorded, and for counts kept 5 minutes | `tests/read-once.test.ts` |
+| A search must be obvious from the whole page, not only its box: results open over the dimmed list, and each marks the words it was found by | `e2e/search.spec.ts` |
 | Module boundaries (above) | `no-restricted-imports`, `.oxlintrc.json` |
 | What's stored encrypted is never drawn on the server: `Confidential` to the page, revealed only in the browser | The type checker; `e2e/page.spec.ts` (no decrypted seed value in any screen's HTML); `client-only` in `web/src/lib/reveal.ts`; lint on `src/plain.ts` and template literals. That a new field is `held` is judgment |
 | Only `web/src/system/` imports Base UI | `no-restricted-imports` |
@@ -166,7 +167,7 @@ When David corrects you, fix the mistake and add its rule here. If the rule is a
 | A keycap is drawn only where pressing that control is the work; an icon alone says its key on hover; row checks and row presses draw none, and nothing reserves room for one | `RowCheck` and `RowPresses` draw none; elsewhere judgment |
 | `mark` and `ink` buttons are never down a list; one `mark` per screen | `tests/conventions/design-system.test.ts` |
 | A sender in a list is `SenderCell` (name, then address) | `tests/conventions/design-system.test.ts` (only `components/sender.tsx` and the reader's message heads use `SenderLink`) |
-| A list of mail shows when each message came, on a phone too: newest first, top right, under Today, Yesterday, This week, Last week and the month | `e2e/for-review.spec.ts` ("On a phone"); other lists judgment |
+| A list of mail shows when each message came, on a phone too: newest first, top right, under Today, Yesterday, This week, Last week and the month (search results are newest first without those heads) | `e2e/for-review.spec.ts` ("On a phone"); other lists judgment |
 | Separate conversations with a faint solid line. Unread mail uses bold text and a slightly lighter row. Check both states with mail from the same sender on desktop and phone | `Tr`, `e2e/inbox.spec.ts` |
 | A sender's name and address and a domain are links wherever shown (outside a link of their own) | Judgment. `SenderLink`, `DomainLink`, `MatchWords` (`web/src/components/sender.tsx`) |
 | Only a part moves; every duration and curve is a named `--motion-…` or `--ease-…`; only transforms, opacity and colours move (a swiped row's height the one exception); reduced motion is one rule; a page moves as a whole only through `moveReader` | `tests/conventions/design-system.test.ts` |

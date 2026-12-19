@@ -26,7 +26,7 @@ test.describe('Search', () => {
       await search.press('Enter');
       await expect(page.getByRole('listbox')).toHaveCount(0);
       await expect(search).not.toBeFocused();
-      await expect(page.getByText('1 result', { exact: true })).toBeVisible();
+      await expect(page.getByText('1 result in all mail', { exact: true })).toBeVisible();
       await expect(inboxRow(page, 'Your March bill')).toBeVisible();
       expect(calls()).toBe(0);
 
@@ -57,16 +57,16 @@ test.describe('Search', () => {
         const asked = page.waitForRequest('**/api/mail/threads**');
         await searchInbox(page, '1042');
         await asked;
-        await expect(page.getByText('Searching…')).toBeVisible();
+        await expect(page.getByText('Searching all mail…')).toBeVisible();
         await expect(page.getByLabel('Loading')).toHaveCount(0);
-        await expect(page.getByText('No mail matches.')).toHaveCount(0);
+        await expect(page.getByText('No results in all mail')).toHaveCount(0);
         await expect(older).toHaveCount(0);
       } finally {
         pending.resolve();
       }
       await expect(inboxRow(page, 'Your order has shipped')).toBeVisible();
       await expect(older).toBeVisible();
-      await expect(page.getByText('Searching…')).toHaveCount(0);
+      await expect(page.getByText('Searching all mail…')).toHaveCount(0);
 
       const next = Promise.withResolvers<void>();
       await page.route('**/api/mail/threads**', async (route) => {
@@ -75,13 +75,35 @@ test.describe('Search', () => {
       });
       try {
         await searchInbox(page, 'bill');
-        await expect(page.getByText('Searching…')).toBeVisible();
+        await expect(page.getByText('Searching all mail…')).toBeVisible();
         await expect(inboxRows(page)).toHaveCount(0);
         await expect(older).toHaveCount(0);
       } finally {
         next.resolve();
       }
       await expect(inboxRow(page, 'Your March bill')).toBeVisible();
+    });
+
+    test('opens over the inbox, says why each row is there, and a press on what is dimmed closes it', async ({ page }) => {
+      await page.goto('/inbox');
+      await expect(inboxRows(page)).toHaveCount(19);
+      const sheet = page.getByRole('region', { name: 'Search results' });
+      // Far into the text of the message, which the row would not otherwise show.
+      await searchInbox(page, 'look');
+      await expect(sheet.getByRole('row').filter({ hasText: 'Re: Fix the release script' })).toContainText(/…\S.*Could you take a look\?/);
+      await expect(sheet.locator('mark').filter({ visible: true })).toHaveText(['look']);
+      await searchInbox(page, 'lovelace');
+      await expect(sheet.locator('mark').filter({ visible: true })).toHaveText(['Lovelace', 'Lovelace']);
+      await expect(sheet.getByRole('cell', { name: 'Inbox', exact: true })).toHaveCount(2);
+      // The inbox is still under it, but nothing in it can be reached.
+      await expect(page.getByText('This week in widgets').filter({ visible: true })).toHaveCount(1);
+      await expect(inboxRows(page)).toHaveCount(2);
+
+      await page.mouse.click(page.viewportSize()!.width - 4, 4);
+      await query(page).toBe('');
+      await expect(sheet).toHaveCount(0);
+      await expect(inboxSearch(page)).toHaveValue('');
+      await expect(inboxRows(page)).toHaveCount(19);
     });
 
     test('clear keeps editing, exit restores the previous filters and takes just one history entry', async ({ page }) => {
@@ -97,7 +119,7 @@ test.describe('Search', () => {
       await search.fill('lunch');
       await search.press('Enter');
       await param(page, 'q').toBe('lunch');
-      await page.getByRole('button', { name: 'Exit search' }).click();
+      await page.getByRole('button', { name: 'Close search' }).click();
       await query(page).toBe('?unread=1');
       await expect(search).toHaveValue('');
       await page.goBack();
@@ -135,7 +157,7 @@ test.describe('Search', () => {
       await page.goto('/activity');
       await page.goto('/inbox?q=1042');
       await expect(inboxRow(page, 'Your order has shipped')).toBeVisible();
-      await page.getByRole('button', { name: 'Exit search' }).click();
+      await page.getByRole('button', { name: 'Close search' }).click();
       await path(page).toBe('/inbox');
       await query(page).toBe('');
       await expect(inboxRows(page)).toHaveCount(19);
@@ -178,7 +200,7 @@ test.describe('Search', () => {
 
       await searchInbox(page, 'from:utility bill');
       await expect(inboxRows(page)).toHaveCount(1);
-      await expect(inboxRow(page, 'Your March bill').locator('mark').filter({ visible: true })).toHaveText(['bill', 'bill']);
+      await expect(inboxRow(page, 'Your March bill').locator('mark').filter({ visible: true })).toHaveText(['Utility', 'bill', 'bill']);
 
       await searchInbox(page, 'label:marketing');
       await expect(inboxRows(page)).toHaveCount(1);
@@ -189,7 +211,7 @@ test.describe('Search', () => {
       await expect(inboxRow(page, 'Notes from the review')).toBeVisible();
 
       await searchInbox(page, '"half off" -winter');
-      await expect(page.getByText('No mail matches.')).toBeVisible();
+      await expect(page.getByText('No results in all mail')).toBeVisible();
       await searchInbox(page, '"half off" OR "the review"');
       await expect(inboxRows(page)).toHaveCount(2);
     });
