@@ -26,9 +26,9 @@ const NO_WORDS: readonly Found[] = [];
 
 const TEXT = 'text-reading leading-relaxed break-words whitespace-pre-wrap';
 
-/** A message's text, its signature and a list's footer faint as Gmail draws them, and the history it quotes folded; `words`, a search's, marked. */
-export function Letter({ text, words = NO_WORDS }: { text: string; words?: readonly Found[] }) {
-  const { own: written, quoted, footer } = splitQuoted(text);
+/** A message's text, its signature and a list's footer faint as Gmail draws them, and the history it quotes folded; `words`, a search's, marked. `subject`: one that says it is a forward keeps it open. */
+export function Letter({ text, subject = '', words = NO_WORDS }: { text: string; subject?: string; words?: readonly Found[] }) {
+  const { own: written, quoted, footer } = splitQuoted(text, subject);
   const { own, signature } = splitSignature(written);
   return (
     <div className="flex flex-col gap-2">
@@ -124,7 +124,7 @@ export function MessageBody({ detail, view }: { detail: MessageDetail; view: Pic
       ) : reveal(detail.body) === '' ? (
         <p className="text-muted-foreground">This message has no readable text, or is no longer in Gmail.</p>
       ) : (
-        <Letter text={reveal(detail.body)} words={words} />
+        <Letter text={reveal(detail.body)} subject={reveal(detail.subject)} words={words} />
       )}
     </div>
   );

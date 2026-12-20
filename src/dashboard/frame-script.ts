@@ -142,79 +142,24 @@ export const FRAME_SCRIPT = `(() => {
       undo = [];
     }
   };
-  // Where each mail program starts the history under a reply. Outlook's own app marks it only by a rule over "From:".
-  const MARKS = '.gmail_quote, .yahoo_quoted, .protonmail_quote, .moz-cite-prefix, #appendonsend, #divRplyFwdMsg, blockquote[type="cite"], div[style*="border-top"]';
-  const is = (node, selector) => node.nodeType === 1 && node.matches(selector);
-  // Words only: a sender's tracking pixel after the history, which Superhuman and mail trackers put last, is no reply.
-  const shows = (node) => (node.nodeType === 1 || node.nodeType === 3) && node.textContent.trim() !== '';
-  // Outlook's history is the message it answers, unquoted, in the blocks after its head.
+  // Where each mail program starts the history under a reply. Outlook's is the message it answers, unquoted, after its head.
   const HEADS = '#appendonsend, #divRplyFwdMsg, div[style*="border-top"]';
-  // Where a mailing list's footer starts, which stays under the history it follows; null where there is none.
-  let stop = null;
-  const past = (node) => stop !== null && (node === stop.node || node.contains(stop.node) || (stop.node.compareDocumentPosition(node) & 4) !== 0);
-  const after = (node) => {
-    const rest = [];
-    for (let next = node.nextSibling; next; next = next.nextSibling) if (shows(next) && !past(next)) rest.push(next);
-    return rest;
-  };
-  // A blockquote no program marked starts history only under "On …, Ada <ada@example.org> wrote:", the line before it
-  // back to the last break or block; its nodes, which may be text, a mailto link and text again.
-  const ATTRIBUTION = /^On\\s[\\s\\S]+\\swrote:$/;
-  const attribution = (quote) => {
-    const line = [];
-    for (let node = quote.previousSibling; node; node = node.previousSibling) {
-      if (is(node, 'br')) {
-        if (line.some(shows)) break;
-        continue;
-      }
-      if (node.nodeType !== 1 && node.nodeType !== 3) continue;
-      line.unshift(node);
-      if (node.nodeType === 1 && computed(node).display !== 'inline') break;
-    }
-    return ATTRIBUTION.test(line.map((node) => node.textContent).join('').replace(/\\s+/g, ' ').trim()) ? line : null;
-  };
-  // Where the history starts, and the line that says whose it is, which the quote under it follows.
-  const history = (body) => {
-    for (const mark of body.querySelectorAll(MARKS + ', blockquote')) {
-      if (!mark.matches(MARKS)) {
-        const line = attribution(mark);
-        if (line) return { start: line[0], line };
-      } else if (!mark.matches('div[style*="border-top"]') || /^\\s*From:/.test(mark.textContent)) return { start: mark, line: mark.matches('.moz-cite-prefix') ? [mark] : [] };
-    }
-    return null;
-  };
-  // Folds from where \`span\` starts to the end of the message, or to its footer, behind •••.
-  const wrap = (body, span) => {
-    const before = range();
-    before.setStart(body, 0);
-    before.setEnd(span.startContainer, span.startOffset);
-    if (stop) span.setEnd(stop.node, stop.offset);
-    else span.setEnd(body, body.childNodes.length);
-    // A forward, or a message that is nothing but what it quotes, is all there is to read.
-    if (before.toString().trim() === '' || /forwarded message/i.test(span.toString())) return false;
-    const details = create('details');
-    details.setAttribute('data-sift-quote', '');
-    const summary = create('summary');
-    summary.textContent = '•••';
-    summary.setAttribute('aria-label', 'Show the quoted text');
-    details.addEventListener('toggle', () => summary.setAttribute('aria-label', details.open ? 'Hide the quoted text' : 'Show the quoted text'));
-    details.append(summary, span.extractContents());
-    span.insertNode(details);
-    return true;
-  };
-  const foldMarked = (body) => {
-    const found = history(body);
-    if (!found) return false;
-    const { start, line } = found;
-    // Only history that ends the message: a reply written between quoted lines needs them.
-    const rest = after(start).filter((next) => !(line.length > 0 && (line.includes(next) || is(next, 'blockquote'))));
-    if (!is(start, HEADS) && rest.length > 0) return false;
-    for (let at = start.parentElement; at && at !== body && at !== root; at = at.parentElement) if (after(at).length > 0) return false;
-    const span = range();
-    span.setStartBefore(start);
-    return wrap(body, span);
-  };
-  // The message as the browser draws it, line by line: each line's words, and the text node and offset it starts at.
+  const MARKS = '.gmail_quote, [class*="yahoo_quoted"], .protonmail_quote, .moz-cite-prefix, blockquote[type="cite"], ' + HEADS;
+  const QUOTED = 'blockquote, .gmail_attr, [class*="yahoo_quoted"], .protonmail_quote, .moz-cite-prefix';
+  const SIGNATURE = '.gmail_signature, .gmail_signature_prefix, [data-smartmail="gmail_signature"], #Signature, .moz-signature';
+  const WROTE = /^-*\\s?On\\s.+\\swrote\\s?(:|-+)$/;
+  const FORWARDED = /^(-+\\s?Forwarded message\\s?-+|Begin forwarded message:)$/i;
+  const ORIGINAL = /^-{2,}\\s?Original (message|appointment)\\s?-{2,}$/i;
+  // Outlook's rule over its head, in whatever language; Mailman's, the same, is over a list's name.
+  const RULE = /^_{10,}$/;
+  const FIELD = /^\\p{L}{2,10}\\s?:\\s/u;
+  // What starts a list's footer: a signature's "--", Mailman's rule, Groups.io's two.
+  const FOOTER = /^(--|_{10,}|_\\._,_\\._,_|(-=)+-?)$/;
+  // A company's notice, added under everything on its way out.
+  const NOTICE = /\\b(e-?mail|message|communication|transmission)\\b.*\\b(confidential|privileged|intended)\\b|\\bconfidentiality notice\\b/i;
+  const FOOTER_LINES = 12;
+  // The message as the browser draws it, line by line, without the blank ones: each line's words, and the text node and
+  // offset it starts at. What is not drawn (a style sheet, a hidden block, a zero-width space) is not a line.
   const lines = (body) => {
     const found = [];
     let current = null;
@@ -233,7 +178,7 @@ export const FRAME_SCRIPT = `(() => {
         return;
       }
       if (node.nodeType !== 1) return;
-      if (is(node, 'br')) {
+      if (node.matches('br')) {
         current = null;
         return;
       }
@@ -244,44 +189,101 @@ export const FRAME_SCRIPT = `(() => {
       if (display !== 'inline') current = null;
     };
     visit(body);
-    return found.map((line) => ({ ...line, text: line.text.replace(/\\s+/g, ' ').trim() }));
+    return found.map((line) => ({ ...line, text: line.text.replace(/[\\u200b-\\u200d\\u2060\\ufeff\\u00ad]/g, '').replace(/\\s+/g, ' ').trim() })).filter((line) => line.text !== '');
   };
-  // A "-- " line with no more than a signature's under it, outside any history: a mailing list's footer, as Google Groups adds to every post.
-  const SIGNATURE_LINES = 12;
-  const footer = (all) => {
-    const at = all.findLastIndex((line) => line.text === '--');
-    if (at === -1 || all[at].node.parentElement.closest(MARKS + ', blockquote')) return -1;
-    const under = all.slice(at + 1).filter((line) => line.text !== '').length;
-    return under > 0 && under <= SIGNATURE_LINES ? at : -1;
-  };
-  // History quoted as text, "> " before each line, that nothing marks: from the line that says whose it is, or the first quoted line.
-  const ATTRIBUTION_START = /^On\\s/;
-  const ATTRIBUTION_END = /\\swrote:$|^wrote:$/;
-  const foldLines = (body, all) => {
-    const said = all.filter((line) => line.text !== '');
-    const quoted = (from) => from < said.length && said.slice(from).every((line) => line.text.startsWith('>'));
-    for (const [i, line] of said.entries()) {
-      const starts =
-        (ATTRIBUTION.test(line.text) && quoted(i + 1)) ||
-        (ATTRIBUTION_START.test(line.text) && ATTRIBUTION_END.test(said[i + 1]?.text ?? '') && quoted(i + 2)) ||
-        (line.text.startsWith('>') && quoted(i));
-      if (!starts) continue;
-      const span = range();
-      span.setStart(line.node, line.offset);
-      return wrap(body, span);
-    }
-    return false;
-  };
-  // History that ends the message, or that only a footer follows, which stays under it. The footer is looked past only
-  // where the history alone is not found: under Outlook's head, the message answered runs to the end, its signature too.
+  // Folds the history that ends the message behind •••: from the first place it starts with nothing after it that the
+  // sender wrote under it. A reply written between quoted lines needs them, so only what is quoted after its last one folds.
+  // A list's footer, a signature or a company's notice after the history stays, under it.
   const fold = (body) => {
-    const all = lines(body);
-    stop = null;
-    if (foldMarked(body) || foldLines(body, all)) return;
-    const at = footer(all);
-    if (at === -1) return;
-    stop = all[at];
-    foldMarked(body) || foldLines(body, all.slice(0, at));
+    const said = lines(body);
+    const follows = (element, node) => (element.compareDocumentPosition(node) & 4) !== 0;
+    const quoted = said.map(({ node, text }) => {
+      const parent = node.parentElement;
+      if (text.startsWith('>') || parent.closest(QUOTED)) return true;
+      // Gmail keeps a reply written between the lines inside its box, so after the box's first quote only quotes are history.
+      const box = parent.closest('.gmail_quote');
+      const first = box && [...box.children].find((child) => child.matches('blockquote'));
+      return box !== null && !(first && follows(first, node));
+    });
+    const lastQuoted = quoted.lastIndexOf(true);
+    // How many lines from \`i\` say whose the history is, wrapped or not; 0 if they do not.
+    const attribution = (i) => {
+      if (!/^-*\\s?On\\s/.test(said[i].text)) return 0;
+      for (const n of [1, 2, 3]) if (i + n <= said.length && WROTE.test(said.slice(i, i + n).map((line) => line.text).join(' '))) return n;
+      return 0;
+    };
+    const head = (i) => {
+      const { text } = said[i];
+      if (ORIGINAL.test(text)) return true;
+      if (RULE.test(text)) return i + 1 < said.length && FIELD.test(said[i + 1].text);
+      const next = said.slice(i + 1, i + 6);
+      return /^From:\\s/.test(text) && next.some((line) => /^(Sent|Date):\\s/.test(line.text)) && next.some((line) => /^(To|Subject):\\s/.test(line.text));
+    };
+    // The elements that mark a start, by the line each starts at.
+    const marks = new Map();
+    const heads = new Set();
+    let at = 0;
+    for (const mark of body.querySelectorAll(MARKS)) {
+      while (at < said.length && !follows(mark, said[at].node)) at++;
+      if (at === said.length) break;
+      const isHead = mark.matches(HEADS);
+      if (isHead ? mark.matches('div[style*="border-top"]') && !/^\\s*From:/.test(mark.textContent) : !mark.contains(said[at].node)) continue;
+      if (!marks.has(at)) marks.set(at, mark);
+      if (isHead) heads.add(at);
+    }
+    const startsHead = (i) => heads.has(i) || head(i);
+    // The first line from \`i\` on that is not history.
+    const historyEnd = (i) => {
+      while (i < said.length) {
+        // One inside a quote is of a message further back, and the quote can end before the message does.
+        if (!quoted[i] && startsHead(i)) return said.length;
+        const n = quoted[i] ? 1 : attribution(i);
+        if (n === 0) return i;
+        i += n;
+      }
+      return i;
+    };
+    const isFooter = (from) => {
+      const rest = said.slice(from).filter((line) => !line.node.parentElement.closest(SIGNATURE));
+      return rest.length === 0 || (rest.length <= FOOTER_LINES + 1 && (FOOTER.test(rest[0].text) || NOTICE.test(rest.slice(0, 3).map((line) => line.text).join(' '))));
+    };
+    const forward = root.querySelector('style')?.hasAttribute('data-sift-forward') === true;
+    for (let i = 0; i < said.length; i++) {
+      const { node, offset, text } = said[i];
+      // A forward is all there is to read, and Outlook heads one as it heads a reply's history: only its subject says which.
+      if (FORWARDED.test(text) || (forward && startsHead(i))) return;
+      const n = attribution(i);
+      let end = -1;
+      if (startsHead(i) || marks.has(i) || (text.startsWith('>') && !said[i - 1]?.text.startsWith('>')) || (n > 0 && quoted[i + n])) end = historyEnd(i);
+      // A program that marks nothing at all: an address and a date in the line that says whose it is, and no quote after it.
+      else if (n > 0 && lastQuoted < i) {
+        const whose = said.slice(i, i + n).map((line) => line.text).join(' ');
+        if (/\\d/.test(whose) && whose.includes('@')) {
+          const footer = said.findLastIndex((line, j) => j >= i + n && FOOTER.test(line.text));
+          end = footer !== -1 && isFooter(footer) ? footer : said.length;
+        }
+      }
+      if (end === -1 || (end < said.length && !isFooter(end))) continue;
+      const span = range();
+      if (marks.has(i)) span.setStartBefore(marks.get(i));
+      else span.setStart(node, offset);
+      const before = range();
+      before.setStart(body, 0);
+      before.setEnd(span.startContainer, span.startOffset);
+      // A message that is nothing but what it quotes is all there is to read; a picture of its own is something.
+      if (i === 0 && !before.cloneContents().querySelector('img[src^="data:"]')) return;
+      if (end < said.length) span.setEnd(said[end].node, said[end].offset);
+      else span.setEnd(body, body.childNodes.length);
+      const details = create('details');
+      details.setAttribute('data-sift-quote', '');
+      const summary = create('summary');
+      summary.textContent = '•••';
+      summary.setAttribute('aria-label', 'Show the quoted text');
+      details.addEventListener('toggle', () => summary.setAttribute('aria-label', details.open ? 'Hide the quoted text' : 'Show the quoted text'));
+      details.append(summary, span.extractContents());
+      span.insertNode(details);
+      return;
+    }
   };
   let width = -1;
   let told = '';
