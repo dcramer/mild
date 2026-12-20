@@ -65,7 +65,7 @@ interface SelectedAction {
 function SelectAll({ count, total, select, clear }: { count: number; total: number; select: () => void; clear: () => void }) {
   const every = count >= total;
   return (
-    <label className="-ml-0.5 mr-2.5 flex h-full cursor-pointer items-center">
+    <label className="-ml-3 flex h-full cursor-pointer items-center px-2.5">
       <input
         type="checkbox"
         aria-label="Select all"

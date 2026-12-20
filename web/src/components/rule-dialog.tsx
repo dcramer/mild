@@ -561,7 +561,7 @@ export function RuleDialog({
                 </Field>
               ) : null}
               <Field inline label="Also">
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col">
                   <Check checked={markRead} onChange={setMarkRead}>
                     Mark it read
                   </Check>

@@ -1039,8 +1039,12 @@ test.describe('Inbox', () => {
     await expect(inboxRows(page)).toHaveCount(19);
     const checks = page.getByRole('checkbox', { name: /^Select (?!all$)/ });
     const bar = page.getByRole('toolbar', { name: 'Selected rows' });
-    await checks.nth(2).check();
-    await checks.nth(6).click({ modifiers: ['Shift'] });
+    // The row's very corner, and just short of the sender's name, press the check as the box itself does.
+    const cells = checks.locator('xpath=ancestor::td');
+    const cell = await boxOf(cells.nth(2));
+    await cells.nth(2).click({ position: { x: 2, y: 2 } });
+    await expect(checks.nth(2)).toBeChecked();
+    await cells.nth(6).click({ position: { x: cell.width + 10, y: cell.height - 3 }, modifiers: ['Shift'], force: true });
     await expect(bar).toContainText('5 selected');
     for (const [i, check] of (await checks.all()).entries()) {
       if (i >= 2 && i <= 6) await expect(check).toBeChecked();
