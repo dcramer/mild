@@ -1174,6 +1174,52 @@ test.describe('with Inbox on', () => {
     expect(sift.sent()[0]!.raw).toContain(`filename*=UTF-8''review-notes.pdf`);
   });
 
+  test('Reply all pressed on a message with a reply begun goes to everyone, with what was written, and a discarded one does not come back', async ({
+    page,
+  }) => {
+    await page.goto('/inbox');
+    await inboxRow(page, 'Notes from the review').getByRole('cell').nth(2).click();
+    const open = reader(page);
+    const everyone = /^To Grace Hopper, reviewer1@example\.net, .+, reviewer12@example\.net: /;
+    const saved = () => page.waitForResponse((r) => r.url().includes('/api/mail/drafts/save') && r.ok());
+    const answer = async (name: 'Reply' | 'Reply all') => {
+      if (name === 'Reply')
+        return open
+          .getByRole('article')
+          .first()
+          .getByRole('button', { name: /^Reply to / })
+          .click();
+      await open.getByRole('button', { name: 'Reply all, forward and more' }).click();
+      await page.getByRole('menuitem', { name }).click();
+    };
+
+    await answer('Reply');
+    const one = composer(page, 'Reply');
+    let kept = saved();
+    await one.getByRole('textbox', { name: 'Message' }).fill('Thanks for these.');
+    await kept;
+    kept = saved();
+    await answer('Reply all');
+    const all = composer(page, 'Reply to all');
+    await expect(all.getByRole('textbox', { name: 'Message' })).toHaveValue('Thanks for these.');
+    await expect(all.getByRole('button', { name: everyone })).toBeVisible();
+    await kept;
+
+    // Kept as a reply to all, so the conversation opens on one.
+    await page.goto('/inbox');
+    await inboxRow(page, 'Notes from the review').getByRole('cell').nth(2).click();
+    await expect(all.getByRole('button', { name: everyone })).toBeVisible();
+    await answer('Reply');
+    await expect(one.getByRole('button', { name: /^To Grace Hopper: / })).toBeVisible();
+
+    // Mild has not answered the discard yet.
+    await page.route('**/api/mail/drafts/remove', () => {});
+    await one.getByRole('button', { name: 'Discard' }).click();
+    await answer('Reply all');
+    await expect(all.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    await expect(all.getByRole('button', { name: everyone })).toBeVisible();
+  });
+
   test('a chip is edited by a double press, and dragged from one line to another', async ({ page }) => {
     await page.goto('/inbox');
     await compose(page).click();

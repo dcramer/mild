@@ -238,7 +238,7 @@ export function usePresses({
     finished();
     keepDraft(who, what, null);
     if (held()) forget();
-    const carried = { ...started, text: other.kind === 'forward' ? `${own}${started.text}` : own, files: draft.files, at: Date.now() };
+    const carried = { ...started, text: other.kind === 'forward' ? `${own}${started.text}` : own, files: draft.files, at: Math.max(Date.now(), draft.at + 1) };
     keepDraft(who, other, blank(carried, started, subject) ? null : carried);
     compose?.(other);
   };

@@ -78,7 +78,7 @@ New mail opens in a panel (C, or Compose); a reply or forward opens at the foot 
 - **Address suggestions** come from the person's address book: everyone they've written to or had non-bulk, non-spam mail from, people they wrote to first. Addresses are sealed and found by a keyed Bloom filter of word starts, so a new key empties the book until the pass refills it. A reply starts To on Reply-To or the sender; Reply all keeps everyone else on the line they were on, To or Cc, as Gmail does. A reply to the person's own message goes to whom it went.
 - **Subject:** a reply's is set by the server ("Re: "); a forward starts on "Fwd: ".
 - **Text** is plain. @ or + then a name adds that person to To. The Gmail signature of the From address goes under it after "-- ". A reply quotes its message as Gmail does, folded behind •••. A forward is new mail, a conversation of its own, with the original's files.
-- **The kind menu** switches between Reply, Reply to all and Forward, keeping what was written, and offers Edit subject and Include original attachments.
+- **The kind menu** switches between Reply, Reply to all and Forward, keeping what was written, as pressing Reply or Reply all on a message with the other begun does, and offers Edit subject and Include original attachments.
 - **Files:** by paperclip, drop or paste, 25 MB in all. Uploaded in 3 MB pieces (Vercel's request cap is 4.5 MB) and held encrypted in `uploads` until sent, or a day. A forward's files are fetched from Gmail as it's sent, never kept.
 
 ### Sending

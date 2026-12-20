@@ -58,6 +58,8 @@ export const useCompose = () => useContext(ComposeContext);
 
 /** Everything in the composer, kept in this browser, for whoever wrote it, until it is sent or discarded, or they sign out. */
 export interface Draft {
+  /** What it was begun as: Reply and Reply all of a message share a draft, but not whom it goes to (`addressedFor`). */
+  of?: Writing;
   /** The address it is from; empty for the one it starts on. */
   from: string;
   to: Recipient[];
@@ -125,7 +127,14 @@ export function keptDraft(who: string, what: Writing, saved: Draft | null): Draf
 
 /** Keep a draft, or with null forget it. */
 export function keepDraft(who: string, what: Writing, draft: Draft | null) {
-  void keepWriting(draftKey(who, what), draft);
+  void keepWriting(draftKey(who, what), draft && { ...draft, of: what });
+}
+
+/** A reply begun to the sender alone and now opened as one to all, or the other way round: what was written, to whom that one `start`s to. */
+export function addressedFor(what: Writing, draft: Draft, start: Draft): Draft {
+  if (what.kind !== 'reply' || draft.of?.kind !== 'reply' || draft.of.all === what.all) return draft;
+  const { to, cc, bcc, showCc, showBcc } = start;
+  return { ...draft, of: what, to, cc, bcc, showCc, showBcc, id: null };
 }
 
 /** A Message-ID for mail from `from`, made once for a press of Send. */

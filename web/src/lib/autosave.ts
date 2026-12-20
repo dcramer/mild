@@ -4,7 +4,7 @@ import type { From } from './answering.ts';
 import { ofWhat } from './answering.ts';
 import { api } from './api/endpoints.ts';
 import { keys } from './api/keys.ts';
-import { type Draft, type Writing, draftId, keepDraft, keptDraft } from './compose.ts';
+import { type Draft, type Writing, addressedFor, draftId, keepDraft, keptDraft } from './compose.ts';
 
 /** A pause in writing long enough to save the draft to Mild, which gives it to Gmail only once the writing has stopped. */
 const SAVE_PAUSE_MS = 1500;
@@ -12,7 +12,7 @@ const SAVE_PAUSE_MS = 1500;
 /** The drafts read again, after a change to one: only they, since a draft is saved each time the writing pauses. */
 export const reloadDrafts = (client: QueryClient) => client.invalidateQueries({ queryKey: [keys.drafts] });
 
-/** A draft gone from Mild (sent), taken from the drafts read at once, so nothing opens on it before they are read again. */
+/** A draft gone from Mild (sent, or discarded), taken from the drafts read at once, so nothing opens on it before they are read again. */
 export const dropDraft = (client: QueryClient, id: string) =>
   client.setQueriesData<{ drafts: readonly { id: string }[] }>(
     { queryKey: [keys.drafts] },
@@ -33,12 +33,19 @@ export function useAutosave(
   empty: (draft: Draft) => boolean,
 ) {
   const client = useQueryClient();
-  const [draft, setDraft] = useState(() => keptDraft(who, what, saved?.draft ?? null) ?? start);
+  const [draft, setDraft] = useState(() => {
+    const kept = keptDraft(who, what, saved?.draft ?? null) ?? start;
+    // One scheduled stays as it will go: a change would cancel it.
+    if (saved?.sendAt && kept === saved.draft) return kept;
+    const addressed = addressedFor(what, kept, start);
+    return addressed === kept ? kept : { ...addressed, at: kept.at + 1 };
+  });
   // Mild's copy, come since it opened: the newer is kept, as it was as it opened.
   const [offered, setOffered] = useState(saved?.draft.at ?? 0);
   if (saved && saved.draft.at !== offered) {
     setOffered(saved.draft.at);
-    if (saved.draft.at > draft.at) setDraft(saved.draft);
+    // Not newer for being readdressed: two devices with it open as different kinds would save over each other in turn.
+    if (saved.draft.at > draft.at) setDraft(saved.sendAt ? saved.draft : addressedFor(what, saved.draft, start));
   }
   // Said over the draft until it changes, which makes it a draft again, as in Gmail.
   const scheduled = saved !== null && draft.at <= saved.draft.at ? saved : null;
@@ -52,10 +59,9 @@ export function useAutosave(
   const held = () => saved !== null || saving.current.stored;
   const forget = () => {
     saving.current.stored = false;
-    void api.removeDraft(draftId(what)).then(
-      () => reloadDrafts(client),
-      () => {},
-    );
+    dropDraft(client, draftId(what));
+    const reload = () => reloadDrafts(client);
+    void api.removeDraft(draftId(what)).then(reload, reload);
   };
   const save = () => {
     const { latest, done } = saving.current;
