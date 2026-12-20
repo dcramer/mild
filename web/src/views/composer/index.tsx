@@ -21,8 +21,7 @@ const TITLES = { new: 'New message', reply: 'Reply', all: 'Reply to all', forwar
 function savedFor(saved: ReturnType<typeof useDrafts>['data'], what: Writing): SavedDraft {
   const found = saved?.drafts.find((d) => d.id === draftId(what));
   if (!found) return null;
-  const { of: _of, ...draft } = reveal(found.writing);
-  return { draft, sendAt: found.sendAt, sendError: found.sendError };
+  return { draft: reveal(found.writing), sendAt: found.sendAt, sendError: found.sendError };
 }
 
 /**
