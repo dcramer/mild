@@ -60,27 +60,23 @@ export function SuggestionList({
         {suggestions.map((s, i) => (
           <Tr key={i}>
             <Td>
-              <span className="flex items-start gap-3">
-                <span className="flex h-6 items-center">
-                  <Check checked={s.on} onChange={(on) => onChange(i, { on })}>
-                    <span className="sr-only">Use {s.name}</span>
-                  </Check>
+              <Check label={`Use ${s.name}`} checked={s.on} onChange={(on) => onChange(i, { on })}>
+                <span className={cn('min-w-0 flex-1', !s.on && 'opacity-45')}>
+                  <span className="name">{s.name}</span>
+                  <Sub className="whitespace-normal">{s.description}</Sub>
                 </span>
-                <span className="min-w-0 flex-1">
+              </Check>
+              {/* Under the words, past the box. */}
+              <div className="pl-6.5">
+                <OnPhone>
                   <span className={cn(!s.on && 'opacity-45')}>
-                    <span className="name">{s.name}</span>
-                    <Sub className="whitespace-normal">{s.description}</Sub>
+                    <Does action={s.disposition}>{word(s.disposition)}</Does>
                   </span>
-                  <OnPhone>
-                    <span className={cn(!s.on && 'opacity-45')}>
-                      <Does action={s.disposition}>{word(s.disposition)}</Does>
-                    </span>
-                    <Button variant="quiet" className="ml-auto" aria-label={`Edit ${s.name}`} onClick={() => onEdit(i)}>
-                      Edit
-                    </Button>
-                  </OnPhone>
-                </span>
-              </span>
+                  <Button variant="quiet" className="ml-auto" aria-label={`Edit ${s.name}`} onClick={() => onEdit(i)}>
+                    Edit
+                  </Button>
+                </OnPhone>
+              </div>
             </Td>
             <Td phone="hide" className={cn('w-px whitespace-nowrap', !s.on && 'opacity-45')}>
               <Does action={s.disposition}>{word(s.disposition)}</Does>

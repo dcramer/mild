@@ -141,6 +141,9 @@ test.describe('Inbox by touch, on a phone', () => {
     await sheet.getByRole('button', { name: 'Make a rule…' }).tap();
     await expect(sheet).toHaveCount(0);
     await expect(ruleDialog(page)).toContainText('ada@example.org');
+    await ruleDialog(page).getByRole('button', { name: 'Write it yourself' }).tap();
+    for (const name of ['Mark it read', 'Apply to mail already there'])
+      expect((await boxOf(ruleDialog(page).locator('label').filter({ hasText: name }))).height).toBeGreaterThanOrEqual(44);
     await page.keyboard.press('Escape');
     await expect(ruleDialog(page)).toHaveCount(0);
 

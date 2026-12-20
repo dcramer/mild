@@ -197,7 +197,8 @@ test.describe('Labels', () => {
     await page.goto('/labels');
     await page.getByRole('button', { name: 'Add labels' }).click();
     const dialog = await askForLabels(page, 'No more sales pitches');
-    await dialog.getByRole('checkbox', { name: 'Use Sales pitches' }).uncheck();
+    await dialog.getByText('Sales pitches', { exact: true }).click();
+    await expect(dialog.getByRole('checkbox', { name: 'Use Sales pitches' })).not.toBeChecked();
     await expect(dialog.getByRole('button', { name: 'Add these labels' })).toBeDisabled();
   });
 

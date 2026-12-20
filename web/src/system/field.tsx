@@ -46,11 +46,28 @@ export function TextArea({ bare = false, className, ...props }: ComponentProps<'
   );
 }
 
-/** A yes or no, with its label beside it. */
-export function Check({ checked, onChange, children }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
+/**
+ * A yes or no, with its words beside it, which press it too. Checks go one under another with no gap between, so a press
+ * never falls between two. `label` names one whose words are more than a name (a row's name and description): they are
+ * set as they come, with the box on their first line.
+ */
+export function Check({ checked, onChange, label, children }: { checked: boolean; onChange: (checked: boolean) => void; label?: string; children: ReactNode }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground has-checked:text-foreground">
-      <input type="checkbox" className="size-3.5 accent-foreground" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    <label
+      className={cn(
+        'press -ml-2 flex cursor-pointer pl-2',
+        label === undefined
+          ? 'min-h-(--control) w-fit items-center pointer-coarse:min-h-11 gap-2 pr-2 text-sm text-muted-foreground hover:text-foreground has-checked:text-foreground'
+          : 'items-start gap-3',
+      )}
+    >
+      <input
+        type="checkbox"
+        aria-label={label}
+        className={cn('size-3.5 shrink-0 cursor-pointer accent-foreground', label !== undefined && 'mt-[5px]')}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
       {children}
     </label>
   );

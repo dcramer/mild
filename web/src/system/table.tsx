@@ -478,8 +478,9 @@ export function RowPresses({ lead, mark, presses, children }: { lead?: ReactNode
 
 /**
  * The first cell of a row that can be selected with others, for what the list's bar does to all of them at once (Inbox's
- * Archive). Pressing it, or X on the row the reader is on, selects the row without opening it. Dropped on a phone,
- * where the row opens to the same presses.
+ * Archive). Pressing it, or X on the row the reader is on, selects the row without opening it. Anywhere from the row's
+ * edge to the next cell's text presses it, the row's full height, so a near miss never opens the row. Dropped on a
+ * phone, where the row opens to the same presses.
  */
 export function RowCheck({
   checked,
@@ -493,10 +494,19 @@ export function RowCheck({
 }) {
   // X selects the row the keys are on; it is in the list of every key, and nothing is drawn beside the check.
   void useShortcut('x', 'Select', () => onChange(!checked, false));
+  const box = useRef<HTMLInputElement>(null);
   return (
     <td
-      className={cn('w-px py-1.5 pr-1 align-middle', PHONE.hide, EDGES)}
-      onClick={(event) => event.stopPropagation()}
+      className={cn('relative w-px cursor-pointer py-1.5 pr-1 align-middle', PHONE.hide, EDGES)}
+      // Not a `label`: Firefox does not pass on a press on one with Shift held.
+      onClick={(event) => {
+        event.stopPropagation();
+        if (event.target === box.current) return;
+        box.current?.focus({ preventScroll: true });
+        onChange(!checked, event.shiftKey);
+      }}
+      // A finger held here would select the row (`onHold`), and lifting it let the row go again.
+      onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') event.stopPropagation();
       }}
@@ -505,15 +515,17 @@ export function RowCheck({
         if (event.shiftKey) event.preventDefault();
       }}
     >
-      <label className="flex h-(--control) cursor-pointer items-center">
+      {/* Reaches over the next cell's padding (`Td`), under the box. */}
+      <span className="flex h-(--control) items-center before:absolute before:inset-y-0 before:left-0 before:-right-3">
         <input
+          ref={box}
           type="checkbox"
           aria-label={label}
-          className="size-3.5 cursor-pointer accent-foreground"
+          className="relative size-3.5 cursor-pointer accent-foreground"
           checked={checked}
           onChange={(event) => onChange(event.target.checked, event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey)}
         />
-      </label>
+      </span>
     </td>
   );
 }

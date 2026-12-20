@@ -69,7 +69,7 @@ export function LabelFields({ draft, onChange, gmailLabel }: { draft: LabelDraft
             : undefined
         }
       >
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col">
           {canMarkRead(draft.disposition) ? (
             <Check checked={draft.markRead} onChange={(markRead) => onChange({ ...draft, markRead })}>
               Mark it read
