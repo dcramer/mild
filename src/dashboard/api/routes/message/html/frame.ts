@@ -11,6 +11,6 @@ export default frame({
     const stored = await storedHtml(db, scope, id, account);
     return stored === null
       ? { status: 404, html: frameNote('Mild does not hold this message’s HTML.') }
-      : { status: 200, html: mailDocument(stored.html, images === '1', stored.pictures), images: images === '1' };
+      : { status: 200, html: mailDocument(stored.html, images === '1', stored.pictures, stored.forward), images: images === '1' };
   },
 });

@@ -301,6 +301,15 @@ test.describe('Designed mail', () => {
 });
 
 test.describe('The history a reply quotes, as each mail program writes it', () => {
+  const gmailQuote = (quoted: string) =>
+    `<br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On Mon, Ada wrote:<br></div><blockquote class="gmail_quote">${quoted}</blockquote></div>`;
+  /** What a reader sees of `html` in the frame, on a page of its own: the script is what is tested, and one page draws every program's. */
+  const drawn = async (page: Page, html: string, forward = false) => {
+    const url = 'http://mail.example.com/';
+    await page.route(url, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: mailDocument(html, false, undefined, forward) }));
+    await page.goto(url);
+    return page.locator('body').innerText();
+  };
   const folded = {
     'Outlook on the web': `<div>${REPLIED}</div><div id="appendonsend"></div><hr style="display:inline-block;width:98%"><div id="divRplyFwdMsg"><b>From:</b> Ada<br><b>Sent:</b> Monday</div><div>${ASKED}</div>`,
     Outlook: `<div class="WordSection1"><p class="MsoNormal">${REPLIED}</p><div style="border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0in 0in 0in"><p class="MsoNormal"><b>From:</b> Ada<br><b>Sent:</b> Monday</p></div><p class="MsoNormal">${ASKED}</p></div>`,
@@ -312,24 +321,28 @@ test.describe('The history a reply quotes, as each mail program writes it', () =
     'a program that quotes as text, a block a line': `<p>${REPLIED}</p><p>On Mon, Ada wrote:</p><p>&gt; ${ASKED}</p><p>&gt;</p>`,
     'Gmail, to a Google Group': `<div dir="ltr">${REPLIED}</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On Mon, Ada wrote:<br></div><blockquote class="gmail_quote">${ASKED}</blockquote></div>\n${GROUP_FOOTER}`,
     'a program that quotes as text, to a Google Group': `<div>${REPLIED}<br><br>On Mon, Ada wrote:<br>&gt; ${ASKED}<br></div>${GROUP_FOOTER}`,
+    'Gmail, the fourth of a thread that began with a forward': `<div dir="ltr">${REPLIED}</div>${gmailQuote(`Three.${gmailQuote(`Two.<div class="gmail_quote">---------- Forwarded message ---------<br>From: Ada<br>${ASKED}</div>`)}`)}`,
+    'Gmail, with a signature under the history, to a Google Group': `<div dir="ltr">${REPLIED}</div>${gmailQuote(ASKED)}<br clear="all"><div dir="ltr" class="gmail_signature">Bo Example<br>Analyst</div>${GROUP_FOOTER}`,
+    'Gmail, with a company’s notice under the history': `<div dir="ltr">${REPLIED}</div>${gmailQuote(ASKED)}<div>This email and any attachments are confidential and intended solely for the addressee.</div>`,
+    'Gmail, with what is not drawn under the history': `<div dir="ltr">${REPLIED}</div>${gmailQuote(ASKED)}<style>.x{color:red}</style><div style="display:none">Hidden</div><div>&#8203;</div>`,
+    'Gmail, to a Mailman list': `<div dir="ltr">${REPLIED}</div>${gmailQuote(ASKED)}_______________________________________________<br>Team mailing list<br>team@lists.example.org`,
+    'Outlook, its head in a box of its own': `<div class="WordSection1"><p class="MsoNormal">${REPLIED}</p><div><div style="border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0in 0in 0in"><p class="MsoNormal"><b>From:</b> Ada<br><b>Sent:</b> Monday</p></div></div><p class="MsoNormal">${ASKED}</p></div>`,
+    'Outlook on a phone, its head unmarked': `<div>${REPLIED}</div><div><hr><div><b>From:</b> Ada<br><b>Sent:</b> Monday<br><b>To:</b> Bo<br><b>Subject:</b> Lake</div><div>${ASKED}</div></div>`,
+    'Samsung’s mail app': `<div>${REPLIED}</div><div>-------- Original message --------</div><div>From: Ada</div><div>Date: 12/7/26</div><div>${ASKED}</div>`,
+    Yahoo: `<div>${REPLIED}</div><div id="ydp1yahoo_quoted_1" class="ydp1yahoo_quoted"><div>On Monday, Ada wrote:</div><div>${ASKED}<blockquote>Lunch?</blockquote></div></div>`,
+    Zoho: `<div>${REPLIED}</div><div><div>---- On Mon, 07 Dec 2026 09:14:00 -0800 <b>Ada</b> wrote ---<br></div><blockquote>${ASKED}</blockquote></div>`,
+    'a program that sets the quote in a box of its own': `<div>${REPLIED}</div><div>On Mon, Ada wrote:</div><div><br></div><div><blockquote>${ASKED}</blockquote></div>`,
+    'a program that does not quote the history at all': `<div>${REPLIED}<br><br>On Mon, 7 Dec 2026 at 09:14, Ada &lt;ada@example.org&gt; wrote:<br><br>${ASKED}</div>`,
+    'someone who quoted a line of it first': `<div>You asked:</div><blockquote type="cite">Lunch?</blockquote><div>${REPLIED}</div>${gmailQuote(ASKED)}`,
   };
-  for (const [program, html] of Object.entries(folded))
-    test(`folds under a reply from ${program}`, async ({ page }) => {
-      await replyAs(page, html);
-      await page.goto(RELEASE);
-      const frame = mailFrame(page, RELEASE_SUBJECT);
-      await expect(frame.getByText(REPLIED)).toBeVisible();
-      await expect(frame.getByText(ASKED)).toBeHidden();
-      await frame.getByLabel('Show the quoted text').click();
-      await expect(frame.getByText(ASKED)).toBeVisible();
-    });
-
-  test('keeps a Google Group’s footer under the history it folds', async ({ page }) => {
-    await replyAs(page, folded['Gmail, to a Google Group']);
-    await page.goto(RELEASE);
-    const frame = mailFrame(page, RELEASE_SUBJECT);
-    await expect(frame.getByText(ASKED)).toBeHidden();
-    await expect(frame.getByText(/You received this message/)).toBeVisible();
+  test('folds under the reply, and a list’s footer stays', async ({ page }) => {
+    for (const [program, html] of Object.entries(folded)) {
+      const text = await drawn(page, html);
+      expect.soft(text, program).toContain(REPLIED);
+      expect.soft(text, program).not.toContain(ASKED);
+      expect.soft(text, program).toContain('•••');
+      if (html.includes(GROUP_FOOTER)) expect.soft(text, program).toContain('You received this message');
+    }
   });
 
   const open = {
@@ -337,15 +350,20 @@ test.describe('The history a reply quotes, as each mail program writes it', () =
     'a blockquote no one is said to have written': `<p>${REPLIED}</p><blockquote>${ASKED}</blockquote>`,
     'a reply written between the lines it quotes as text': `<div>On Mon, Ada wrote:<br>&gt; Lunch?<br>${REPLIED}<br>&gt; ${ASKED}<br>Yes.</div>`,
     'a forward': `<div dir="ltr">${REPLIED}<br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">---------- Forwarded message ---------<br>From: Ada</div><div>${ASKED}</div></div></div>`,
+    'a reply Gmail kept inside the box it quotes in': `<div>See below.</div><div class="gmail_quote"><div class="gmail_attr">On Mon, Ada wrote:<br></div><blockquote class="gmail_quote">${ASKED}</blockquote><div>${REPLIED}</div></div>`,
+    'a reply under all it quotes': `<div>Hi Ada,</div><div>On Mon, Ada wrote:</div><blockquote type="cite">${ASKED}</blockquote><div>${REPLIED}</div>`,
+    'nothing but a quote': gmailQuote(ASKED),
+    'a letter with a trip in it': `<div>${REPLIED}</div><div>From: London</div><div>Date: 4 May</div><div>${ASKED}</div>`,
   };
-  for (const [kind, html] of Object.entries(open))
-    test(`stays open in ${kind}`, async ({ page }) => {
-      await replyAs(page, html);
-      await page.goto(RELEASE);
-      const frame = mailFrame(page, RELEASE_SUBJECT);
-      await expect(frame.getByText(ASKED)).toBeVisible();
-      await expect(frame.getByLabel('Show the quoted text')).toHaveCount(0);
-    });
+  test('stays open where it is there to be read', async ({ page }) => {
+    for (const [kind, html] of Object.entries(open)) {
+      const text = await drawn(page, html);
+      expect.soft(text, kind).toContain(ASKED);
+      expect.soft(text, kind).not.toContain('•••');
+    }
+    // Outlook heads a forward as it heads a reply's history; only the subject says which.
+    expect(await drawn(page, folded.Outlook, true)).toContain(ASKED);
+  });
 });
 
 test.describe('Who a message went to', () => {

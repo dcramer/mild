@@ -214,6 +214,15 @@ describe('the frame route', () => {
     expect((await call('GET', `/api/message/html?id=m1`)).text).not.toContain('hero.png');
   });
 
+  it('tells its script when the subject says the message is a forward, and only then', async () => {
+    await recordSync(db, ACCOUNT, [facts({ messageId: 'sent-on', subject: 'FW: Lake' })], '3', 1000);
+    await db.insert(readBodies).values({ accountId: ACCOUNT, messageId: 'sent-on', bodyText: 'FYI', bodyHtml: '<p>FYI</p>', fetchedAt: 1000 });
+    const { call } = await startDashboard(people(store));
+    const style = async (id: string) => /<style[^>]*>/.exec((await call('GET', `/api/message/html?id=${id}`)).text)?.[0];
+    expect(await style('sent-on')).toBe('<style data-sift-forward>');
+    expect(await style('m1')).not.toContain('forward');
+  });
+
   it('says so, in the frame, when Mild holds no HTML for it', async () => {
     const { call } = await startDashboard(people(store));
     for (const id of ['plain', 'unheld', 'unknown']) {

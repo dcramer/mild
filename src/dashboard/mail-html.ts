@@ -346,11 +346,15 @@ export function isLetter(cleaned: string): boolean {
   return true;
 }
 
-/** The document the frame shows: the cleaned message, as a letter or on paper, with the frame's own script. */
-export function mailDocument(html: string, images: boolean, pictures = NO_PICTURES): string {
+/**
+ * The document the frame shows: the cleaned message, as a letter or on paper, with the frame's own script. `forward`: its
+ * subject says it is one, so what Outlook heads "From:" in it is what was sent on, not history to fold (`FRAME_SCRIPT`).
+ */
+export function mailDocument(html: string, images: boolean, pictures = NO_PICTURES, forward = false): string {
   const cleaned = cleanHtml(html, images, pictures);
   const doctype = /^\s*<!doctype[^<>]*>/i.exec(cleaned)?.[0] ?? '';
-  return `${doctype.trim()}${isLetter(cleaned) ? LETTER : PAPER}${SCRIPT}${cleaned.slice(doctype.length)}`;
+  const style = isLetter(cleaned) ? LETTER : PAPER;
+  return `${doctype.trim()}${forward ? style.replace('<style', '<style data-sift-forward') : style}${SCRIPT}${cleaned.slice(doctype.length)}`;
 }
 
 /** A sentence in the frame in place of the message, as the dashboard says one. */

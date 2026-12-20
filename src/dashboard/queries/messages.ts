@@ -151,14 +151,27 @@ async function storedBody(db: Sql, accountId: string, messageId: string): Promis
     : { text: openPart(db, accountId, messageId, 'text', kept.text)!, html: openPart(db, accountId, messageId, 'html', kept.html) };
 }
 
-/** The HTML of one of the scope's messages, as Mild holds it; null when it holds none. */
-export async function storedHtml(db: Sql, scope: Scope, messageId: string, account = ''): Promise<{ html: string; pictures: Map<string, string> } | null> {
+/** The HTML of one of the scope's messages, as Mild holds it, and whether its subject says it is a forward; null when it holds none. */
+export async function storedHtml(
+  db: Sql,
+  scope: Scope,
+  messageId: string,
+  account = '',
+): Promise<{ html: string; pictures: Map<string, string>; forward: boolean } | null> {
   const accountId = await mailboxOf(db, scope, messageId, account);
   if (accountId === null) return null;
   const html = plain((await storedBody(db, accountId, messageId))?.html ?? null);
   if (html === null) return null;
   const pictures = await keptPictures(db, accountId, messageId);
-  return { html, pictures: new Map([...pictures].map(([cid, p]) => [cid, `data:${p.type};base64,${p.data.toString('base64')}`])) };
+  const [stored] = await db
+    .select({ headers: messages.headers })
+    .from(messages)
+    .where(and(eq(messages.accountId, accountId), eq(messages.id, messageId)));
+  return {
+    html,
+    pictures: new Map([...pictures].map(([cid, p]) => [cid, `data:${p.type};base64,${p.data.toString('base64')}`])),
+    forward: /^\s*fwd?:/i.test(plain(openEnvelope(db, accountId, messageId, stored!).subject)),
+  };
 }
 
 /** The mailbox of a message of the scope's whose kept files include `part`, or null. */
