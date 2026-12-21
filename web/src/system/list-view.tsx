@@ -6,7 +6,7 @@ import { count, plural } from '@/lib/format.ts';
 import { afterPaint, cn } from '@/lib/utils.ts';
 import { beginSearch, goBack, useSearchEntry } from '@/lib/params.ts';
 import { reach } from '@/lib/place.ts';
-import { scroller } from '@/lib/scroller.ts';
+import { scroller, scrollToY } from '@/lib/scroller.ts';
 import { usePhone } from './phone.ts';
 import { Tooltip } from './tooltip.tsx';
 import { Button } from './button.tsx';
@@ -233,7 +233,7 @@ export function ListView({
   useLayoutEffect(() => {
     if (!searching) return;
     const y = listAt.current;
-    scroller().scrollTo(0, 0);
+    scrollToY(0);
     return () => {
       afterPaint(() => reach(y));
     };

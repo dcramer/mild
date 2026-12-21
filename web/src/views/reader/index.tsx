@@ -12,7 +12,7 @@ import type { MessageRef } from '@/lib/open-messages.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { messageKey } from '@/lib/rows.ts';
 import { standingStart } from '@/lib/rule-start.ts';
-import { scroller } from '@/lib/scroller.ts';
+import { scrollToY } from '@/lib/scroller.ts';
 import { Blank, Loading, Note, Reader, ReaderBar, type Thumb, useToast } from '@/system';
 import { useConversation } from './conversation.ts';
 import { Arriving } from './messages.tsx';
@@ -65,11 +65,11 @@ export function MessageReader({
   // Each message starts at its top, as a page does.
   const go = (to: number) => {
     onIndex(to);
-    scroller().scrollTo(0, 0);
+    scrollToY(0);
   };
   const pick = (message: Pick<MessageRef, 'accountId' | 'messageId'>) => {
     setPicked(message);
-    scroller().scrollTo(0, 0);
+    scrollToY(0);
   };
   // The message leaves the list, so the list comes back on the row that takes its place.
   const done = () => {
