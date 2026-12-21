@@ -82,6 +82,18 @@ describe('Inbox’s list', () => {
     expect(next).toBeNull();
   });
 
+  it('previews a plain part’s links by their words alone, a preview kept with them too', async () => {
+    const links =
+      'Shop [https://shop.example.com/a]\n[Widgets](https://shop.example.com/w) are back ( https://shop.example.com/b ) <https://shop.example.com/c> https://shop.example.com/d';
+    await db.insert(mailBodies).values({ accountId: ACCOUNT, messageId: 'news', bodyText: sealPart(db, ACCOUNT, 'news', 'text', links)!, fetchedAt: 250 });
+    expect((await list()).threads[1]?.preview).toBe('Shop Widgets are back');
+    await db
+      .update(mailBodies)
+      .set({ preview: sealPart(db, ACCOUNT, 'news', 'preview', links.replace(/\s+/g, ' ')) })
+      .where(and(eq(mailBodies.accountId, ACCOUNT), eq(mailBodies.messageId, 'news')));
+    expect((await list()).threads[1]?.preview).toBe('Shop Widgets are back');
+  });
+
   it('narrows by label and by unread', async () => {
     const ids = async (query: Parameters<typeof listThreads>[2]) => (await list(query)).threads.map((t) => t.threadId);
     expect(await ids({ label: 'newsletter' })).toEqual(['news']);

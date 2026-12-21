@@ -434,7 +434,7 @@ export async function previewsOf(db: Sql, scope: Scope, wanted: readonly (readon
       key,
       r.preview === null
         ? held(previewOf(plain(openPart(db, r.accountId, r.messageId, 'text', r.text) ?? '')))
-        : openPart(db, r.accountId, r.messageId, 'preview', r.preview)!,
+        : held(previewOf(plain(openPart(db, r.accountId, r.messageId, 'preview', r.preview))!)),
     );
   }
   return previews;

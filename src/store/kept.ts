@@ -30,9 +30,24 @@ export interface Text {
 
 /** `from` and `subject` are the message's, for its search index with the text. */
 const PREVIEW_CHARS = 400;
+/** How much text is searched for links to leave out: a newsletter's plain part can open with several lines of them. */
+const PREVIEW_SCANNED = 2000;
 
-/** The start of a message's text on one line, as a list shows it under the subject. */
-export const previewOf = (text: string): string => text.slice(0, PREVIEW_CHARS).replace(/\s+/g, ' ').trim();
+/**
+ * The start of a message's text on one line, as a list shows it under the subject, without its addresses: a plain part
+ * writes a link as `[Shop](https://…)`, `Shop [https://…]` or `Shop ( https://… )`, which leaves only the words. Run
+ * again over a preview kept before it left them out.
+ */
+export const previewOf = (text: string): string =>
+  text
+    .slice(0, PREVIEW_SCANNED)
+    .replace(/\[([^\]\n]*)\]\(\s*https?:\/\/[^\s)]*\s*\)/gi, '$1')
+    .replace(/[[(<]\s*https?:\/\/[^\s\])>]*\s*[\])>]/gi, ' ')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, PREVIEW_CHARS)
+    .trim();
 
 /** What a message's index is made from besides its text and its files. */
 type Envelope = Omit<Searched, 'text' | 'files'>;
