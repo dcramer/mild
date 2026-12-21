@@ -55,7 +55,7 @@ async function doPiece(piece: Work): Promise<void> {
 export async function begin(piece: Work, key: string): Promise<Beginning> {
   try {
     await start(FLOWS[piece.kind], [piece], {
-      experimental_hook: { token: key },
+      hook: { token: key },
       // Nothing of the run is kept once it ends: its input names the mailbox, and Vercel bills what it keeps.
       experimental_retention: 0,
       // Kept after that, in plain text, so the run can be found by its person or mailbox: numbers only.
