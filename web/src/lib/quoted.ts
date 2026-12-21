@@ -56,6 +56,11 @@ function isFooter(lines: readonly string[]): boolean {
 /** The history that ends a message, or that only a footer follows: where it starts, and where it ends. Null if there is none to fold. */
 function historyIn(lines: readonly string[], forward: boolean): { start: number; end: number } | null {
   const lastQuoted = lines.findLastIndex(isQuoted);
+  /** The sender wrote more than a greeting above line `i`, and none of it is history. */
+  const above = (i: number) => {
+    const before = lines.slice(0, i);
+    return before.filter((line) => line !== '').length >= 2 && before.every((line, j) => !isQuoted(line) && attribution(lines, j) === 0 && !isHead(lines, j));
+  };
   for (const [i, line] of lines.entries()) {
     const head = isHead(lines, i);
     // Outlook heads a forward as it heads a reply's history: only its subject says which.
@@ -69,7 +74,7 @@ function historyIn(lines: readonly string[], forward: boolean): { start: number;
       const footer = lines.findLastIndex((l, j) => j >= i + n && FOOTER.test(l));
       end = footer !== -1 && isFooter(lines.slice(footer)) ? footer : lines.length;
     }
-    if (end === -1 || (end < lines.length && !isFooter(lines.slice(end)))) continue;
+    if (end === -1 || (end < lines.length && !isFooter(lines.slice(end)) && !(above(i) && lastQuoted < end))) continue;
     return lines.slice(0, i).every((l) => l === '') ? null : { start: i, end };
   }
   return null;
@@ -84,7 +89,7 @@ function signatureStart(lines: readonly string[]): number {
 /**
  * A message's text, split where the history it quotes begins, as a mail app folds it: only history that ends the
  * message (a reply written between quoted lines needs them), or that only a footer follows, which stays under it (a
- * list's, or a company's notice). Never a forward or a message that is nothing but what it quotes, which are all there
+ * list's, or a company's notice). In a reply written above its history, whatever follows the history stays under it. Never a forward or a message that is nothing but what it quotes, which are all there
  * is to read. The frame does the same to a message's HTML (`fold`, src/dashboard/frame-script.ts).
  */
 export function splitQuoted(text: string, subject = ''): { own: string; quoted: string | null; footer: string | null } {

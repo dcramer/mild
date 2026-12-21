@@ -193,7 +193,8 @@ export const FRAME_SCRIPT = `(() => {
   };
   // Folds the history that ends the message behind •••: from the first place it starts with nothing after it that the
   // sender wrote under it. A reply written between quoted lines needs them, so only what is quoted after its last one folds.
-  // A list's footer, a signature or a company's notice after the history stays, under it.
+  // A list's footer, a signature or a company's notice after the history stays, under it. So does anything after it in
+  // a reply written above it, as Gmail folds it: what a program or a server put there is not the reply.
   const fold = (body) => {
     const said = lines(body);
     const follows = (element, node) => (element.compareDocumentPosition(node) & 4) !== 0;
@@ -212,6 +213,8 @@ export const FRAME_SCRIPT = `(() => {
       for (const n of [1, 2, 3]) if (i + n <= said.length && WROTE.test(said.slice(i, i + n).map((line) => line.text).join(' '))) return n;
       return 0;
     };
+    // The sender wrote more than a greeting above the line at \`i\`, and none of it is history.
+    const above = (i) => i >= 2 && said.slice(0, i).every((_, j) => !quoted[j] && attribution(j) === 0 && !startsHead(j));
     const head = (i) => {
       const { text } = said[i];
       if (ORIGINAL.test(text)) return true;
@@ -263,7 +266,7 @@ export const FRAME_SCRIPT = `(() => {
           end = footer !== -1 && isFooter(footer) ? footer : said.length;
         }
       }
-      if (end === -1 || (end < said.length && !isFooter(end))) continue;
+      if (end === -1 || (end < said.length && !isFooter(end) && !(above(i) && lastQuoted < end))) continue;
       const span = range();
       if (marks.has(i)) span.setStartBefore(marks.get(i));
       else span.setStart(node, offset);
