@@ -39,7 +39,7 @@ if (typeof window !== 'undefined') {
  * Scrolls to `y` as what is on the page grows back to reach it, a list read a page at a time reading the next as each
  * end is reached, until it is there or the reader moves. Returns what stops it.
  */
-function reach(y: number): () => void {
+export function reach(y: number): () => void {
   const scrolls = scroller();
   const go = () => {
     scrolls.scrollTo(0, y);
