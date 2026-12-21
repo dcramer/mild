@@ -7,6 +7,7 @@ import { accuracy, pendingSuggestions } from '../../store/suggestions.ts';
 import { listLabels } from '../../store/labels.ts';
 import { preferences } from '../../store/preferences.ts';
 import { hashOf, openPart } from '../../store/content.ts';
+import { previewOf } from '../../store/kept.ts';
 import type { Label } from '../../triage/types.ts';
 import { listProposals } from '../../store/proposals.ts';
 import { contacts } from '../../store/senders.ts';
@@ -107,15 +108,7 @@ export async function listSuggestions(db: Sql, scope: Scope, options: { includeK
       .select({ accountId: table.accountId, messageId: table.messageId, text: table.bodyText })
       .from(table)
       .where(and(within(scope, table.accountId), inArray(table.messageId, ids))))
-      previews.set(
-        `${r.accountId}\n${r.messageId}`,
-        held(
-          plain(openPart(db, r.accountId, r.messageId, 'text', r.text))!
-            .slice(0, 400)
-            .replace(/\s+/g, ' ')
-            .trim(),
-        ),
-      );
+      previews.set(`${r.accountId}\n${r.messageId}`, held(previewOf(plain(openPart(db, r.accountId, r.messageId, 'text', r.text))!)));
   const known = await contacts(
     db,
     scope.accounts,
