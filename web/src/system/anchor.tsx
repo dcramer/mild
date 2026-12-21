@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { ComponentProps, MouseEvent } from 'react';
 import { useStale } from '@/lib/build.ts';
 import { goToQuery } from '@/lib/params.ts';
+import { scroller } from '@/lib/scroller.ts';
 import { afterPaint } from '@/lib/utils.ts';
 import { LinkPending } from './loading-bar.tsx';
 
@@ -39,7 +40,7 @@ export function Anchor({ href, onClick, replace, children, ...props }: Component
           const at = href.indexOf('?');
           goToQuery(at === -1 ? '' : href.slice(at + 1), { state: null, ...(replace ? { replace } : {}) });
           // The top of the page, as going there from elsewhere is; after the list under a closed message puts itself back.
-          if (at === -1) afterPaint(() => window.scrollTo(0, 0));
+          if (at === -1) afterPaint(() => scroller().scrollTo(0, 0));
         }}
         {...props}
       >

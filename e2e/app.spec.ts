@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { STARTUP_SCREENS, startupImage } from '../web/src/lib/startup-images.ts';
 import { expect, test, PHONE } from './fixture.ts';
-import { boxOf, forget, frameKept, path, query } from './wait.ts';
+import { boxOf, forget, frameKept, path, query, scrolled } from './wait.ts';
 import { back } from './reader.ts';
 import { messageQuery, SENDER, phoneMenu, sections } from './navigation.ts';
 import { putAway } from './toast.ts';
@@ -66,7 +66,7 @@ test.describe('On a phone with a notch', () => {
     await page.goto(`/?${messageQuery('m6')}`);
     await notched(page);
     await expect(back(page)).toBeVisible();
-    await page.evaluate('scrollTo(0, 0)');
+    await page.evaluate("document.querySelector('[data-scroller]').scrollTo(0, 0)");
     await below(back(page));
   });
 });
@@ -360,7 +360,9 @@ test.describe('A reload', () => {
     await expect(page.getByRole('row').nth(8)).toBeVisible();
     // The last of the page to come, above the list: scrolled before it, the browser moves the page down when it comes.
     await expect(page.getByText(/it would have kept/)).toBeVisible();
-    await page.evaluate('scrollTo(0, 600)');
+    await page.mouse.move(PHONE.width / 2, PHONE.height / 2);
+    await page.mouse.wheel(0, 600);
+    await scrolled(page).toBe(600);
     // What Mild would have saved, which "Mild is off" says above the list, is not on the device yet, as when the page was
     // left before it was kept or a deploy since dropped it, and Mild answers it only once the place is given back.
     await frameKept(page);
@@ -371,11 +373,11 @@ test.describe('A reload', () => {
       await route.continue();
     });
     await page.reload();
-    // The list is fetched after the page loads: the browser's own restoring finds the page too short.
-    await expect.poll(() => page.evaluate<number>('Math.round(scrollY)')).toBe(600);
+    // The list is fetched after the page loads, too short then to scroll to where it was.
+    await scrolled(page).toBe(600);
     answer();
     await expect(page.getByText(/^On, it would have kept/)).toBeVisible();
-    expect(await page.evaluate<number>('Math.round(scrollY)')).toBe(600);
+    await scrolled(page).toBe(600);
     await expect(page.getByRole('row').nth(8)).toBeVisible();
   });
 });

@@ -3,6 +3,7 @@ import { ArrowDownIcon, CheckIcon, RefreshCwIcon } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils.ts';
 import { PHONE_LAYOUT } from '@/lib/motion.ts';
+import { scroller } from '@/lib/scroller.ts';
 import { useTouch } from './touch.ts';
 
 /** How far the list must be pulled, after the drag's resistance, for letting go to refresh. */
@@ -70,7 +71,7 @@ export function PullToRefresh({
     };
     const start = (event: TouchEvent) => {
       const { phase } = live.current;
-      if (window.scrollY > 0 || phase === 'busy' || phase === 'said' || event.touches.length !== 1) return;
+      if (scroller().scrollTop > 0 || phase === 'busy' || phase === 'said' || event.touches.length !== 1) return;
       from = { x: event.touches[0].clientX, y: event.touches[0].clientY };
       pulling = false;
     };

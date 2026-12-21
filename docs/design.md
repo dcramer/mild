@@ -127,6 +127,7 @@ Every part has an answer for a phone before it's added.
 - **Anything pressed is at least 44px** on a touch screen.
 - **The installed app** reaches under the status bar; parts that meet a screen edge pad by `--safe-top` and the rest.
 - **Back** closes the menu, a dialog, Settings and a new message.
+- **The document never scrolls; the screen beside the rail does** (`scroller`, `web/src/lib/scroller.ts`). After its keyboard closes, iOS can leave the visible area short until the app is rotated or quit, and then draws what is fixed or sticky over a scrolled document too high, the tab bar mid-screen and taps landing on the wrong thing. Over a document that hasn't scrolled it draws them right. Read and set the scroll through `scroller()`; Back to a screen returns to where it was (`web/src/lib/place.ts`).
 - **The page never scrolls sideways.** Long addresses break anywhere. A double tap doesn't zoom. `e2e/phone.spec.ts` checks every screen with very long addresses.
 
 ## Whatever can be pressed shows the pointer

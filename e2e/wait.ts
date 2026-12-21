@@ -53,8 +53,14 @@ export async function pointAt(target: Locator) {
 /** The tooltip showing: one pointed away from stays on the page while it fades. */
 export const tooltip = (page: Page) => page.getByRole('tooltip').and(page.locator('[data-open]'));
 
-/** How far the page scrolls sideways, asked again until it matches: a part arriving late can widen it. */
-export const sideScroll = (page: Page) => expect.poll(() => page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'));
+/** What scrolls on a screen in the frame (`scroller`, web/src/lib/scroller.ts), or else the document. */
+const SCROLLER = "(document.querySelector('[data-scroller]') ?? document.documentElement)";
+
+/** How far what scrolls goes sideways, asked again until it matches: a part arriving late can widen it. */
+export const sideScroll = (page: Page) => expect.poll(() => page.evaluate(`${SCROLLER}.scrollWidth - ${SCROLLER}.clientWidth`));
+
+/** How far down what scrolls is, asked again until it matches. */
+export const scrolled = (page: Page) => expect.poll(() => page.evaluate<number>(`Math.round(${SCROLLER}.scrollTop)`));
 
 /**
  * Where `target` is once it is on the page and the page has stopped moving: a layer that just opened or closed is still
