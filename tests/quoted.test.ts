@@ -43,6 +43,12 @@ describe('the history a reply quotes, in its text', () => {
     ];
     for (const footer of footers)
       expect(splitQuoted(`Works for me.\n\n${history}\n\n${footer}`), footer).toEqual({ own: 'Works for me.', quoted: history, footer });
+    // A reply written above it keeps in view whatever follows it, as Gmail does: here a signature a server added.
+    expect(splitQuoted(`Works for me.\nBest,\nBo\n\n${history}\n\nBo Example | Partner\nExample LLP`)).toEqual({
+      own: 'Works for me.\nBest,\nBo',
+      quoted: history,
+      footer: 'Bo Example | Partner\nExample LLP',
+    });
     expect(splitQuoted(`Works for me.\n\n${history}\n[truncated]`)).toEqual({ own: 'Works for me.', quoted: `${history}\n[truncated]`, footer: null });
   });
 
@@ -68,7 +74,8 @@ describe('the history a reply quotes, in its text', () => {
   it('stays open where it is all there is to read: a forward, a reply between quoted lines, or nothing but a quote', () => {
     const forward = 'FYI\n\n---------- Forwarded message ---------\nFrom: Ada <ada@example.org>\nDate: Monday\n\nShall we?';
     const between = 'On Mon, Ada wrote:\n> Lunch?\nYes.\n> Thursday?\nNoon.';
-    for (const text of [forward, between, '> Lunch?\n> Thursday?', 'No history here.'])
+    const under = 'Hi Ada,\n\nOn Mon, Ada wrote:\n> Lunch?\nYes.';
+    for (const text of [forward, between, under, '> Lunch?\n> Thursday?', 'No history here.'])
       expect(splitQuoted(text), text).toEqual({ own: text, quoted: null, footer: null });
   });
 });
