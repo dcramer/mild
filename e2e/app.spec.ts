@@ -120,7 +120,7 @@ test.describe("The phone's Back", () => {
 });
 
 test.describe('When drawing the page fails', () => {
-  test.use({ serviceWorkers: 'block', allow: ["reading 'expired'"] });
+  test.use({ allow: ["reading 'expired'"] });
 
   test('it says so, and Reload loads it again', async ({ page }) => {
     await patchJson(page, '**/api/manage*', (manage) => ({ ...manage, activity: null }));
@@ -133,8 +133,6 @@ test.describe('When drawing the page fails', () => {
 });
 
 test.describe('After Mild is updated under an open page', () => {
-  test.use({ serviceWorkers: 'block' });
-
   /** Mild answers as another build than the page's, as after a deploy. */
   const deployed = (page: Page) =>
     page.route('**/api/**', async (route) => {
@@ -210,7 +208,7 @@ test.describe('After Mild is updated under an open page', () => {
 
 test.describe('Started without a network', () => {
   // What the page asked for while there was none: from the network, or through the worker, for a file it had not kept yet.
-  test.use({ allow: ['ERR_INTERNET_DISCONNECTED', 'net::ERR_FAILED'] });
+  test.use({ serviceWorkers: 'allow', allow: ['ERR_INTERNET_DISCONNECTED', 'net::ERR_FAILED'] });
 
   /** The worker in charge, with the page it stands in with kept. */
   async function installed(page: Page) {
@@ -355,7 +353,7 @@ test.describe('The installed app', () => {
 });
 
 test.describe('A reload', () => {
-  test.use({ viewport: PHONE, serviceWorkers: 'block' });
+  test.use({ viewport: PHONE });
 
   test('comes back to where the list was', async ({ page }) => {
     await page.goto('/');

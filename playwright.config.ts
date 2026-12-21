@@ -29,5 +29,8 @@ export default defineConfig({
     locale: 'en-US',
     timezoneId: zone,
     trace: 'retain-on-failure',
+    // page.route misses a request that Mild's service worker passes on, so a test holding or changing one failed
+    // whenever the worker took over the page first. Only the tests of the worker allow it.
+    serviceWorkers: 'block',
   },
 });
