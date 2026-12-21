@@ -174,8 +174,7 @@ test('a search that matches nothing says so in words alone', async ({ page }) =>
 });
 
 test.describe('For review, with Mild on', () => {
-  // A service worker's page is out of reach of page.route, which holds the list back here.
-  test.use({ variant: 'on', serviceWorkers: 'block' });
+  test.use({ variant: 'on' });
 
   test('with nothing waiting, says nothing about turning Mild on', async ({ page }) => {
     await patchJson(page, '**/api/suggestions*', (suggestions) => ({ ...suggestions, items: [], proposals: [] }));

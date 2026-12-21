@@ -8,9 +8,6 @@ import { settings } from './settings.ts';
 import { ME } from './mailboxes.ts';
 
 test.describe('When a Google sign-in expired', () => {
-  // A service worker's page is out of reach of page.route.
-  test.use({ serviceWorkers: 'block' });
-
   test('Reconnect signs in again and comes back to the same page', async ({ page }) => {
     await patchJson(page, '**/api/manage*', (manage) => ({ ...manage, activity: { ...manage.activity, expired: [ME] } }));
     await page.clock.install();
@@ -102,9 +99,6 @@ test.describe("Mild's line", () => {
 });
 
 test.describe('The sections', () => {
-  // A service worker's page is out of reach of page.route.
-  test.use({ serviceWorkers: 'block' });
-
   test('on a desktop they run down the left of the page, the current one marked', async ({ page }) => {
     await page.goto('/activity');
     const links = sections(page);
@@ -164,9 +158,6 @@ test.describe('The sections', () => {
 });
 
 test.describe('While the reader waits', () => {
-  // A service worker's page is out of reach of page.route.
-  test.use({ serviceWorkers: 'block' });
-
   /** Holds every request matching `url` until the returned function is called. */
   async function holdRequests(page: Page, url: string) {
     let release = () => {};

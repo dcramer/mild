@@ -273,9 +273,6 @@ test.describe('A rule from For review', () => {
 });
 
 test.describe('An answer on its way', () => {
-  // A service worker's page is out of reach of page.route.
-  test.use({ serviceWorkers: 'block' });
-
   type Reply = { status: number; json: object } | undefined;
 
   /** Holds every answer until the returned function lets them through, or answers them with the reply it is given. */

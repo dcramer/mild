@@ -495,9 +495,6 @@ test.describe('with Inbox on', () => {
   });
 
   test.describe('with Mild slow to say which drafts it has', () => {
-    // A service worker's fetch is out of reach of page.route, which holds the drafts back here.
-    test.use({ serviceWorkers: 'block' });
-
     /** Holds Mild's answer for the person's drafts until `answer()`. */
     async function holdDrafts(page: Page) {
       let answer = () => {};
