@@ -305,7 +305,8 @@ test.describe('Search', () => {
         await search.click();
         await search.fill('utility');
         await search.blur();
-        await page.getByRole('row').filter({ hasText: 'Your March bill' }).click();
+        // In the results: a click held on the inbox's row waits forever once the results hide it.
+        await page.getByRole('region', { name: 'Search results' }).getByRole('row').filter({ hasText: 'Your March bill' }).click();
         await expect(readerHeading(page, 'Your March bill')).toBeVisible();
 
         await page.goBack();
