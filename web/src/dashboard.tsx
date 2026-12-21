@@ -28,6 +28,7 @@ import { chooseMailbox, useChosenMailbox } from '@/lib/mailbox.ts';
 import { type MessageRef, OpenMessagesContext } from '@/lib/open-messages.ts';
 import { goBack, panelEntry, paramNow, setParams, useHere, useParam, whenSettled } from '@/lib/params.ts';
 import { moveReader } from '@/lib/motion.ts';
+import { scroller } from '@/lib/scroller.ts';
 import { isMessageKey, threadKey } from '@/lib/rows.ts';
 import { useStarted } from '@/lib/started.ts';
 import { useHidden } from '@/components/action.ts';
@@ -205,9 +206,14 @@ function Signed({ addressed, children }: { addressed: boolean; children: ReactNo
   );
 }
 
-/** The screen beside the rail, clear of the notch, the status bar and the home indicator in an installed app. */
+/**
+ * The screen beside the rail, clear of the notch, the status bar and the home indicator in an installed app. It is what
+ * scrolls, not the document (`scroller`, web/src/lib/scroller.ts): a large viewport tall, which an installed iPhone app
+ * needs to reach under its status bar, and the document is never cut off, which would cut it off there. What is in it
+ * keeps its height however long the screen: an empty spacer would otherwise shrink to nothing.
+ */
 const COLUMN =
-  'flex min-h-svh w-full min-w-0 flex-col pr-[max(1rem,var(--safe-right))] pb-(--safe-bottom) pl-[max(1rem,var(--safe-left))] md:pt-[calc(1.5rem+var(--safe-top))] md:pr-[max(1.5rem,var(--safe-right))] md:pl-6';
+  'flex h-lvh w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain *:shrink-0 pr-[max(1rem,var(--safe-right))] pb-(--safe-bottom) pl-[max(1rem,var(--safe-left))] md:pt-[calc(1.5rem+var(--safe-top))] md:pr-[max(1.5rem,var(--safe-right))] md:pl-6';
 
 /**
  * The page while the server draws its frame, or the browser asks who is signed in: the name where the rail, the
@@ -217,7 +223,7 @@ function Opening() {
   return (
     <div className="md:flex">
       <Rail current="" items={[]} />
-      <div className={COLUMN}>
+      <div data-scroller className={COLUMN}>
         <LoadingBar on />
         <Masthead current="" items={[]} />
       </div>
@@ -308,7 +314,7 @@ function useReader() {
   const place = useRef<{ y: number; row: string | null }>({ y: 0, row: null });
   const openMessages = (items: MessageRef[], index: number) =>
     moveReader('open', () => {
-      place.current = { y: window.scrollY, row: null };
+      place.current = { y: scroller().scrollTop, row: null };
       setList(items);
       setOpened((n) => n + 1);
       show(items[index], { state: { panel: true } });
@@ -319,7 +325,7 @@ function useReader() {
     const { y, row } = place.current;
     if (!row) return;
     place.current = { y: 0, row: null };
-    window.scrollTo(0, y);
+    scroller().scrollTo(0, y);
     const to = rowHolding(row);
     to?.focus({ preventScroll: true });
     to?.scrollIntoView({ block: 'nearest' });
@@ -374,8 +380,8 @@ function useNotice(accounts: ManageState['accounts'], expired: readonly string[]
 
 function Frame({ signedInAs, children }: { signedInAs: string | null; children: ReactNode }) {
   usePanelsAhead();
-  useKeptPlace();
   const pathname = usePathname();
+  useKeptPlace(pathname);
   const [, page] = pathname.split('/');
   // A sender's and a domain's page are a contact's.
   const section = page === 'sender' || page === 'domain' ? 'contacts' : page;
@@ -459,7 +465,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
               account={account}
               compose={composer ? () => composer() : undefined}
             />
-            <div className={COLUMN}>
+            <div data-scroller className={COLUMN}>
               <LoadingBar on={going || fetching > 0} />
               {/* An open message is read without it: the reader's bar is the top of the screen, and Back the way out. */}
               {open ? (

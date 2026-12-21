@@ -1,6 +1,7 @@
 'use client';
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { cn } from '@/lib/utils.ts';
+import { scroller } from '@/lib/scroller.ts';
 import { Table, Tr } from './table.tsx';
 
 /**
@@ -86,7 +87,10 @@ export function More({ onReach }: { onReach: () => void }) {
     latest.current = onReach;
   });
   useEffect(() => {
-    const seen = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && latest.current(), { rootMargin: '100% 0px' });
+    const seen = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && latest.current(), {
+      root: scroller(),
+      rootMargin: '100% 0px',
+    });
     if (end.current) seen.observe(end.current);
     return () => seen.disconnect();
   }, []);

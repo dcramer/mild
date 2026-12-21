@@ -1,5 +1,5 @@
 import { expect, test } from './fixture.ts';
-import { boxOf, holdMotion, path } from './wait.ts';
+import { boxOf, holdMotion, path, scrolled } from './wait.ts';
 import { TOUCH, edgeSwipe, fingerOver, hold, swipe } from './touch.ts';
 import { reader } from './reader.ts';
 import { phoneMenu, sections } from './navigation.ts';
@@ -46,8 +46,9 @@ test.describe('Inbox by touch, on a phone', () => {
     await expect(cover).toHaveCSS('background-color', 'rgb(20, 20, 19)');
     // What a touch at the edge hits, as iOS asks, at rest and scrolled.
     expect(await page.evaluate('document.elementFromPoint(195, 4).className')).toBe('status-cover');
+    await page.mouse.move(195, 400);
     await page.mouse.wheel(0, 600);
-    await expect.poll(() => page.evaluate('scrollY')).toBeGreaterThan(0);
+    await scrolled(page).toBeGreaterThan(0);
     expect(await page.evaluate('document.elementFromPoint(195, 4).className')).toBe('status-cover');
   });
 

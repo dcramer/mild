@@ -4,6 +4,7 @@ import { MenuIcon, RefreshCwIcon, SquarePenIcon, XIcon } from 'lucide-react';
 import { type ReactNode, createContext, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { handOver, useBackCloses } from '@/lib/params.ts';
+import { scroller, scrollEvents } from '@/lib/scroller.ts';
 import { Anchor } from './anchor.tsx';
 import { Button } from './button.tsx';
 import { Cloud, FinePrint } from './fine-print.tsx';
@@ -35,15 +36,17 @@ function useAway(): [boolean, (bar: HTMLElement | null) => void] {
   const [away, setAway] = useState(false);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    let last = window.scrollY;
+    const scrolls = scroller();
+    const events = scrollEvents(scrolls);
+    let last = scrolls.scrollTop;
     const moved = () => {
-      const y = window.scrollY;
+      const y = scrolls.scrollTop;
       if (Math.abs(y - last) < 6) return;
       setAway(y > last && y > 120);
       last = y;
     };
-    window.addEventListener('scroll', moved, { passive: true });
-    return () => window.removeEventListener('scroll', moved);
+    events.addEventListener('scroll', moved, { passive: true });
+    return () => events.removeEventListener('scroll', moved);
   }, []);
   useEffect(() => {
     if (!bar) return;

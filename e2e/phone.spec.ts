@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, PHONE } from './fixture.ts';
-import { boxOf, path, sideScroll } from './wait.ts';
+import { boxOf, path, scrolled, sideScroll } from './wait.ts';
 import { addressed, reader } from './reader.ts';
 import { phoneMenu, sections } from './navigation.ts';
 import { toast } from './toast.ts';
@@ -145,6 +145,41 @@ test.describe('On a phone', () => {
     expect(fill.height).toBeGreaterThan(cell.height - 10);
     const widths = await Promise.all((await cells.all()).map(async (each) => Math.round((await boxOf(each)).width)));
     expect(new Set(widths).size).toBe(1);
+  });
+
+  // iOS can leave the visible area short after its keyboard closes, and then draws what is fixed over a scrolled document
+  // too high: the tab bar mid-screen, taps going to the wrong thing. Over a document that never scrolls, it does not.
+  test('the list scrolls in a box of its own and the page never does, with the sections at the foot of the screen', async ({ page }) => {
+    await page.goto('/inbox');
+    await expect(conversations(page).first()).toBeVisible();
+    await page.mouse.wheel(0, 400);
+    await scrolled(page).toBeGreaterThan(0);
+    expect(await page.evaluate<number>('scrollY')).toBe(0);
+    const tabs = await boxOf(sections(page));
+    expect(tabs.y + tabs.height).toBe(PHONE.height);
+  });
+
+  test('Back to a screen returns to where it was; going to one any other way starts at its top, as pressing the section already open does', async ({
+    page,
+  }) => {
+    await page.goto('/contacts');
+    const people = page
+      .getByRole('main')
+      .getByRole('row')
+      .filter({ has: page.getByRole('cell') });
+    await expect(people.first()).toBeVisible();
+    await page.mouse.move(PHONE.width / 2, PHONE.height / 2);
+    await page.mouse.wheel(0, 200);
+    await scrolled(page).toBe(200);
+    // One on the screen: one above it would be scrolled back to.
+    await people.nth(6).click();
+    await path(page).toMatch(/^\/sender\//);
+    await scrolled(page).toBe(0);
+    await page.goBack();
+    await path(page).toBe('/contacts');
+    await scrolled(page).toBe(200);
+    await sections(page).getByRole('link', { name: 'Contacts' }).click();
+    await scrolled(page).toBe(0);
   });
 
   test('a phone on its side keeps the layout of a phone', async ({ page }) => {
