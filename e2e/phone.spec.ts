@@ -93,6 +93,26 @@ test.describe('On a phone', () => {
     await path(page).toBe('/inbox');
   });
 
+  test('the search opens from its top however far down the list was, and leaving it puts the list back there', async ({ page }) => {
+    await page.goto('/inbox');
+    await expect(conversations(page).first()).toBeVisible();
+    await page.mouse.move(PHONE.width / 2, PHONE.height / 2);
+    await page.mouse.wheel(0, 400);
+    // Back up a little, which brings the bar back.
+    await page.mouse.wheel(0, -50);
+    await scrolled(page).toBe(350);
+    const search = bar(page).getByRole('combobox', { name: 'Search mail' });
+    await search.click();
+    await scrolled(page).toBe(0);
+    await search.fill('widgets');
+    const first = await boxOf(conversations(page).first());
+    const top = await boxOf(bar(page));
+    expect(first.y).toBeGreaterThanOrEqual(top.y + top.height);
+    await bar(page).getByRole('button', { name: 'Back' }).click();
+    await expect(sections(page)).toBeVisible();
+    await scrolled(page).toBe(350);
+  });
+
   test('the bar goes as the page scrolls down and comes back as it scrolls up, and the day stays under it', async ({ page }) => {
     await page.goto('/inbox');
     await expect(conversations(page).first()).toBeVisible();

@@ -3,8 +3,10 @@ import { ArrowLeftIcon, CheckIcon, EllipsisIcon, SearchIcon, SlidersHorizontalIc
 import { type ReactNode, createContext, useContext, useLayoutEffect, useEffectEvent, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { count, plural } from '@/lib/format.ts';
-import { cn } from '@/lib/utils.ts';
+import { afterPaint, cn } from '@/lib/utils.ts';
 import { beginSearch, goBack, useSearchEntry } from '@/lib/params.ts';
+import { reach } from '@/lib/place.ts';
+import { scroller } from '@/lib/scroller.ts';
 import { usePhone } from './phone.ts';
 import { Tooltip } from './tooltip.tsx';
 import { Button } from './button.tsx';
@@ -225,6 +227,17 @@ export function ListView({
     if (wasSearching.current && !entry) leave();
     wasSearching.current = entry;
   }, [entry]);
+  // On a phone the search is a screen of its own, from its top; leaving it, the list is where it was. Where that is is
+  // taken as the search is pressed: opening it hides what is above the list, and the browser moves up to make up for it.
+  const listAt = useRef(0);
+  useLayoutEffect(() => {
+    if (!searching) return;
+    const y = listAt.current;
+    scroller().scrollTo(0, 0);
+    return () => {
+      afterPaint(() => reach(y));
+    };
+  }, [searching]);
   const panel = open && (!phone || searching);
   const field = (mobile: boolean) => {
     if (!search) return null;
@@ -253,7 +266,9 @@ export function ListView({
           ref={input}
           {...(search.suggestions ? { suggestions: search.suggestions } : {})}
           onFocus={() => {
-            if (mobile && !searching) beginSearch();
+            if (!mobile || searching) return;
+            listAt.current = scroller().scrollTop;
+            beginSearch();
           }}
           className="focus-within-shown min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
           aria-label={search.placeholder}
