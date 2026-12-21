@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect } from 'react';
-import { scroller, scrollEvents } from './scroller.ts';
+import { scroller, scrollEvents, scrollToY } from './scroller.ts';
 
 const KEY = 'sift:place';
 /** What the reader does that says they have moved on from where the page was. */
@@ -42,7 +42,7 @@ if (typeof window !== 'undefined') {
 export function reach(y: number): () => void {
   const scrolls = scroller();
   const go = () => {
-    scrolls.scrollTo(0, y);
+    scrolls.scrollTop = y;
     if (Math.abs(scrolls.scrollTop - y) < 2) stop();
   };
   const grows = new ResizeObserver(go);
@@ -115,7 +115,7 @@ export function useKeptPlace(pathname: string) {
     const back = traversed === pathname;
     traversed = null;
     if (!back) {
-      scroller().scrollTo(0, 0);
+      scrollToY(0);
       return;
     }
     const to = placesNow()[here()];

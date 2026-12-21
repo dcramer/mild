@@ -28,7 +28,7 @@ import { chooseMailbox, useChosenMailbox } from '@/lib/mailbox.ts';
 import { type MessageRef, OpenMessagesContext } from '@/lib/open-messages.ts';
 import { goBack, panelEntry, paramNow, setParams, useHere, useParam, whenSettled } from '@/lib/params.ts';
 import { moveReader } from '@/lib/motion.ts';
-import { scroller } from '@/lib/scroller.ts';
+import { scroller, scrollToY } from '@/lib/scroller.ts';
 import { isMessageKey, threadKey } from '@/lib/rows.ts';
 import { useStarted } from '@/lib/started.ts';
 import { useHidden } from '@/components/action.ts';
@@ -325,7 +325,7 @@ function useReader() {
     const { y, row } = place.current;
     if (!row) return;
     place.current = { y: 0, row: null };
-    scroller().scrollTo(0, y);
+    scrollToY(y);
     const to = rowHolding(row);
     to?.focus({ preventScroll: true });
     to?.scrollIntoView({ block: 'nearest' });

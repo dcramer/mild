@@ -57,7 +57,8 @@ export function PullToRefresh({
   useEffect(() => {
     if (!touch || frozen || !window.matchMedia(PHONE_LAYOUT).matches) return;
     const el = moving.current;
-    if (!el) return;
+    const list = el?.lastElementChild;
+    if (!el || !(list instanceof HTMLElement)) return;
     let from: { x: number; y: number } | null = null;
     let pulling = false;
     let px = 0;
@@ -68,6 +69,24 @@ export function PullToRefresh({
       el.dataset['follow'] = follow ? 'true' : 'false';
       // Moved only while pulled: a transform at rest would hold what is fixed inside the list to it.
       if (to > 0) el.dataset['pulled'] = 'true';
+    };
+    // Unpinned once the list is back, not on a timer: until then iOS can keep drawing the indicator over the page.
+    const rest = () => {
+      place(0, false);
+      const unpin = () => px === 0 && delete el.dataset['pulled'];
+      if (parseFloat(getComputedStyle(list).transitionDuration) === 0) {
+        unpin();
+        return;
+      }
+      // Cancelled when a pull starts again before it is back.
+      const back = (event: TransitionEvent) => {
+        if (event.target !== list) return;
+        list.removeEventListener('transitionend', back);
+        list.removeEventListener('transitioncancel', back);
+        unpin();
+      };
+      list.addEventListener('transitionend', back);
+      list.addEventListener('transitioncancel', back);
     };
     const start = (event: TouchEvent) => {
       const { phase } = live.current;
@@ -80,6 +99,8 @@ export function PullToRefresh({
       const dx = event.touches[0].clientX - from.x;
       const dy = event.touches[0].clientY - from.y;
       if (!pulling) {
+        // Even before it is decided: a first move left to the browser hands it the gesture, and the list bounces under the pull.
+        if (dy > 0 && dy >= Math.abs(dx) && event.cancelable) event.preventDefault();
         if (Math.hypot(dx, dy) < DECIDE_PX) return;
         if (dy <= 0 || Math.abs(dx) > dy) {
           from = null;
@@ -98,9 +119,8 @@ export function PullToRefresh({
       from = null;
       pulling = false;
       if (px < ARMED_PX) {
-        place(0, false);
+        rest();
         setPhase('rest');
-        setTimeout(() => delete el.dataset['pulled'], 400);
         return;
       }
       place(HOLD_PX, false);
@@ -113,8 +133,7 @@ export function PullToRefresh({
           setSaid(words);
           setPhase('said');
           setTimeout(() => {
-            place(0, false);
-            setTimeout(() => delete el.dataset['pulled'], 400);
+            rest();
             setPhase('rest');
           }, SAID_MS);
         });

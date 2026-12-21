@@ -9,3 +9,11 @@ export const scroller = (): HTMLElement => document.querySelector<HTMLElement>('
 
 /** Where the scroller's `scroll` events are sent: the window, when it is the document. */
 export const scrollEvents = (el: HTMLElement): HTMLElement | Window => (el === document.documentElement ? window : el);
+
+/**
+ * Puts the scroller at `y`. By `scrollTop`, not `scrollTo`: on an iPhone Duo back from the background, WebKit ignores
+ * `scrollTo(0, 0)` on a scrolled element until something else moves it.
+ */
+export const scrollToY = (y: number): void => {
+  scroller().scrollTop = y;
+};

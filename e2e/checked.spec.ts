@@ -125,6 +125,8 @@ test.describe('Pull to refresh', () => {
     await pull(page, 300, 560, () => expect(indicator).toContainText('Release to check'));
     await expect(indicator).toContainText('Up to date', PASS);
     await expect(indicator).toHaveCount(0);
+    // Once back up, nothing holds the list: a transform left on it would pin what is fixed inside it to the list.
+    await expect(page.locator('.pull')).not.toHaveAttribute('data-pulled');
     await pull(page, 300, 340, () => expect(indicator).toContainText('Checked just now'));
     await expect(indicator).toHaveCount(0);
   });
