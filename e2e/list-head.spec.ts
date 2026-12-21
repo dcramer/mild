@@ -68,7 +68,7 @@ test.describe('A list on a phone', () => {
     const last = page.getByRole('row').last();
     await expect(last).toBeAttached();
     expect((await boxOf(page.getByRole('button', { name: 'Add labels' }))).y).toBeLessThan((await boxOf(page.getByRole('row').first())).y);
-    await page.evaluate('scrollTo(0, document.documentElement.scrollHeight)');
+    await page.evaluate("(s => s.scrollTo(0, s.scrollHeight))(document.querySelector('[data-scroller]'))");
     const [end, tabs] = [await boxOf(last), await boxOf(page.getByRole('navigation', { name: 'Sections' }))];
     expect(end.y + end.height).toBeLessThanOrEqual(tabs.y);
   });
