@@ -98,9 +98,11 @@ test.describe('On a phone', () => {
     await expect(conversations(page).first()).toBeVisible();
     await page.mouse.move(PHONE.width / 2, PHONE.height / 2);
     await page.mouse.wheel(0, 400);
-    // Back up a little, which brings the bar back.
+    // Back up a little, which brings the bar back. Pressed once it is all the way back, as a finger would: half in, the
+    // click would scroll the list to show it first.
     await page.mouse.wheel(0, -50);
     await scrolled(page).toBe(350);
+    await expect.poll(async () => (await boxOf(bar(page))).y).toBe(0);
     const search = bar(page).getByRole('combobox', { name: 'Search mail' });
     await search.click();
     await scrolled(page).toBe(0);
