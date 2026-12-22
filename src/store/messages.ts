@@ -231,7 +231,7 @@ export async function latestArrival(db: Sql, accountId: string, now: number): Pr
 }
 
 // As `messages_inbox` is written, so the index serves it.
-const inInbox = sql`${messages.labelIds} @> '["INBOX"]'::jsonb`;
+export const inInbox = sql`${messages.labelIds} @> '["INBOX"]'::jsonb`;
 
 /** The newest `most` of what the record says is in the inbox, newest first: all of it once Inbox has copied the mailbox (`copied`). */
 export async function recordedInbox(db: Sql, accountId: string, most: number): Promise<string[]> {
