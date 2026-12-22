@@ -7,7 +7,7 @@ import { openEnvelope, traceIds } from '../store/content.ts';
 import { finishAction, insertPendingAction, lastUnsubscribeFailure, unsubscribedAt } from '../store/actions.ts';
 import { bulkSignals, passedDmarc } from '../triage/features.ts';
 import { traced } from '../telemetry.ts';
-import { isPublicAddress } from './public-address.ts';
+import { isPublicAddress, pinnedTo } from '../public-address.ts';
 import { plain } from '../plain.ts';
 import { DAY_MS } from '../time.ts';
 
@@ -43,8 +43,7 @@ const postOneClick: PostOneClick = (url, address) =>
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body) },
         timeout: TIMEOUT_MS,
-        // Connect to the address that was checked, not to whatever the name resolves to a moment later.
-        lookup: (_hostname, _options, callback) => callback(null, address, isIP(address)),
+        lookup: pinnedTo(address),
       },
       (res) => {
         res.resume();
