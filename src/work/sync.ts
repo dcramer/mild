@@ -1,3 +1,4 @@
+import { type Ephemeral, memoryEphemeral } from '../ephemeral/ephemeral.ts';
 import { and, eq, inArray, messages } from '../store/query.ts';
 import type { Sql } from '../store/sql.ts';
 import type { GmailApi } from '../gmail/api.ts';
@@ -23,6 +24,32 @@ const CHUNK = 50;
  */
 const LATE = 60 * 60_000;
 
+/** As long as Gmail keeps history, which is what a cursor is good for. */
+const GONE_MS = 7 * DAY_MS;
+
+/**
+ * The messages history from `cursor` names that Gmail no longer has. They get no row, so a sync cut short would read each again
+ * at the next, and with enough of them never reach the end: kept beside the cursor until it moves.
+ */
+async function goneSince(ephemeral: Ephemeral, { number, historyId: cursor }: Account) {
+  const key = `gone:${number}`;
+  const last = await ephemeral.get<{ cursor: string | null; ids: string[] }>(key);
+  const ids = new Set(last?.cursor === cursor ? last.ids : []);
+  let unsaved = 0;
+  const save = async () => {
+    if (unsaved > 0) await ephemeral.set(key, { cursor, ids: [...ids] }, GONE_MS);
+    unsaved = 0;
+  };
+  return {
+    has: (id: string) => ids.has(id),
+    add: async (id: string) => {
+      ids.add(id);
+      if (++unsaved === CHUNK) await save();
+    },
+    save,
+  };
+}
+
 export interface SyncReport {
   mode: PullResult['mode'];
   /** Messages recorded for the first time, oldest first. */
@@ -41,7 +68,14 @@ export interface SyncReport {
  * Pull one account's new inbox mail into the store. The cursor moves only once every message has been
  * fetched, so a failure part-way leaves it where it was and the next run reads the same history again.
  */
-export async function syncAccount(db: Sql, api: GmailApi, account: Account, now: () => number = Date.now, until = Infinity): Promise<SyncReport> {
+export async function syncAccount(
+  db: Sql,
+  api: GmailApi,
+  account: Account,
+  now: () => number = Date.now,
+  until = Infinity,
+  ephemeral: Ephemeral = memoryEphemeral(now),
+): Promise<SyncReport> {
   // Recorded as the sync time, so the next sync knows which of Mild's own changes its history can contain: those made since this one began.
   const startedAt = now();
   const syncedAt = await lastSyncedAt(db, account.id);
@@ -77,18 +111,21 @@ export async function syncAccount(db: Sql, api: GmailApi, account: Account, now:
   };
   // Deleted for good since: a read would find nothing.
   const deleted = new Set(pull.deleted);
+  const gone = await goneSince(ephemeral, account);
   for (const [id, stray] of [...pull.messageIds.map((id) => [id, false] as const), ...pull.strays.map((id) => [id, true] as const)]) {
     if (known.has(id)) continue;
-    if (deleted.has(id)) {
+    if (deleted.has(id) || gone.has(id)) {
       if (!stray) skipped++;
       continue;
     }
     if (now() >= until) {
       await record();
+      await gone.save();
       return { mode: pull.mode, added, skipped, kept, corrections: 0, unfinished: true };
     }
     const whole = keeping ? await api.getMessage(id) : null;
     const raw = keeping ? (whole?.raw ?? null) : await api.getMetadata(id);
+    if (!raw) await gone.add(id);
     const arrived = raw?.labelIds.includes('INBOX') && (!stray || raw.internalDate >= since);
     const facts = raw && arrived ? toFacts(account.id, raw) : null;
     // Mild's own digest is never triaged.
@@ -108,12 +145,14 @@ export async function syncAccount(db: Sql, api: GmailApi, account: Account, now:
   // While Inbox is on, the rest of the mail too, read whole once (60 units) and recorded with its text, never triaged.
   if (keeping)
     for (const id of pull.elsewhere) {
-      if (known.has(id) || deleted.has(id)) continue;
+      if (known.has(id) || deleted.has(id) || gone.has(id)) continue;
       if (now() >= until) {
         await record();
+        await gone.save();
         return { mode: pull.mode, added, skipped, kept, corrections: 0, unfinished: true };
       }
       const whole = await api.getMessage(id);
+      if (!whole) await gone.add(id);
       const facts = whole && !whole.raw.labelIds.some((label) => NOT_MAIL.includes(label)) ? toFacts(account.id, whole.raw) : null;
       if (!facts) continue;
       if (await recordKept(db, account.id, { facts, text: textOf(whole!.content) }, startedAt)) kept++;
