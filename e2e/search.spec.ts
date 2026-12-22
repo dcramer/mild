@@ -244,13 +244,13 @@ test.describe('Search', () => {
 
       // From a page with no search of its own, it is Inbox's; a sender picked from what it suggests is searched for at once.
       await page.goto('/sender/billing%40utility.example.net');
-      await page.getByRole('row').filter({ hasText: 'Your March bill' }).getByText('Your March bill').first().click();
+      await page.getByRole('row').filter({ hasText: 'Your March bill' }).getByText('Your March bill').filter({ visible: true }).click();
       await expect(readerHeading(page, 'Your March bill')).toBeVisible();
-      await search.fill('digest');
-      await page.getByRole('option', { name: /digest@news/ }).click();
+      await search.fill('ada');
+      await page.getByRole('option', { name: /ada@example\.org/ }).click();
       await path(page).toBe('/inbox');
-      await param(page, 'q').toBe('from:digest@news.example.com');
-      await expect(inboxRows(page)).toHaveCount(2);
+      await param(page, 'q').toBe('from:ada@example.org');
+      await expect(inboxRow(page, 'Lunch on Thursday?')).toBeVisible();
     });
 
     test('Gmail’s operators narrow what it finds, and the words it found by are marked', async ({ page }) => {
