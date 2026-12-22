@@ -416,17 +416,11 @@ export class FakeGmail {
     this.relabel(this.must(id), change.add ?? [], change.remove ?? []);
   }
 
-  /** A message deleted for good. */
-  delete(id: string): void {
+  /** A message deleted for good. `quietly`: with no word of it in history, as Gmail has been seen to do. */
+  delete(id: string, { quietly = false }: { quietly?: boolean } = {}): void {
     const m = this.must(id);
     this.messages.delete(id);
-    this.record({ messagesDeleted: [{ id, labelIds: m.labelIds }] });
-  }
-
-  /** A message gone from Gmail with no word of it in history, which goes on naming it, as has been seen. */
-  vanish(id: string): void {
-    this.must(id);
-    this.messages.delete(id);
+    if (!quietly) this.record({ messagesDeleted: [{ id, labelIds: m.labelIds }] });
   }
 
   /** Gmail keeps no history before now: a cursor from earlier is refused. */

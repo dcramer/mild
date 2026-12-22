@@ -147,10 +147,11 @@ async function runMailbox(db: Sql, account: Account, options: RunOptions, until:
       if (isExpiredSignIn(error)) throw error;
       reportError(error);
     }
-    result.sync = await syncAccount(db, api, account, now, until, options.ephemeral);
-    if (over()) return finish(result, active, options, true);
+    // Half the time at most: with more history than a pass can read, what it has recorded is still decided.
+    const began = now();
+    result.sync = await syncAccount(db, api, account, now, began + (until - began) / 2, options.ephemeral);
     // Before triage, which takes every pass there is while a backlog lasts: read only after it, mail left waiting would never get its text.
-    await keepWaitingText(db, api, account.id, now);
+    if (!over()) await keepWaitingText(db, api, account.id, now);
     result.triage = await triageAccount(deps, account, begun);
     if (result.triage.unfinished || over()) return finish(result, active, options, true);
     await keepWaitingText(db, api, account.id, now);

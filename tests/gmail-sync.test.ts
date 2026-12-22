@@ -413,7 +413,7 @@ describe('syncAccount', () => {
     for (const id of gone) box.mention(id);
     // Named as arriving in the inbox, and gone all the same.
     for (let i = 0; i < 60; i++) gone.push(arrive(`brief${i}`));
-    for (const id of gone) box.vanish(id);
+    for (const id of gone) box.delete(id, { quietly: true });
     const ephemeral = memoryEphemeral();
     const sync = async () => await syncAccount(db, api, await firstAccount(db), Date.now, Infinity, ephemeral);
 
@@ -436,7 +436,7 @@ describe('syncAccount', () => {
     const gone = Array.from({ length: 60 }, (_, i) => arrive(`gone${i}`, {}, { quietly: true }));
     for (const id of gone) {
       box.mention(id);
-      box.vanish(id);
+      box.delete(id, { quietly: true });
     }
     const ephemeral = memoryEphemeral();
     const sync = async () => await syncAccount(db, api, await firstAccount(db), Date.now, Infinity, ephemeral);
@@ -453,7 +453,7 @@ describe('syncAccount', () => {
     const gone = Array.from({ length: 60 }, (_, i) => arrive(`gone${i}`, {}, { quietly: true }));
     for (const id of gone) {
       box.mention(id);
-      box.vanish(id);
+      box.delete(id, { quietly: true });
     }
     box.change('a', { remove: ['INBOX'] });
     expect(await syncAccount(db, api, await firstAccount(db))).toMatchObject({ unfinished: true });
@@ -475,6 +475,25 @@ describe('syncAccount', () => {
     });
     await syncAccount(db, api, await firstAccount(db));
     expect(await raw(db).get(`SELECT label_ids FROM messages WHERE id = 'a'`)).toEqual({ label_ids: ['UNREAD'] });
+  });
+
+  it('cut short among messages Gmail no longer has, reads none of them again and reaches the end', async () => {
+    const { api, gmail: box, arrive } = gmail();
+    const db = await synced(box);
+    for (const id of ['g1', 'g2', 'g3']) {
+      arrive(id);
+      box.delete(id, { quietly: true });
+    }
+    arrive('a');
+    const ephemeral = memoryEphemeral();
+    const reads = () => box.requests.flatMap((r) => (r.method === 'users.messages.get' ? [r.id] : []));
+    const started = reads().length;
+    const cutShort = () => (reads().length - started) * 1000;
+    expect(await syncAccount(db, api, await firstAccount(db), cutShort, 1500, ephemeral)).toMatchObject({ unfinished: true });
+    const report = await syncAccount(db, api, await firstAccount(db), () => 0, Infinity, ephemeral);
+    expect(report.added.map((m) => m.messageId)).toEqual(['a']);
+    expect(reads().slice(started)).toEqual(['g1', 'g2', 'g3', 'a']);
+    expect((await firstAccount(db)).historyId).toBe(box.cursor());
   });
 
   it('leaves the cursor alone when the search after an expired cursor fails', async () => {

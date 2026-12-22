@@ -289,6 +289,15 @@ describe('a tick', () => {
     expect(await raw(db).all('SELECT message_id FROM decisions')).toHaveLength(3);
   });
 
+  it('decides the mail it has recorded while there is more history than a pass has time to read', async () => {
+    await addRule(db, { match: { from: ['news@example.com'] }, labelId: 'newsletter' }, 'user');
+    for (let i = 0; i < 20; i++) inbox.push(message(`more${i}`, `Someone <s${i}@example.net>`));
+    // Each read of a message takes a second.
+    const clock = () => box.asked('users.messages.get').length * 1000;
+    expect(await workDue(store, { ...options(), now: clock }, 8000)).toMatchObject([{ unfinished: true, sync: { unfinished: true } }]);
+    expect(await raw(db).all('SELECT message_id, disposition FROM decisions')).toEqual([{ message_id: 'news', disposition: 'archive' }]);
+  });
+
   it('keeps the text the model read for mail it left waiting, out of time too, and reads none of it again', async () => {
     let clock = 0;
     const slow = async () => testModel(async () => ((clock += 1000), UNSURE));
@@ -324,7 +333,7 @@ describe('a tick', () => {
     for (let i = 0; i < 60; i++) {
       const id = box.deliver(message(`gone${i}`, 'Gone <gone@example.net>'), { quietly: true });
       box.mention(id);
-      box.vanish(id);
+      box.delete(id, { quietly: true });
     }
     inbox = [message('sale', 'Shop <shop@example.com>')];
     // The answer went first: before any message was read.
@@ -342,7 +351,7 @@ describe('a tick', () => {
     for (let i = 0; i < 260; i++) {
       const id = box.deliver(message(`gone${i}`, 'Gone <gone@example.net>'), { quietly: true });
       box.mention(id);
-      box.vanish(id);
+      box.delete(id, { quietly: true });
     }
     await workDue(store, slow, Infinity);
     expect(behind()).toHaveLength(0);
