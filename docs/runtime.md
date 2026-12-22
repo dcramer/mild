@@ -107,6 +107,7 @@ Cost follows mail, not time ([AGENTS.md](../AGENTS.md#cheap-to-run)). Figures ar
 | Ask | about $0.003 a press on a small model | presses |
 | Digests, two labels | 180 Workflow events, 60 model calls (about $0.30), 60 inserts | a day |
 | Contacts | one call when opened or searched, then every 2 minutes | presses |
+| Agents | one call a tool, plus one an hour for a token; no stream held open. An agent making 100 calls a day is 3,000 | what the person asks of it |
 | The page | built once and served as files; three `/api/` calls on opening | presses |
 
 Mail read, moved or labelled in Gmail starts a pass too, which can double the spread-out figures. Whether sending a draft or Gmail's own marks show up in history is not yet checked ([TODO.md](../TODO.md)).

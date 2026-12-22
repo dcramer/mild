@@ -12,6 +12,11 @@ export const useSession = (mailbox?: string) => useLoaded(keys.session, (signal)
 
 export const useSecurityKeys = () => useLoaded(keys.securityKeys, (signal) => api.securityKeys(signal), 300_000);
 
+export const useAgents = () => useLoaded(keys.agents, (signal) => api.agents(signal), 60_000);
+
+export const useAgentAsking = (query: string) =>
+  useLoaded(keys.agentAsking(query), (signal) => api.agentAsking(Object.fromEntries(new URLSearchParams(query)), signal), 300_000);
+
 /** Settings' data, which most screens draw from: read every minute, or as often as `refreshMs` where it is being changed. */
 export const useManage = ({ refreshMs = 60_000, mailbox }: { refreshMs?: number; mailbox?: string } = {}) =>
   useLoaded(keys.manage, (signal) => api.manage(signal), refreshMs, mailbox);

@@ -41,6 +41,7 @@ It also runs in a container ([docs/docker.md](docs/docker.md)) and on Vercel ([d
 
 - [docs/dashboard.md](docs/dashboard.md): what each screen is for, what Mild leaves in Gmail, and working on the page.
 - [docs/cli.md](docs/cli.md): the commands, their options, and the files Mild keeps.
+- [docs/mcp.md](docs/mcp.md): letting an agent such as Claude use Mild.
 - [docs/deploy.md](docs/deploy.md): upgrading, backing up and restoring.
 - [docs/secrets.md](docs/secrets.md): the encryption key, and replacing it.
 - [docs/security.md](docs/security.md): how one person's mail is kept from anyone else.

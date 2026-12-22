@@ -2,14 +2,17 @@ import type { People } from '../store/people.ts';
 import { headOf } from '../store/changes.ts';
 import type { Ephemeral } from '../ephemeral/ephemeral.ts';
 import { DOWNLOADS, FRAMES, READS, WRITES } from './api/index.ts';
-import type { Context, Write } from './api/route.ts';
+import type { Context } from './api/route.ts';
+import { runRead, runWrite } from './api/run.ts';
+import { MCP_PATH, TOKEN_PATH, WELL_KNOWN, trade, wellKnown } from './agents/oauth.ts';
+import { answerMcp } from './agents/mcp.ts';
 import { frameNote } from './mail-html.ts';
 import { Refusal } from '../refusal.ts';
 import { asked, identify, httpStatus, reportError, traced } from '../telemetry.ts';
 import type { Controls, SignIn } from './controls.ts';
-import { type Scope, narrow, scopeFor, sees } from './scope.ts';
+import { narrow, scopeFor } from './scope.ts';
 import { NOSNIFF } from './policy.ts';
-import { cookie, fileHeaders, frameHeaders, json, readJson, refusedBy, replied, streamed } from './http.ts';
+import { cookie, fileHeaders, frameHeaders, json, readJson, refusedBy, streamed } from './http.ts';
 import { DEVICE_ID, FRESH_KEY_MS, KEY_CHECK_MS, cookies, readKeyCheck, readSession, signKeyCheck } from './session.ts';
 import { hasSecurityKey, hasSecurityKeyAt } from '../store/security-keys.ts';
 import { SIGN_IN_PATHS, type SignInOptions, type Visit, answerDevice, answerSignIn } from './sign-in.ts';
@@ -17,6 +20,9 @@ import { SIGN_IN_PATHS, type SignInOptions, type Visit, answerDevice, answerSign
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 const MAX_BODY = 20_000;
+
+/** Where agents come (docs/mcp.md): theirs alone, answered by the token they carry and never by a cookie. */
+const AGENT_PATHS = new Set([MCP_PATH, TOKEN_PATH, ...WELL_KNOWN]);
 
 /** All someone signed in without the key they must have may do: add one, or leave. */
 const ADDING_KEY = new Set(['/api/keys', '/api/keys/add/start', '/api/keys/add', '/api/signout', '/api/device']);
@@ -71,6 +77,8 @@ const hostname = (host: string | null | undefined) => (host ?? '').replace(/:\d+
  * must come from the dashboard's own page. The page's static files, its app manifest and service worker
  * among them, are public, hold no data and are served by the adapter; everything under `/api/` needs the
  * session.
+ *
+ * An agent the person let in reaches the same routes over MCP, with a token of its own (docs/mcp.md).
  *
  * What it may do: change what Mild has been taught and how it is set up. It never reaches Gmail itself;
  * the few things that do (signing in, undo, reading the inbox) are handed in and audited as usual.
@@ -134,17 +142,9 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
   const frames = new Map(FRAMES.map((route) => [route.path, route]));
   const downloads = new Map(DOWNLOADS.map((route) => [route.path, route]));
   const writes = new Map(WRITES.map((route) => [route.path, route]));
-  /** Why this person may not make this write, or null if they may. Someone else's data is reported as not there. */
-  const refusal = async (route: Write, ctx: Context, body: unknown, scope: Scope, someone: boolean): Promise<{ status: number; error: string } | null> => {
-    const whose = await route.touches(ctx, body);
-    if (whose === 'self') return someone ? null : { status: 401, error: 'Sign in to use the dashboard.' };
-    if (whose === null || whose === 'anyone' || sees(scope, whose.account)) return null;
-    return { status: 404, error: 'There is no such thing here.' };
-  };
-
   /** Named by its route, never by a path a stranger chose. */
   const routeOf = (path: string) =>
-    reads.has(path) || writes.has(path) || frames.has(path) || downloads.has(path) || SIGN_IN_PATHS.has(path) ? path : 'other';
+    reads.has(path) || writes.has(path) || frames.has(path) || downloads.has(path) || SIGN_IN_PATHS.has(path) || AGENT_PATHS.has(path) ? path : 'other';
 
   const handle = async (request: Request): Promise<Response> => {
     // The Host header, not the URL: a `node:http` adapter cannot always build a URL from it.
@@ -162,6 +162,13 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
 
     const https = options.forwarded !== false && url.protocol === 'https:';
     const origin = `${https ? 'https' : 'http'}://${hostHeader ?? ''}`;
+    if (signIn && ephemeral && AGENT_PATHS.has(url.pathname)) {
+      const issuer = { people, ephemeral, secret, now };
+      if (url.pathname === MCP_PATH) return await answerMcp(request, issuer, { origin, host, hosts: [...hosts], controls, now, requireKey, failed, log });
+      if (url.pathname === TOKEN_PATH) return await trade(request, issuer);
+      const document = wellKnown(request, origin);
+      if (document) return document;
+    }
     // Google only returns a browser to localhost or to an HTTPS address.
     const googleCanReturnHere = https || LOCAL_HOSTS.has(host);
     const issued = signIn ? readSession(cookie(request, 'sift_session'), secret, now()) : null;
@@ -237,18 +244,17 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
       try {
         const raw = await readJson(request, handler.largest ?? MAX_BODY);
         if (raw === null) return json(400, { error: 'That request is not well formed.' });
-        const body = handler.body.safeParse(raw);
-        if (!body.success) return json(400, { error: refusedBy(body.error) });
-        const refused = await refusal(handler, ctx, body.data, whole, person !== null);
-        if (refused) return json(refused.status, { error: refused.error });
-        const fresh = handler.fresh === true || (handler.fresh !== undefined && (await handler.fresh(ctx, body.data)));
-        if (fresh && keyed && (keyCheckedAt === null || now() - keyCheckedAt > FRESH_KEY_MS))
-          return json(403, { error: 'Use your security key again first.', key: 'fresh' });
-        const result: unknown = await handler.run(ctx, body.data, whole);
-        if (result === null) return json(400, { error: 'That request is not well formed.' });
-        const reply = replied(handler.reply, result);
-        if (reply.status === 200 && handler.endsSession?.(reply.body)) return json(200, reply.body, { 'set-cookie': cookies(https).session('', 0) });
-        if (reply.status === 200 && person && handler.checksKey?.(reply.body))
+        const stale = keyed && (keyCheckedAt === null || now() - keyCheckedAt > FRESH_KEY_MS);
+        const reply = await runWrite(
+          handler,
+          ctx,
+          whole,
+          raw,
+          stale ? { status: 403, body: { error: 'Use your security key again first.', key: 'fresh' } } : null,
+        );
+        if (reply.status !== 200) return json(reply.status, reply.body);
+        if (handler.endsSession?.(reply.body)) return json(200, reply.body, { 'set-cookie': cookies(https).session('', 0) });
+        if (person && handler.checksKey?.(reply.body))
           return json(200, reply.body, { 'set-cookie': cookies(https).key(signKeyCheck(person.id, now(), secret), KEY_CHECK_MS / 1000) });
         // How far this write brought the person's copy: the page's copy holds its change once it has read that far.
         return json(reply.status, reply.body, person ? { 'x-sift-seq': String((await headOf(ctx.db)).seq) } : {});
@@ -294,16 +300,9 @@ export function createDashboard(people: People, options: DashboardOptions = {}):
     if (url.pathname.startsWith('/api/')) {
       const route = reads.get(url.pathname);
       if (!route) return json(404, { error: 'Not found' });
-      // `mailbox` narrows any read to one of the person's own mailboxes.
-      const mailbox = query.get('mailbox');
-      const scope = mailbox ? narrow(whole, mailbox) : whole;
-      if (!scope) return json(404, { error: 'No such mailbox' });
-      const params = route.query.safeParse(Object.fromEntries(query));
-      if (!params.success) return json(400, { error: refusedBy(params.error) });
       try {
-        const reply = await route.run(ctx, scope, params.data);
-        const sent = reply.status === 200 ? replied(route.reply, reply.body) : reply;
-        return json(sent.status, sent.body);
+        const reply = await runRead(route, ctx, whole, Object.fromEntries(query));
+        return json(reply.status, reply.body);
       } catch (error) {
         const { status, ...body } = failed(request, error);
         return json(status, body);

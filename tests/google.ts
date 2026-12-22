@@ -10,7 +10,7 @@
  * Any other operator is refused, as a query Gmail would read differently from the fake would be.
  */
 import type { gmail_v1 } from '@googleapis/gmail';
-import { http, HttpResponse } from 'msw/http';
+import { http, type HttpHandler, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
 import type { clientFor } from '../src/gmail/auth.ts';
 import { GMAIL_SCOPES, SEND_SCOPE } from '../src/gmail/scopes.ts';
@@ -1035,6 +1035,8 @@ export function serveGoogle(google: () => FakeGoogle) {
       }),
     /** Answer from `google()` again, after it was replaced. */
     reset: () => server.resetHandlers(...google().handlers()),
+    /** Answer another address as well, until `reset`. */
+    also: (handler: HttpHandler) => server.use(handler),
     close: () => server.close(),
   };
 }

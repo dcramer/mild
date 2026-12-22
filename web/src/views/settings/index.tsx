@@ -4,6 +4,7 @@ import { Loading, Panel } from '@/system';
 import { useSession, useManage } from '@/lib/api/reads.ts';
 import { Account } from './account.tsx';
 import { Active } from './active.tsx';
+import { Agents } from './agents.tsx';
 import { Keys } from './keys.tsx';
 import { Mail } from './mail.tsx';
 import { Mailboxes } from './mailboxes.tsx';
@@ -30,6 +31,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <Model state={data} reload={reload} onConnect={onClose} />
             <Mailboxes state={data} signedInAs={signedInAs} reload={reload} />
             <SecurityKeys />
+            <Agents />
             <Keys />
             <Account state={data} signedInAs={signedInAs} />
           </>

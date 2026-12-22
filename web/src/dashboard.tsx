@@ -30,22 +30,16 @@ import { goBack, panelEntry, paramNow, setParams, useHere, useParam, whenSettled
 import { moveReader } from '@/lib/motion.ts';
 import { scroller, scrollToY } from '@/lib/scroller.ts';
 import { isMessageKey, threadKey } from '@/lib/rows.ts';
-import { useStarted } from '@/lib/started.ts';
 import { useHidden } from '@/components/action.ts';
 import { ahead, plural } from '@/lib/format.ts';
 import { onOutboxFailed, useOutbox } from '@/lib/waiting.ts';
 import { useUnread } from '@/lib/unread.ts';
-import { panelOpened, startTelemetry } from '@/lib/telemetry.ts';
-import { BarSlot, Cloud, Loading, LoadingBar, Masthead, Notice, PageFoot, Rail, TabBar, rowHolding, useGoing, useNow, useToast } from '@/system';
-import { Boot } from '@/views/boot.tsx';
+import { panelOpened } from '@/lib/telemetry.ts';
+import { BarSlot, Loading, LoadingBar, Masthead, Notice, PageFoot, Rail, TabBar, rowHolding, useGoing, useNow, useToast } from '@/system';
 import type * as ReaderModule from '@/views/reader/index.tsx';
-import { SignInScreen } from '@/views/sign-in.tsx';
-import { KeyCheckScreen } from '@/views/key-check.tsx';
-import { KeySetUpScreen } from '@/views/key-set-up.tsx';
-import { onKeyNeeded } from '@/lib/api/client.ts';
-import { useSession, useManage, useUsage } from '@/lib/api/reads.ts';
+import { Gate } from '@/views/gate.tsx';
+import { useManage, useUsage } from '@/lib/api/reads.ts';
 import { usePlan } from '@/lib/prices.ts';
-import { useDeviceFrame, useFrameRead } from '@/lib/frame.ts';
 import { useBadge } from '@/lib/badge.ts';
 
 // What opens over a screen, or in its place, is fetched when first needed and, once the page is idle, ahead of need;
@@ -142,67 +136,23 @@ const closeSettings = () => (panelEntry() ? goBack() : setParams({ settings: '',
  * kept.
  */
 export function Dashboard({ addressed = false, children }: { addressed?: boolean; children: ReactNode }) {
-  useDeviceFrame();
   return <Signed addressed={addressed}>{children}</Signed>;
 }
 
-/**
- * A page drawn for everyone (a sender's) at another page's address is the one the service worker kept, standing in
- * for a page it could not fetch: it says so until Mild answers, then loads the page that was asked for.
- */
-const ADDRESSED = /^\/(sender|domain)(\/|$)/;
-
 function Signed({ addressed, children }: { addressed: boolean; children: ReactNode }) {
   const [settings] = useParam('settings');
-  const [signin] = useParam('signin');
-  const session = useSession();
-  const online = useOnline();
-  const known = useFrameRead() ? session.data : null;
-  // The router's path, not the address bar's, which Next.js moves only once the page it goes to is drawn.
-  const path = usePathname();
-  const standIn = useStarted() && addressed && !ADDRESSED.test(path);
-  const telemetry = known?.telemetry ?? null;
-  // Not before the session is known: no telemetry then would stop the page load's trace being carried.
-  useEffect(() => void (known && startTelemetry(telemetry)), [known, telemetry]);
   useEffect(() => void (settings === '1' && panelOpened('Settings')), [settings]);
-  const answered = known !== null;
-  useEffect(() => {
-    if (standIn && answered) window.location.reload();
-  }, [standIn, answered]);
-  const nobody = known?.required === true && known.email === null;
-  const reloadSession = session.reload;
-  useEffect(() => onKeyNeeded(reloadSession), [reloadSession]);
-  const now = useNow();
-  const keyDue = known !== null && known.keys && (known.keyUntil === null || (now !== null && known.keyUntil <= now));
-  // Until the device's kept frame is read and it or Mild has said who is signed in: only the opening, so a sign-in screen is not drawn
-  // over a dashboard, nor one over the other. Not set up, or not answering, it says so.
-  if (!known || standIn)
-    return session.missing || session.error || !online ? <Boot missing={session.missing} error={session.error} online={online} /> : <Opening />;
-  if (nobody)
-    return (
-      <Cloud value={known.cloud}>
-        <SignInScreen session={known} error={signin || null} />
-      </Cloud>
-    );
-  if (known.keyMissing || (keyDue && !known.keyHere))
-    return (
-      <Cloud value={known.cloud}>
-        <KeySetUpScreen elsewhere={!known.keyMissing} onAdded={reloadSession} />
-      </Cloud>
-    );
-  if (keyDue)
-    return (
-      <Cloud value={known.cloud}>
-        <KeyCheckScreen onChecked={reloadSession} />
-      </Cloud>
-    );
   return (
-    <Cloud value={known.cloud}>
-      <SetUp signedInAs={known.email} onSettings={openSettings}>
-        <Frame signedInAs={known.email}>{children}</Frame>
-      </SetUp>
-      {settings === '1' ? <SettingsPanel onClose={closeSettings} /> : null}
-    </Cloud>
+    <Gate addressed={addressed} opening={<Opening />}>
+      {(signedInAs) => (
+        <>
+          <SetUp signedInAs={signedInAs} onSettings={openSettings}>
+            <Frame signedInAs={signedInAs}>{children}</Frame>
+          </SetUp>
+          {settings === '1' ? <SettingsPanel onClose={closeSettings} /> : null}
+        </>
+      )}
+    </Gate>
   );
 }
 

@@ -1,4 +1,5 @@
 import { memoryEphemeral } from '../src/ephemeral/ephemeral.ts';
+import type { HttpHandler } from 'msw/http';
 import { readFileSync } from 'node:fs';
 import { type IncomingMessage, type ServerResponse, createServer, request } from 'node:http';
 import { Readable } from 'node:stream';
@@ -268,9 +269,10 @@ export async function rowsBy(column: 'user_id' | 'account_id'): Promise<Record<s
 /**
  * Google, in memory, for every test in the file that calls this (`tests/google.ts`): each test starts with no mailboxes and
  * no sign-ins, and a request to a Google address the fake does not answer fails the test rather than reaching the network.
+ * `also` answers another address, for one test.
  */
-export function fakeGoogle(): { readonly google: FakeGoogle } {
-  const holder = { google: new FakeGoogle() };
+export function fakeGoogle(): { readonly google: FakeGoogle; readonly also: ReturnType<typeof serveGoogle>['also'] } {
+  const holder = { google: new FakeGoogle(), also: (handler: HttpHandler) => server.also(handler) };
   const server = serveGoogle(() => holder.google);
   beforeAll(() => server.listen());
   afterEach(() => {
