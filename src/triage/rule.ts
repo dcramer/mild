@@ -185,7 +185,7 @@ export function describeMatch(match: RuleMatch): string {
  * How narrowly a match is drawn. A condition on who sent it, their name, to whom, the list or the subject
  * counts 2; exact senders 1 more than a domain, and an exact name 1 more than part of one; a fact counts 1,
  * since one fact ("is a reply") takes in mail from anyone, and so does the mailbox. A condition with several values counts as one
- * with one: a tie goes to the earlier rule either way.
+ * with one.
  */
 export const specificity = (match: RuleMatch) =>
   [
