@@ -345,3 +345,9 @@ export function happened(d: { carryOut: boolean; outcome: string | null; actionS
   if (s === 'skipped') return { text: 'Skipped', tone: 'quiet' };
   return { text: did ?? d.disposition, tone: 'plain' };
 }
+
+/** What an agent the person let in may do. */
+export const AGENT_ACCESS = [
+  ['read', 'Look'],
+  ['change', 'Look and change'],
+] as const;

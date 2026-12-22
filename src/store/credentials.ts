@@ -58,6 +58,7 @@ const SAID: Record<CredentialKind, string> = {
   model: 'Model sign-in for',
   device: 'The key of the copy kept by browser',
   key: 'Security key',
+  agent: 'Agent',
 };
 
 /**
