@@ -11,18 +11,17 @@ export default write({
     // An answer pressed here is carried out on its message whether or not they have Mild on, unless it says not to.
     const result = await applyFeedback(db, { ...answer, carryOut: answer.carryOut ?? true }, now());
     // What Mild did to a message it now has a new answer for is taken back first: the label it guessed for mail
-    // it asked about while on, and its change to a corrected one. putBack starts the pass that carries the answer out.
+    // it asked about while on, and its change to a corrected one.
     const back = [...result.asked, ...(result.corrected === null ? [] : [result.corrected])];
-    if (back.length === 0 || !controls) {
-      if (result.carrying > 0) await controls?.checkNow(db);
-      return { notFixed: null };
-    }
+    let notFixed: string | null = null;
     // The answer is saved whatever happens next; a mailbox that cannot be put right is reported, not hidden.
     try {
-      for (const messageId of back) await controls.putBack(db, answer.accountId, messageId);
-      return { notFixed: null };
+      for (const messageId of back) await controls?.putBack(db, answer.accountId, messageId);
     } catch (error) {
-      return { notFixed: said(error) };
+      notFixed = said(error);
     }
+    // Now, not by a pass: one may be under way for minutes, and until Gmail has the change the mail is still in the inbox.
+    if (result.carrying > 0) await controls?.carryOut(db, answer.accountId, answer.messageId);
+    return { notFixed };
   },
 });

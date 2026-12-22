@@ -20,6 +20,7 @@ import {
   sql,
 } from './query.ts';
 import { mailboxAliases } from './accounts.ts';
+import { changedSince } from './actions.ts';
 import { rememberMail } from './addresses.ts';
 import { outOfTries } from './runs.ts';
 import type { Sql } from './sql.ts';
@@ -258,8 +259,15 @@ const IDS_AT_ONCE = 1000;
 /**
  * Bring recorded messages' labels to what Gmail's history says, each change in history's order, so the last change to a
  * label stands. Reading the same history again leaves the same labels, so a sync that fails before its cursor moves can.
+ * A message Mild changed since `readAt`, when the history began to be read, is left as it is: the record already holds the
+ * labels Gmail gave back for that change, which the history may not reach.
  */
-export async function followLabels(db: Sql, accountId: string, history: readonly { messageId: string; added: string[]; removed: string[] }[]): Promise<void> {
+export async function followLabels(
+  db: Sql,
+  accountId: string,
+  history: readonly { messageId: string; added: string[]; removed: string[] }[],
+  readAt: number,
+): Promise<void> {
   const byMessage = Map.groupBy(history, (change) => change.messageId);
   const ids = [...byMessage.keys()];
   for (let at = 0; at < ids.length; at += IDS_AT_ONCE) {
@@ -267,8 +275,18 @@ export async function followLabels(db: Sql, accountId: string, history: readonly
       const rows = await tx
         .select({ id: messages.id, labelIds: messages.labelIds })
         .from(messages)
-        .where(and(eq(messages.accountId, accountId), inArray(messages.id, ids.slice(at, at + IDS_AT_ONCE))));
+        .where(and(eq(messages.accountId, accountId), inArray(messages.id, ids.slice(at, at + IDS_AT_ONCE))))
+        .orderBy(asc(messages.id))
+        .for('update');
+      // Read once the rows are held, so a change recorded meanwhile is among them.
+      const newer = await changedSince(
+        tx,
+        accountId,
+        rows.map((row) => row.id),
+        readAt,
+      );
       for (const row of rows) {
+        if (newer.has(row.id)) continue;
         const labels = new Set(row.labelIds);
         for (const change of byMessage.get(row.id)!) {
           for (const label of change.added) labels.add(label);

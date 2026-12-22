@@ -121,7 +121,8 @@ export function OpenedMessage({
           <>
             {inInbox ? (
               <LabelPick
-                key={`${current?.id ?? 'undecided'}/${shownLabel ?? ''}`}
+                // By message, not by answer: one saved a moment ago comes back while its list may be open again.
+                key={`${detail.accountId}/${detail.messageId}`}
                 size="toolbar"
                 label="What this message is"
                 value={shownLabel}

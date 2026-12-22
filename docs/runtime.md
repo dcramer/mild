@@ -34,13 +34,14 @@ Before a pass, the tick checks whether there's anything to do. It reads the reco
 
 - **The gap** (`lookGap`, `src/work/gap.ts`) is a tenth of how long ago the latest mail arrived, between one minute and ten. Busy mailboxes are looked at every tick; quiet ones every ten minutes. Only Gmail waits; the record is read every tick.
 - **An expired sign-in** starts nothing until Gmail answers again.
-- **A press** (Check now, an answer, applying a rule) starts the person's passes without looking. Check now (`POST /api/look`) looks at most once a minute per mailbox. The page asks on its own only once per opening, when it opens or comes back on a time already late: one call each, and only after Mild was away from the screen.
+- **A press** (Check now, applying a rule) starts the person's passes without looking. An answer starts none: it's carried out in Gmail before its reply, so it never waits behind a pass, and the next tick tries again what Gmail failed. Check now (`POST /api/look`) looks at most once a minute per mailbox. The page asks on its own only once per opening, when it opens or comes back on a time already late: one call each, and only after Mild was away from the screen.
 - **"Checked 3m ago"** turns yellow past 15 minutes: the gap's ceiling plus a tick and a pass, so later means something is stuck. A time the page opened on may only be old on the device, so it shows as checking, not yellow, until that look is done.
 
 ### Runs
 
 - **One run per key at a time.** A run holds its key until it ends; starting the same piece meanwhile is skipped. Unfinished work is due at the next tick.
 - **Keys name a mailbox by number, never address.** Workflow stores keys unencrypted on a machine, and a hash of an address can be guessed.
+- **A sync that can't finish** (the same history for over an hour) is sent to Sentry once.
 - **A stuck run** (begun over 30 minutes ago) is logged and sent to Sentry every minute. Nothing ends it for Mild.
 - **Nothing is kept after a run** (`experimental_retention: 0`) but its ids and status.
 - Each kind of piece is its own workflow, so Workflow's dashboard names them.
@@ -98,6 +99,7 @@ Cost follows mail, not time ([AGENTS.md](../AGENTS.md#cheap-to-run)). Figures ar
 | Checking for a newer answer | Two indexed database reads per decision, about 18,000 a month. No extra Gmail calls, functions or workflow steps. | mail |
 | Forwarding | per message a rule forwards: one send (100 units), 20 a file; no model. Receipts at a few a day are a few thousand units a month | mail forwarded |
 | Security keys | one indexed read per `/api/` request for whether the person has one; a check a day | requests |
+| Answers | one call and about 25 units each: a label read (20), then the change (5). No pass of its own | presses |
 | Confirming an Inbox press | one label read (20 units) per lost Gmail reply. Already moved mail costs two feed writes per conversation to correct a stale device | lost replies and repeated presses |
 | The page's copy | two small writes per change; one `/api/sync` call every 30 seconds while visible | mail; visits |
 | Reading ahead | one `/api/messages` call for new messages in a list's top 10 | visits |

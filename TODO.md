@@ -47,6 +47,7 @@ The working list for Mild. Remove an item when it lands; add what you find. What
 
 ## Dashboard
 
+- [ ] **A toast that opens under a still mouse never counts down**, so the archive or label it holds isn't sent until the mouse moves or the page is left. Picking a label near the bottom right does it.
 - [ ] **Archive, Sent and Spam only list.** Move to inbox and Not spam need the executor to change mail that is not in the inbox, which the Safety rules forbid today; decide when that is allowed. Spam lists only what was marked there: Mild records nothing that arrives in spam (`NOT_MAIL`), so Gmail's own spam is not in it; decide whether to record it (metadata only, or the text too, while Inbox is on).
 - [ ] **The "Your labels" setup step is a dead end when labels can't meet the goal.** Asked for "Never miss mail from a person", the label model rightly answers with no labels and a note that this takes a rule per sender, and the step offers only Start over: no way on to rules, to a label of the person's own, or to the next step. The page is weak visually too (the wordmark's size, the lone note, the one button). Redesign it the usual way: a few directions from the real parts, David's pick (`web/src/views/set-up.tsx`).
 - [ ] **The reader.** Mail Mild already acted on or kept has no text held, so it opens without it. Correcting one message does not fix the sender's other mail Mild already moved.

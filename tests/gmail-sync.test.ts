@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { syncAccount, syncWants } from '../src/work/sync.ts';
 import { pullChanges, toFacts } from '../src/gmail/sync.ts';
+import { press } from '../src/actions/executor.ts';
+import { memoryEphemeral } from '../src/ephemeral/ephemeral.ts';
 import { addMailbox, mailboxSignatures, setSendAs } from '../src/store/accounts.ts';
 import { laterInInbox } from '../src/store/messages.ts';
+import { setMail } from '../src/store/preferences.ts';
 import { connectGmail, fakeGoogle, firstAccount, openUserDb, raw } from './fixtures.ts';
 import { ACCOUNT, DAY, HOUR } from './helpers.ts';
 import { parseAddressList } from '../src/triage/features.ts';
@@ -399,6 +402,79 @@ describe('syncAccount', () => {
     expect(report.added.map((m) => m.messageId)).toEqual(['a', 'b']);
     expect((await firstAccount(db)).historyId).toBe(cursor);
     expect(await raw(db).all('SELECT id FROM messages ORDER BY id')).toEqual([{ id: 'a' }, { id: 'b' }]);
+  });
+
+  it.each([false, true])('gets past any number of messages Gmail no longer has, reading each once (Inbox on: %s)', async (keeping) => {
+    const { api, gmail: box, arrive } = gmail();
+    const db = await synced(box);
+    if (keeping) await setMail(db, true, { now: Date.now() });
+    const { historyId: cursor } = await firstAccount(db);
+    const gone = Array.from({ length: 70 }, (_, i) => arrive(`gone${i}`, {}, { quietly: true }));
+    for (const id of gone) box.mention(id);
+    // Named as arriving in the inbox, and gone all the same.
+    for (let i = 0; i < 60; i++) gone.push(arrive(`brief${i}`));
+    for (const id of gone) box.vanish(id);
+    const ephemeral = memoryEphemeral();
+    const sync = async () => await syncAccount(db, api, await firstAccount(db), Date.now, Infinity, ephemeral);
+
+    expect(await sync()).toMatchObject({ unfinished: true });
+    expect((await firstAccount(db)).historyId).toBe(cursor);
+    // Mail that arrives meanwhile is recorded by the next, whatever is left.
+    arrive('new');
+    const next = await sync();
+    expect(next.added.map((m) => m.messageId)).toEqual(['new']);
+    for (let i = 0; i < 5 && (await firstAccount(db)).historyId === cursor; i++) await sync();
+    expect((await firstAccount(db)).historyId).toBe(box.cursor());
+    expect(box.reads().toSorted()).toEqual([...gone, 'new'].toSorted());
+  });
+
+  it('reads a message it passed over again once history says something new of it', async () => {
+    const { api, gmail: box, arrive } = gmail();
+    const db = await synced(box);
+    const spam = arrive('spam', { labelIds: ['SPAM'] }, { quietly: true });
+    box.mention(spam);
+    const gone = Array.from({ length: 60 }, (_, i) => arrive(`gone${i}`, {}, { quietly: true }));
+    for (const id of gone) {
+      box.mention(id);
+      box.vanish(id);
+    }
+    const ephemeral = memoryEphemeral();
+    const sync = async () => await syncAccount(db, api, await firstAccount(db), Date.now, Infinity, ephemeral);
+    expect(await sync()).toMatchObject({ added: [], unfinished: true });
+    box.change(spam, { add: ['INBOX'], remove: ['SPAM'] });
+    expect((await sync()).added.map((m) => m.messageId)).toEqual([spam]);
+  });
+
+  it('follows what changed in Gmail while mail is still to be read', async () => {
+    const { api, gmail: box, arrive } = gmail();
+    const db = await synced(box);
+    arrive('a');
+    await syncAccount(db, api, await firstAccount(db));
+    const gone = Array.from({ length: 60 }, (_, i) => arrive(`gone${i}`, {}, { quietly: true }));
+    for (const id of gone) {
+      box.mention(id);
+      box.vanish(id);
+    }
+    box.change('a', { remove: ['INBOX'] });
+    expect(await syncAccount(db, api, await firstAccount(db))).toMatchObject({ unfinished: true });
+    expect(await raw(db).get(`SELECT label_ids FROM messages WHERE id = 'a'`)).toEqual({ label_ids: ['UNREAD'] });
+  });
+
+  it('leaves a message the person archived meanwhile out of the inbox, whatever the history read before says', async () => {
+    const { api, mailbox, gmail: box, arrive } = gmail();
+    const db = await synced(box);
+    arrive('a');
+    arrive('b');
+    await syncAccount(db, api, await firstAccount(db));
+    box.change('a', { remove: ['INBOX'] });
+    box.change('a', { add: ['INBOX'] });
+    arrive('c');
+    // The history is read; the archive is pressed while the new message is.
+    box.whileAsked('users.messages.get', async () => {
+      expect(await press({ db, mailbox }, ACCOUNT, 'a', 'archive')).toMatchObject({ status: 'done' });
+    });
+    await syncAccount(db, api, await firstAccount(db));
+    expect(await raw(db).get(`SELECT label_ids FROM messages WHERE id = 'a'`)).toEqual({ label_ids: ['UNREAD'] });
   });
 
   it('leaves the cursor alone when the search after an expired cursor fails', async () => {

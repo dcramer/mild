@@ -423,6 +423,12 @@ export class FakeGmail {
     this.record({ messagesDeleted: [{ id, labelIds: m.labelIds }] });
   }
 
+  /** A message gone from Gmail with no word of it in history, which goes on naming it, as has been seen. */
+  vanish(id: string): void {
+    this.must(id);
+    this.messages.delete(id);
+  }
+
   /** Gmail keeps no history before now: a cursor from earlier is refused. */
   expireHistory(): void {
     this.oldestHistory = this.historyId;

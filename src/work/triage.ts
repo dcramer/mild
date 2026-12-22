@@ -154,26 +154,51 @@ export const emptyReport = (): TriageReport => ({
   unjudged: 0,
 });
 
+/** What was carried out so far, and the decisions it was tried for: each is tried once a pass. */
+export interface Carrying {
+  report: TriageReport;
+  tried: Set<number>;
+}
+
 /**
- * Decide every recorded message that has no decision yet and, when a mailbox is given, carry the
- * decisions out. Each decision is recorded before anything is changed; if the change cannot be
- * attempted (a provider error), the decision stays unsettled and the next pass retries it. Every model
- * call is recorded as a run; one that fails decides nothing, so the message is asked about again next pass.
+ * Carry out what is decided and not yet done in Gmail: with `answers`, only what the person said, of one message where
+ * given, which is all that is ever done while Mild is off.
  */
-export async function triageAccount(deps: TriageDeps, account: Account, limit = 200): Promise<TriageReport> {
-  const report = emptyReport();
+export async function carryOutWaiting(
+  deps: TriageDeps,
+  account: Account,
+  { answers = false, messageId }: { answers?: boolean; messageId?: string } = {},
+  { report, tried }: Carrying = { report: emptyReport(), tried: new Set() },
+): Promise<Carrying> {
   const carryOut = carrier(deps, account, report);
   const box = deps.mailbox ?? deps.answers;
   if (box)
-    for (const pending of await listUnsettledDecisions(deps.db, account.id, deps.mailbox ? {} : { byUserOnly: true })) {
+    for (const pending of await listUnsettledDecisions(deps.db, account.id, { byUserOnly: answers || !deps.mailbox })) {
+      if (tried.has(pending.id) || (messageId !== undefined && pending.messageId !== messageId)) continue;
       if (over(deps, report)) break;
+      tried.add(pending.id);
       const status = await carryOut(pending.id, pending.messageId, pending, box, pending.forwardRule);
       // Mail a rule applied to the inbox, or an answer, decided: carried out now, it leaves the list now, as new mail would.
       const facts = pending.unsubscribe && (status === 'done' || status === 'none') ? await getFacts(deps.db, account.id, pending.messageId) : null;
       if (facts) await leaveList(deps, report, facts);
     }
+  return { report, tried };
+}
+
+/** How many messages one pass decides. */
+const DECIDED_PER_PASS = 200;
+
+/**
+ * Decide every recorded message that has no decision yet and, when a mailbox is given, carry the
+ * decisions out. Each decision is recorded before anything is changed; if the change cannot be
+ * attempted (a provider error), the decision stays unsettled and the next pass retries it. Every model
+ * call is recorded as a run; one that fails decides nothing, so the message is asked about again next pass. `begun` is
+ * what the pass carried out before.
+ */
+export async function triageAccount(deps: TriageDeps, account: Account, begun?: Carrying): Promise<TriageReport> {
+  const { report } = await carryOutWaiting(deps, account, {}, begun);
   const decider = await deciderFor(deps, account, report);
-  for (const listed of await listUndecided(deps.db, account.id, limit)) {
+  for (const listed of await listUndecided(deps.db, account.id, DECIDED_PER_PASS)) {
     if (over(deps, report)) break;
     await decider.decide(listed);
   }

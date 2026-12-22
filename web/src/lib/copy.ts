@@ -96,10 +96,10 @@ const FIRST = 120;
 /** How often the page asks for what changed while it is in view. Mail reaches Mild at the minute tick's pace. */
 const ASK_MS = 30_000;
 /**
- * When the page asks the feed again for conversations an answer moves out of the inbox, each wait after the last: about
- * half a minute in all, which a pass on a host that begins runs late still fits. Spaced out, so it is a few asks, not a poll.
+ * When the page asks the feed again for conversations an answer moves out of the inbox, each wait after the last: a minute
+ * and a half in all, which the next tick's try at what Gmail failed fits. Spaced out, so it is a few asks, not a poll.
  */
-const MOVING_MS = [2_000, 4_000, 8_000, 16_000];
+const MOVING_MS = [2_000, 4_000, 8_000, 16_000, 32_000, 32_000];
 
 let sync: Parameters<SyncConfig<Copied, string>['sync']>[0] | null = null;
 let standing: Standing | null = null;
@@ -445,15 +445,15 @@ function changed(labelIds: readonly string[], change: Change, newest: boolean): 
 }
 
 /**
- * Resolves once the copy holds none of `keys` in the inbox, or has stopped asking. An answer is carried out by the pass it
- * begins, after its write, so the counter its reply gives does not cover the move: the feed is asked again until it does.
+ * Resolves once the copy holds none of `keys` in the inbox, or has stopped asking. An answer is carried out before its reply,
+ * so the first ask shows the move, unless Gmail failed it: then the next tick's pass tries again, and the feed is asked until it has.
  */
 export async function leftInbox(keys: readonly string[]): Promise<void> {
   const out = () => keys.every((key) => conversations().get(key)?.inbox !== true);
   for (const wait of MOVING_MS) {
-    await new Promise((later) => setTimeout(later, wait));
     if (out()) return;
     ask();
+    await new Promise((later) => setTimeout(later, wait));
   }
 }
 

@@ -11,6 +11,8 @@ import { isOwnDigest, knownDigests } from '../store/digests.ts';
 import { followLabels, recordGone, recordSync, recordSynced, requeueArrived } from '../store/messages.ts';
 import type { MessageFacts } from '../triage/types.ts';
 import { DAY_MS } from '../time.ts';
+import { reportError } from '../telemetry.ts';
+import { type Ephemeral, memoryEphemeral } from '../ephemeral/ephemeral.ts';
 
 /**
  * Fetched messages are recorded this many at a time, so a sync cut short keeps what it fetched and the
@@ -22,6 +24,24 @@ const CHUNK = 50;
  * taken as new: Gmail's arrival time and its history are not in step. Older mail put back in the inbox is not new.
  */
 const LATE = 60 * 60_000;
+/**
+ * How many reads that gave no new inbox mail one sync makes before it leaves the rest to the next: Gmail's history can name
+ * thousands of messages it no longer has, and what follows a sync (deciding mail, the person's drafts) waits on it. A minute's
+ * worth is half the mailbox's quota with Inbox on.
+ */
+const SPARE_READS = 50;
+/** How far syncs from one cursor got, kept as long as Gmail keeps the history after it, about a week. */
+const PROGRESS_MS = 8 * DAY_MS;
+/** Syncs that go on longer than this without reaching the end of the history are reported: nothing else says a mailbox is not keeping up. */
+const LATE_SYNC_MS = 60 * 60_000;
+
+interface Progress {
+  /** When the first sync that did not finish began. */
+  since: number;
+  reported?: true;
+  /** What was read and could not be recorded, each with how many label changes history held for it then: one more, and it is read again. */
+  passed: Record<string, number>;
+}
 
 export interface SyncReport {
   mode: PullResult['mode'];
@@ -33,15 +53,23 @@ export interface SyncReport {
   kept: number;
   /** Answers read from what the user did to messages in Gmail. */
   corrections: number;
-  /** Stopped at `until`: what was fetched is recorded, the cursor has not moved, and the next sync fetches the rest. */
+  /** Stopped at `until` or `SPARE_READS`: what was fetched is recorded, the cursor has not moved, and the next sync fetches the rest. */
   unfinished?: true;
 }
 
 /**
  * Pull one account's new inbox mail into the store. The cursor moves only once every message has been
- * fetched, so a failure part-way leaves it where it was and the next run reads the same history again.
+ * fetched, so a failure part-way leaves it where it was and the next run reads the same history again. A message read and
+ * not recorded (gone from Gmail, not mail) is remembered in `ephemeral` until then, so each run gets further than the last.
  */
-export async function syncAccount(db: Sql, api: GmailApi, account: Account, now: () => number = Date.now, until = Infinity): Promise<SyncReport> {
+export async function syncAccount(
+  db: Sql,
+  api: GmailApi,
+  account: Account,
+  now: () => number = Date.now,
+  until = Infinity,
+  ephemeral: Pick<Ephemeral, 'get' | 'set'> = memoryEphemeral(),
+): Promise<SyncReport> {
   // Recorded as the sync time, so the next sync knows which of Mild's own changes its history can contain: those made since this one began.
   const startedAt = now();
   const syncedAt = await lastSyncedAt(db, account.id);
@@ -77,15 +105,25 @@ export async function syncAccount(db: Sql, api: GmailApi, account: Account, now:
   };
   // Deleted for good since: a read would find nothing.
   const deleted = new Set(pull.deleted);
+  const progressKey = `sync:${account.number}:${account.historyId}`;
+  const progress = (await ephemeral.get<Progress>(progressKey)) ?? { since: startedAt, passed: {} };
+  const { passed } = progress;
+  const changes = new Map<string, number>();
+  for (const { messageId } of pull.labelChanges) changes.set(messageId, (changes.get(messageId) ?? 0) + 1);
+  const isPassed = (id: string) => passed[id] === (changes.get(id) ?? 0);
+  const pass = (id: string) => void (passed[id] = changes.get(id) ?? 0);
+  let spare = SPARE_READS;
+  const stopping = () => spare <= 0 || now() >= until;
+  let unfinished = false;
   for (const [id, stray] of [...pull.messageIds.map((id) => [id, false] as const), ...pull.strays.map((id) => [id, true] as const)]) {
-    if (known.has(id)) continue;
+    if (known.has(id) || isPassed(id)) continue;
     if (deleted.has(id)) {
       if (!stray) skipped++;
       continue;
     }
-    if (now() >= until) {
-      await record();
-      return { mode: pull.mode, added, skipped, kept, corrections: 0, unfinished: true };
+    if (stopping()) {
+      unfinished = true;
+      break;
     }
     const whole = keeping ? await api.getMessage(id) : null;
     const raw = keeping ? (whole?.raw ?? null) : await api.getMetadata(id);
@@ -95,7 +133,10 @@ export async function syncAccount(db: Sql, api: GmailApi, account: Account, now:
     if (!facts || (await isOwnDigest(db, facts.headers))) {
       // Read whole already, with Inbox on: mail that is not new to the inbox, and a digest, are still the person's mail, kept as the copy would.
       const mine = whole && !whole.raw.labelIds.some((label) => NOT_MAIL.includes(label)) ? (facts ?? toFacts(account.id, whole.raw)) : null;
-      if (mine && (await recordKept(db, account.id, { facts: mine, text: textOf(whole!.content) }, startedAt))) kept++;
+      if (mine) {
+        if (await recordKept(db, account.id, { facts: mine, text: textOf(whole!.content) }, startedAt)) kept++;
+      } else pass(id);
+      spare--;
       if (!stray) skipped++;
       continue;
     }
@@ -106,21 +147,22 @@ export async function syncAccount(db: Sql, api: GmailApi, account: Account, now:
   }
 
   // While Inbox is on, the rest of the mail too, read whole once (60 units) and recorded with its text, never triaged.
-  if (keeping)
+  if (keeping && !unfinished)
     for (const id of pull.elsewhere) {
-      if (known.has(id) || deleted.has(id)) continue;
-      if (now() >= until) {
-        await record();
-        return { mode: pull.mode, added, skipped, kept, corrections: 0, unfinished: true };
+      if (known.has(id) || deleted.has(id) || isPassed(id)) continue;
+      if (stopping()) {
+        unfinished = true;
+        break;
       }
+      spare--;
       const whole = await api.getMessage(id);
       const facts = whole && !whole.raw.labelIds.some((label) => NOT_MAIL.includes(label)) ? toFacts(account.id, whole.raw) : null;
-      if (!facts) continue;
-      if (await recordKept(db, account.id, { facts, text: textOf(whole!.content) }, startedAt)) kept++;
+      if (!facts) pass(id);
+      else if (await recordKept(db, account.id, { facts, text: textOf(whole!.content) }, startedAt)) kept++;
     }
 
   // Mild's own changes too: the labels are where the mail is now, which is what learning reads.
-  await followLabels(db, account.id, pull.labelChanges);
+  await followLabels(db, account.id, pull.labelChanges, startedAt);
   // Inbox kept a new message before Gmail put it in the inbox: now it has, it is new inbox mail like any other stray.
   const late = pull.strays.filter((id) => known.has(id));
   const digests = await knownDigests(db, account.id, late);
@@ -131,6 +173,15 @@ export async function syncAccount(db: Sql, api: GmailApi, account: Account, now:
     since,
   );
   await recordGone(db, account.id, pull.deleted, startedAt);
+  if (unfinished) {
+    await record();
+    if (!progress.reported && startedAt - progress.since > LATE_SYNC_MS) {
+      reportError(new Error('A mailbox has been behind on its Gmail history for over an hour'));
+      progress.reported = true;
+    }
+    await ephemeral.set(progressKey, progress, PROGRESS_MS);
+    return { mode: pull.mode, added, skipped, kept, corrections: 0, unfinished };
+  }
   // Before the cursor moves: a failure here means the same history is read again, which both tolerate.
   const corrections = await learnFromGmail(
     db,
