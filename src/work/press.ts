@@ -9,7 +9,7 @@ import { listLabels } from '../store/labels.ts';
 import { mute } from '../store/muted.ts';
 import { and, asc, decisions, desc, eq, feedback, inArray, messages } from '../store/query.ts';
 import type { Sql } from '../store/sql.ts';
-import { LEAVE_IN_INBOX, type Label } from '../triage/types.ts';
+import type { Label } from '../triage/types.ts';
 import { plain } from '../plain.ts';
 import { reportError } from '../telemetry.ts';
 import { carryOutDecision } from './triage.ts';
@@ -21,12 +21,11 @@ interface Deps {
 }
 
 /**
- * The person's own presses in Inbox. Archive and Spam (Block's too) also settle what each conversation is: the label its
- * row shows becomes their answer about its newest message. Where that label does what was pressed, Mild does the label's
- * own action to that message in its place (its Gmail label, the digest), as picking the label would; otherwise the press
- * goes ahead and the label is only recorded. Leave in inbox is not recorded: it says what happens to mail, not what it is, and
- * taking mail out of the inbox does not agree with it. Mute archives and mutes the conversation (src/triage/muted.ts). Each change
- * that landed is returned for Undo.
+ * The person's own presses in Inbox. Where the label a conversation's row shows does what was pressed, Archive and Spam
+ * (Block's too) agree with it: it becomes their answer about the newest message, and Mild does the label's own action to that
+ * message in place of the press (its Gmail label, the digest), as picking the label would. Any other label is not taken as
+ * their answer, since they may never have seen it. Mute archives and mutes the conversation (src/triage/muted.ts). Each
+ * change that landed is returned for Undo.
  */
 export async function pressMail(
   deps: Deps,
@@ -42,9 +41,9 @@ export async function pressMail(
   const skipped: string[] = [];
   const done = new Set<string>();
   if (pressed === 'archive' || pressed === 'spam') {
-    for (const shown of await shownLabels(deps.db, accountId, messageIds)) {
+    for (const shown of await agreedLabels(deps.db, accountId, messageIds, pressed)) {
       try {
-        const actionId = await settleLabel(deps, accountId, shown, pressed);
+        const actionId = await settleLabel(deps, accountId, shown);
         if (actionId === null) continue;
         landed.push(actionId);
         done.add(shown.messageId);
@@ -82,20 +81,18 @@ interface Shown {
 }
 
 /**
- * Saves `shown.label` as the answer about its message, and where the label does what was pressed, carries it out now.
+ * Saves `shown.label` as the answer about its message, and carries it out now.
  * The change made, or null when the press is still to be made.
  */
-async function settleLabel(deps: Deps, accountId: string, shown: Shown, change: 'archive' | 'spam'): Promise<number | null> {
+async function settleLabel(deps: Deps, accountId: string, shown: Shown): Promise<number | null> {
   const { db, mailbox } = deps;
   const now = (deps.now ?? Date.now)();
-  const carry = shown.label.disposition === change;
-  const result = await applyFeedback(db, { accountId, sender: shown.sender, label: shown.label.id, messageId: shown.messageId, carryOut: carry }, now);
+  const result = await applyFeedback(db, { accountId, sender: shown.sender, label: shown.label.id, messageId: shown.messageId, carryOut: true }, now);
   // What Mild did to the message is taken back first, as for any answer: its review mark, or its change to a corrected one.
   for (const messageId of [...result.asked, ...(result.corrected === null ? [] : [result.corrected])]) {
     const last = await lastStandingChange(db, accountId, messageId);
     if (last) await undo(deps, last.id);
   }
-  if (!carry) return null;
   const decision = (await listUnsettledDecisions(db, accountId)).findLast((d) => d.messageId === shown.messageId);
   if (!decision) return null;
   const carried = await carryOutDecision(deps, accountId, decision.id, shown.messageId, decision, mailbox);
@@ -105,10 +102,9 @@ async function settleLabel(deps: Deps, accountId: string, shown: Shown, change: 
 
 /**
  * The label each pressed conversation's row shows, about its newest message in the inbox, as Inbox draws it: that message's
- * newest decision, or the person's answer to it. Only for one that was pressed; a conversation Mild never placed has none, nor
- * has one it left in the inbox.
+ * newest decision, or the person's answer to it. Only for one that was pressed, and only a label that does what was pressed.
  */
-async function shownLabels(db: Sql, accountId: string, messageIds: readonly string[]): Promise<Shown[]> {
+async function agreedLabels(db: Sql, accountId: string, messageIds: readonly string[], change: 'archive' | 'spam'): Promise<Shown[]> {
   if (messageIds.length === 0) return [];
   const threads = await db
     .selectDistinct({ threadId: messages.threadId })
@@ -131,7 +127,7 @@ async function shownLabels(db: Sql, accountId: string, messageIds: readonly stri
   const inInbox = all.filter((m) => m.labelIds.includes('INBOX'));
   const newest = [...new Map(inInbox.map((m) => [m.threadId, m])).values()].filter((m) => messageIds.includes(m.id));
   if (newest.length === 0) return [];
-  const labels = (await listLabels(db)).filter((l) => l.id !== LEAVE_IN_INBOX);
+  const labels = (await listLabels(db)).filter((l) => l.disposition === change);
   const shown: Shown[] = [];
   for (const m of newest) {
     const [row] = await db
