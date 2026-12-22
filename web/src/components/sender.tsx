@@ -270,7 +270,7 @@ export function SenderName({ address, name, children }: { address: string; name:
 }
 
 /** A domain, wherever one is named: a link to its page. */
-function DomainLink({ domain, className }: { domain: string; className?: string }) {
+export function DomainLink({ domain, className }: { domain: string; className?: string }) {
   return (
     <HoverCard href={domainHref(domain)} card={<Preview who={{ domain }} />} {...(className ? { className } : {})}>
       {domain}

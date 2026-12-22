@@ -3,7 +3,7 @@ import { eq, rules } from '../../../store/query.ts';
 import { ruleFilterStatus } from '../../../store/filters.ts';
 import { type RuleSays, forwardOf, removeRule } from '../../../store/rules.ts';
 import { hasSecurityKey } from '../../../store/security-keys.ts';
-import { nameAlone, tidyMatch } from '../../../triage/rule.ts';
+import { isWildcard, nameAlone, tidyMatch } from '../../../triage/rule.ts';
 import { RuleFacts, type RuleMatch } from '../../types.ts';
 import { type Context, decided, labelId, redecide, text } from '../route.ts';
 import { Refusal } from '../../../refusal.ts';
@@ -28,7 +28,11 @@ const conditions = z
   })
   .transform((given): RuleMatch => tidyMatch(given))
   .refine((match) => Object.keys(match).length > 0, 'A rule needs at least one condition.')
-  .refine((match) => !nameAlone(match), 'Anyone can send mail under any name: give the sender’s address or domain as well.');
+  .refine((match) => !nameAlone(match), 'Anyone can send mail under any name: give the sender’s address or domain as well.')
+  .refine(
+    (match) => ![...(match.from ?? []), ...(match.fromDomain ?? [])].some(isWildcard),
+    'A rule names each domain in full, subdomains too: * matches nothing.',
+  );
 
 /** A rule as the rule dialog sends it, to add or to change one. */
 export const ruleBody = z.strictObject({

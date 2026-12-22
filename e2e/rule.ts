@@ -48,11 +48,14 @@ export const fact = (within: Locator, term: string) =>
     .filter({ hasText: new RegExp(`^${term}$`) })
     .locator('xpath=following-sibling::dd[1]');
 
-/** Presses Add rule with `Apply to mail already there` unticked, so that Apply to your inbox does not open over the rule's panel. */
+/**
+ * Presses Add rule with `Apply to mail already there` unticked, so that Apply to your inbox does not open over the rule's
+ * panel. While a sender's suggestions are open the rest of the dialog is aria-hidden, though a pointer still reaches it.
+ */
 export async function addRule(dialog: Locator) {
-  const add = dialog.getByRole('button', { name: 'Add rule', exact: true });
+  const add = dialog.getByRole('button', { name: 'Add rule', exact: true, includeHidden: true });
   await expect(add).toBeVisible();
-  const apply = dialog.getByRole('checkbox', { name: 'Apply to mail already there' });
+  const apply = dialog.getByRole('checkbox', { name: 'Apply to mail already there', includeHidden: true });
   if ((await apply.count()) > 0) await apply.uncheck();
   await add.click();
   await expect(

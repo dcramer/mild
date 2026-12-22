@@ -187,6 +187,34 @@ test.describe('Rules', () => {
     await expect(row(page, 'Shop receipts')).toContainText('Archive');
   });
 
+  test('a domain’s subdomains are ticked into its rule, and its panel lists those left out', async ({ page }) => {
+    await page.goto('/rules');
+    const dialog = await writeRule(page);
+    const domain = dialog.getByRole('combobox', { name: 'Value 1' });
+    await domain.fill('*.example.com');
+    await expect(dialog.getByText(/^Give the domain without the \*\./)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Add rule', exact: true })).toBeDisabled();
+    await domain.fill('example.com');
+    const store = dialog.getByRole('checkbox', { name: /^store\.example\.com/ });
+    await expect(store).not.toBeChecked();
+    await store.check();
+    await expect(dialog.getByText('Mail from anyone at example.com or store.example.com.')).toBeVisible();
+    await addRule(dialog);
+
+    const opened = rulePanel(page, 'anyone at example.com or store.example.com');
+    const leftOut = opened.locator('section').filter({ has: page.getByRole('heading', { name: 'Subdomains not in this rule' }) });
+    await expect(leftOut.getByRole('link', { name: 'code.example.com' })).toBeVisible();
+    await expect(leftOut.getByRole('link', { name: 'store.example.com' })).toHaveCount(0);
+
+    await opened.getByRole('button', { name: 'Change…' }).click();
+    const changing = page.getByRole('dialog', { name: 'Change this rule' });
+    await expect(changing.getByRole('checkbox', { name: /^store\.example\.com/ })).toBeChecked();
+    // Taking the domain away keeps what was ticked under it, on a line of its own.
+    await changing.getByRole('button', { name: 'Remove condition 1' }).click();
+    await expect(changing.getByRole('combobox', { name: 'Value 1' })).toHaveValue('store.example.com');
+    await expect(changing.getByText('Mail from anyone at store.example.com.')).toBeVisible();
+  });
+
   test('a rule for mail sent to one address, in one mailbox, says both, and opens on them to be changed', async ({ page }) => {
     await page.goto('/rules');
     const dialog = await writeRule(page);
@@ -218,6 +246,8 @@ test.describe('Rules', () => {
     await dialog.getByRole('combobox', { name: 'Value 1' }).fill('promo.example.com');
     await expect(dialog.getByText('Mail from anyone at promo.example.com.')).toBeVisible();
     await expect(dialog.getByRole('group', { name: 'Replaces' })).toHaveText(/Spam$/);
+    // Pressed with the suggestions still open, as someone who typed the whole domain does.
+    await expect(page.getByRole('option', { name: 'deals@promo.example.com' })).toBeVisible();
     await addRule(dialog);
 
     await rulePanel(page, 'anyone at promo.example.com').getByRole('button', { name: 'Close' }).click();

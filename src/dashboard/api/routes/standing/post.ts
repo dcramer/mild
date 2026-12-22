@@ -11,7 +11,7 @@ export default write({
         .regex(/^[^@\s]+@[^@\s]+$/)
         .optional(),
       domain: text()
-        .regex(/^[^@\s]+$/)
+        .regex(/^[^@\s*]+$/)
         .optional(),
       standing: Given,
     })

@@ -81,6 +81,10 @@ export const NextMail = z.object({
 });
 export type NextMail = z.infer<typeof NextMail>;
 
+/** GET /api/domain/subdomains: the domains under some others the person has mail from, the most first, and how many `more` have less. */
+export const Subdomains = z.object({ domains: z.array(z.object({ domain: held, messages: z.number() })), more: z.number() });
+export type Subdomains = z.infer<typeof Subdomains>;
+
 /** GET /api/contacts: everyone the person has mail from, newest first, a page of them and how many match in all. */
 export const ContactPage = z.object({
   total: z.number(),

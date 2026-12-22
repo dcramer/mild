@@ -282,6 +282,9 @@ describe('making a rule', () => {
 
     expect((await me.call('POST', '/api/rules', { match: {}, label: 'marketing' })).status).toBe(400);
     expect((await me.call('POST', '/api/rules', { match: { fromName: ['Dependabot'] }, label: 'marketing' })).status).toBe(400);
+    // A pattern would be saved and never match.
+    for (const match of [{ fromDomain: ['*.example.com'] }, { from: ['*@example.com'] }])
+      expect((await me.call('POST', '/api/rules', { match, label: 'marketing' })).status, JSON.stringify(match)).toBe(400);
     const named = await me.call('POST', '/api/rules', { match: { from: ['a@example.com'], fromNameContains: ['bot'] }, label: 'marketing' });
     expect((await rulesOf(me)).find((r) => r.id === named.body['id'])?.match).toEqual({ from: ['a@example.com'], fromNameContains: ['bot'] });
     await me.call('POST', '/api/rules/remove', { id: named.body['id'] });

@@ -153,6 +153,15 @@ export const useWhoPage = (who: Who) => useLoaded(keys.page(kindOf(who), named(w
 export const useSenderUnder = (who: Who, name: string) =>
   useLoaded(keys.pageUnder(named(who), name), (signal) => ('address' in who && name !== '' ? api.sender(who.address, signal, name) : Promise.resolve(null)));
 
+/** The subdomains of `domains` the person has mail from in any mailbox, as a rule covers; none asked for with no domains. */
+export const useSubdomains = (domains: readonly string[]) =>
+  useLoaded(
+    keys.subdomains(domains),
+    (signal) => (domains.length === 0 ? Promise.resolve({ domains: [], more: 0 }) : api.subdomains(domains, signal)),
+    300_000,
+    '',
+  );
+
 /** Whom the address book has for `typed`, as the search offers them; nothing under two letters. */
 export const usePeople = (typed: string) =>
   useLoaded(keys.people(typed), (signal) => (typed.length < 2 ? Promise.resolve({ addresses: [] }) : api.addresses(typed, signal)), 300_000);
