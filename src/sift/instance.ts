@@ -85,8 +85,11 @@ export async function respond(request: Request): Promise<Response> {
 
 /** Whether a call carries the host's cron secret. On Vercel, checked before anything is opened. */
 async function fromCron(request: Request): Promise<boolean> {
+  // Before the secret, which opens the home: `next build` calls the route to see whether it is static, with no header.
+  const authorization = request.headers.get('authorization');
+  if (!authorization) return false;
   const expected = Buffer.from(`Bearer ${await chosen().cronSecret()}`);
-  const given = Buffer.from(request.headers.get('authorization') ?? '');
+  const given = Buffer.from(authorization);
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
