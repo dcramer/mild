@@ -80,8 +80,8 @@ export const replied = (schema: z.ZodType, body: unknown): { status: number; bod
     : { status: 500, body: { error: `The reply did not match its schema (${refusedBy(parsed.error)}).` } };
 };
 
-/** Read a JSON body of at most `largest` characters. Null if it is longer or not a JSON object. */
-export async function readJson(request: Request, largest: number): Promise<Record<string, unknown> | null> {
+/** Read a body of at most `largest` characters. Null if it is longer. */
+export async function readText(request: Request, largest: number): Promise<string | null> {
   let body = '';
   if (request.body) {
     const decoder = new TextDecoder();
@@ -90,6 +90,13 @@ export async function readJson(request: Request, largest: number): Promise<Recor
       if (body.length > largest) return null;
     }
   }
+  return body;
+}
+
+/** Read a JSON body of at most `largest` characters. Null if it is longer or not a JSON object. */
+export async function readJson(request: Request, largest: number): Promise<Record<string, unknown> | null> {
+  const body = await readText(request, largest);
+  if (body === null) return null;
   try {
     const parsed: unknown = JSON.parse(body);
     return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;

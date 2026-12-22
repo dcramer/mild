@@ -11,6 +11,7 @@
 export { FACT_FILTERS, FACT_FILTER_KEYS, Given, RuleFacts, Saved, decided, labelId, text } from './types/parts.ts';
 export type { Contact, FactFilter, RuleMatch, StageKey } from './types/parts.ts';
 export * from './types/activity.ts';
+export * from './types/agents.ts';
 export * from './types/messages.ts';
 export * from './types/senders.ts';
 export * from './types/rules.ts';

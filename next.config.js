@@ -29,7 +29,7 @@ export default withWorkflow({
   // `x-sift-build`: which build a page is, for the service worker to serve a kept one only while it is the newest.
   headers: async () => [
     {
-      source: '/((?!api/|auth/).*)',
+      source: '/((?!api/|auth/|\\.well-known/oauth-).*)',
       headers: [...Object.entries(PAGE_HEADERS).map(([key, value]) => ({ key, value })), { key: 'x-sift-build', value: BUILD }],
     },
   ],
@@ -63,6 +63,6 @@ export default withWorkflow({
   outputFileTracingIncludes: {
     '/api/**': ['src/store/migrations/**', WORLD_VERSION],
     '/auth/**': ['src/store/migrations/**', WORLD_VERSION],
-    '/.well-known/workflow/**': ['src/store/migrations/**', WORLD_VERSION],
+    '/.well-known/**': ['src/store/migrations/**', WORLD_VERSION],
   },
 });

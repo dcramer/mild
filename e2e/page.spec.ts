@@ -199,6 +199,7 @@ test('each screen is an address of its own, and anything else is missing', async
     '/domain/example.com',
     '/rules/r-1',
     '/labels/newsletter',
+    '/connect',
   ]) {
     const page = await request.get(path);
     expect(page.status(), path).toBe(200);

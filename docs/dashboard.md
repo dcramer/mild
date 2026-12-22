@@ -20,7 +20,7 @@ Signing in with Google connects a Gmail account; only someone signed in as a con
 - **Activity:** time saved, which labels it came from, lists unsubscribed from, then everything Mild changed or decided, with Undo and each message's full history.
 - **Labels:** what mail can be and what Mild does with each. Add by describing the mail to the model, or by hand.
 - **Rules:** what mail is or what to do with it, without a model. Describe one and the model fills in the form for you to check, or fill it yourself. A rule that asks about what Mild saw in a message ("is a reply") can't be a Gmail filter.
-- **Settings:** Mild on (changes Gmail) or off (only suggests), the model and its cost, connected accounts and your primary one, and going through the existing inbox. Removing a mailbox or deleting your account asks you to type the address, revokes Mild's Google access and deletes what it recorded. Your last mailbox can't be removed on its own.
+- **Settings:** Mild on (changes Gmail) or off (only suggests), the model and its cost, connected accounts and your primary one, going through the existing inbox, and the agents you let in ([mcp.md](mcp.md)). Removing a mailbox or deleting your account asks you to type the address, revokes Mild's Google access and deletes what it recorded. Your last mailbox can't be removed on its own.
 
 **Time saved** counts 10 seconds for each message Mild took out of the inbox that stayed out: not what was undone, answered by you, or opened anyway. A digest puts one message back, so it's subtracted.
 

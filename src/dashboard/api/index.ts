@@ -1,6 +1,10 @@
 import type { Download, Frame, Read, Write } from './route.ts';
 import accountDeleteWrite from './routes/account/delete/post.ts';
 import activeWrite from './routes/active/post.ts';
+import agentsRead from './routes/agents/get.ts';
+import agentsAnswerWrite from './routes/agents/answer/post.ts';
+import agentsAskRead from './routes/agents/ask/get.ts';
+import agentsRemoveWrite from './routes/agents/remove/post.ts';
 import checkWrite from './routes/check/post.ts';
 import contactsRead from './routes/contacts/get.ts';
 import decisionsRead from './routes/decisions/get.ts';
@@ -88,6 +92,8 @@ import usageRead from './routes/usage/get.ts';
  * the session, the scope and the write checks to all of them.
  */
 export const READS: readonly Read[] = [
+  agentsRead,
+  agentsAskRead,
   contactsRead,
   decisionsRead,
   domainRead,
@@ -120,6 +126,8 @@ export const READS: readonly Read[] = [
 export const WRITES: readonly Write[] = [
   accountDeleteWrite,
   activeWrite,
+  agentsAnswerWrite,
+  agentsRemoveWrite,
   checkWrite,
   digestWrite,
   evalsRunWrite,

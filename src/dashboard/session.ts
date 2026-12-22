@@ -38,25 +38,29 @@ export const FRESH_KEY_MS = 5 * 60_000;
 
 const signed = (purpose: string, body: string, secret: string) => createHmac('sha256', secret).update(`${purpose}.${body}`).digest('base64url');
 
-/** When this person last proved they hold one of their security keys in this browser, signed so it cannot be forged or moved to someone else. */
-export function signKeyCheck(person: number, at: number, secret: string): string {
-  const body = b64(JSON.stringify({ p: person, a: at }));
-  return `${body}.${signed('key', body, secret)}`;
+/** `claims` signed for one `purpose`, so it cannot be forged, altered or used as anything else. Whoever holds it can read it. */
+export function signClaims(purpose: string, claims: Record<string, string | number>, secret: string): string {
+  const body = b64(JSON.stringify(claims));
+  return `${body}.${signed(purpose, body, secret)}`;
 }
+
+/** The claims `signClaims` signed for `purpose`, or null if missing, forged or signed for something else. */
+export function readClaims(purpose: string, value: string | undefined, secret: string): Record<string, unknown> | null {
+  const [body, signature] = (value ?? '').split('.');
+  if (!body || !signature) return null;
+  const expected = Buffer.from(signed(purpose, body, secret));
+  const given = Buffer.from(signature);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  return JSON.parse(Buffer.from(body, 'base64url').toString()) as Record<string, unknown>;
+}
+
+/** When this person last proved they hold one of their security keys in this browser, signed so it cannot be forged or moved to someone else. */
+export const signKeyCheck = (person: number, at: number, secret: string): string => signClaims('key', { p: person, a: at }, secret);
 
 /** When `person` last checked a security key here, or null if never, for someone else, forged, or longer ago than a check lasts. */
 export function readKeyCheck(value: string | undefined, person: number, secret: string, now: number): number | null {
-  const [body, signature] = (value ?? '').split('.');
-  if (!body || !signature) return null;
-  const expected = Buffer.from(signed('key', body, secret));
-  const given = Buffer.from(signature);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-  try {
-    const { p, a } = JSON.parse(Buffer.from(body, 'base64url').toString()) as { p?: unknown; a?: unknown };
-    return p === person && typeof a === 'number' && a <= now && now - a < KEY_CHECK_MS ? a : null;
-  } catch {
-    return null;
-  }
+  const { p, a } = readClaims('key', value, secret) ?? {};
+  return p === person && typeof a === 'number' && a <= now && now - a < KEY_CHECK_MS ? a : null;
 }
 
 /** The cookies a browser holds for Mild, `Secure` where it was reached over HTTPS. */

@@ -4,7 +4,7 @@ import { Clause, Document, TextLink } from '@/system';
 // their own Google client. Until it has an address of its own, people reach it through the repository. Google's verification reads these pages: the Limited Use
 // statement must stay word for word, and what they say Mild keeps must stay true of the code. The security
 // page is held to docs/security.md and AGENTS.md's safety rules the same way.
-const UPDATED = 'November 19, 2026';
+const UPDATED = 'December 22, 2026';
 const SOURCE = 'https://github.com/dcramer/sift';
 const USER_DATA_POLICY = 'https://developers.google.com/terms/api-services-user-data-policy';
 const PERMISSIONS = 'https://myaccount.google.com/permissions';
@@ -83,6 +83,10 @@ export function PrivacyView() {
             <li>
               <strong>Senders you unsubscribe from.</strong> Only where your label or rule says to, Mild sends the sender’s own one-click unsubscribe request,
               which tells them that your address unsubscribed.
+            </li>
+            <li>
+              <strong>Agents you connect.</strong> Only if you let one in, an agent such as Claude can read what Mild shows you, and its maker’s terms decide
+              what becomes of it. Remove it under Settings and its access ends at once.
             </li>
             <li>
               <strong>Google</strong>, which holds your mail and carries out the changes Mild makes to it.
@@ -299,13 +303,21 @@ export function SecurityView() {
         <Clause title="The dashboard">
           <ul>
             <li>You sign in with Google, and see only your own mailboxes. A sign-in lasts 30 days, in a cookie the page’s scripts cannot read.</li>
-            <li>A change is accepted only from the dashboard’s own page, so another site cannot make one on your behalf.</li>
+            <li>A change is accepted only from the dashboard’s own page, or an agent you let in, so another site cannot make one on your behalf.</li>
             <li>The page runs only its own code, loads nothing from any other site, and sends nothing to one but what is said of Sentry below.</li>
             <li>
               An email opened in the dashboard is shown walled off from the rest of the page: nothing in it runs and nothing loads, not even its images, so
               opening it does not tell the sender you read it.
             </li>
           </ul>
+        </Clause>
+
+        <Clause title="Agents you connect">
+          <p>
+            You can let an agent such as Claude use Mild as you, to look only, or to look and change your rules, labels and mail. Someone with a security key is
+            asked for it first. An agent can never send, forward or delete mail, and removing it under Settings ends its access at once. What it reads leaves
+            Mild, and a message it reads could try to give it instructions, so let it make changes only if you watch what it does.
+          </p>
         </Clause>
 
         <Clause title="Who sees what">

@@ -5,8 +5,8 @@ import type { Session } from '@/lib/api/endpoints.ts';
 import { Button, Code, Copyable, Entry, Note, Rope, Splash } from '@/system';
 import { useStarted } from '@/lib/started.ts';
 
-/** The only thing an unsigned-in visitor sees. Signing in with Google also connects that Gmail account to sift. */
-export function SignInScreen({ session, error }: { session: Session; error: string | null }) {
+/** The only thing an unsigned-in visitor sees. Signing in with Google also connects that Gmail account to sift. `back`: where it returns to, if not the dashboard. */
+export function SignInScreen({ session, error, back }: { session: Session; error: string | null; back?: string | undefined }) {
   const failed = error ? (
     <Note tone="failure" title="Not signed in">
       <p>{error}</p>
@@ -18,7 +18,7 @@ export function SignInScreen({ session, error }: { session: Session; error: stri
         <p className="max-w-[36rem] text-muted-foreground">Mild labels each message and archives the kinds you don't want.</p>
         {failed}
         <div>
-          <Button variant="mark" size="lg" href="/auth/login" className="w-full sm:w-auto">
+          <Button variant="mark" size="lg" href={back ? `/auth/login?to=${encodeURIComponent(back)}` : '/auth/login'} className="w-full sm:w-auto">
             Sign in with Google
           </Button>
           <p className="mt-3 text-sm text-muted-foreground">It never deletes.</p>

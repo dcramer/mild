@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Controls } from '../src/dashboard/controls.ts';
+import { addAgent, agents } from '../src/store/agents.ts';
 import { people } from '../src/store/people.ts';
 import { connectAccount, connectedAddresses, listUsers, mailboxesOf, personOf, userOf } from '../src/store/accounts.ts';
 import { recordSync } from '../src/store/messages.ts';
@@ -251,6 +252,7 @@ const READS = (account: string, mark: string) => [
   `/api/mail/threads?from=sender@${mark}.example.com&domain=${mark}.example.com&since=0`,
   `/api/mail/thread?thread=t1&account=${encodeURIComponent(account)}`,
   '/api/sync',
+  '/api/agents',
 ];
 
 describe('users and their mailboxes', () => {
@@ -360,8 +362,10 @@ describe("nobody sees or changes another person's mail", () => {
     const db = await dbOf(ALPHA);
     await raw(db).run(`INSERT INTO uploads (id, about, size, pieces, created_at) VALUES ('up-alpha', 'x', 1, 1, 0)`);
     await raw(db).run(`INSERT INTO drafts (id, account_id, writing, changed_at) VALUES ('d1', ?, 'x', 0)`, ALPHA);
+    const { id: agentId } = await addAgent(db, { client: 'https://agent.example.com/client.json', name: 'Helper', scopes: ['read'], resource: 'x' }, 0);
     const state = async () =>
       JSON.stringify([
+        await agents(db, 0),
         await raw(db).all('SELECT * FROM uploads'),
         await raw(db).all('SELECT * FROM drafts'),
         await raw(db).all('SELECT * FROM upload_pieces'),
@@ -395,6 +399,7 @@ describe("nobody sees or changes another person's mail", () => {
       ['/api/rules/apply', { id: theirs.rule }, { id: 'r-nobody' }],
       ['/api/proposals', { id: theirs.proposal }, { id: 9999 }],
       ['/api/undo', { id: theirs.action }, { id: 9999 }],
+      ['/api/agents/remove', { id: agentId }, { id: 'nobody' }],
       ['/api/examples/delete', { accountId: ALPHA, messageId: `m-${MARK[ALPHA]}` }, { accountId: NOBODY, messageId: `m-${MARK[ALPHA]}` }],
       ['/api/examples/delete-all', { accountId: ALPHA }, { accountId: NOBODY }],
       ['/api/evals/run', { accountId: ALPHA }, { accountId: NOBODY }],
@@ -507,6 +512,22 @@ describe("nobody sees or changes another person's mail", () => {
     expect(await raw(await dbOf(ALPHA)).all('SELECT account_id FROM mail_copies')).toEqual([]);
     expect(await raw(await dbOf(BRAVO)).all('SELECT account_id FROM mail_copies')).toEqual([{ account_id: BRAVO }]);
     expect((await call('POST', '/api/model', null, { model: 'nobody/model' })).status).toBe(401);
+  });
+
+  it('lists the agents each person let in to only them', async () => {
+    await addAgent(await dbOf(ALPHA), { client: 'https://agent.example.com/client.json', name: `Agent ${MARK[ALPHA]}`, scopes: ['read'], resource: 'x' }, 2000);
+    expect((await call('GET', '/api/agents', ALPHA_WORK)).text).toContain(MARK[ALPHA]);
+    expect((await call('GET', '/api/agents', BRAVO)).body).toEqual({ agents: [] });
+    // What one let in can reach is in tests/api/agents.test.ts. Asking and answering name nobody's data, and refuse one that is not who it says.
+    const ask = {
+      client_id: 'helper',
+      redirect_uri: 'https://agent.example.com/callback',
+      response_type: 'code',
+      code_challenge: 'c'.repeat(43),
+      code_challenge_method: 'S256',
+    };
+    expect((await call('GET', `/api/agents/ask?${new URLSearchParams(ask).toString()}`, BRAVO)).status).toBe(409);
+    expect((await call('POST', '/api/agents/answer', BRAVO, { ask, scopes: ['read'] })).status).toBe(409);
   });
 
   it('lets each person change their own labels, and only their own', async () => {

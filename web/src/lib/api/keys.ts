@@ -7,6 +7,8 @@ import type { FactFilter } from './endpoints.ts';
 export const keys = {
   session: 'session',
   securityKeys: 'security-keys',
+  agents: 'agents',
+  agentAsking: (query: string) => `agent-asking-${query}`,
   manage: 'manage',
   usage: 'usage',
   rules: 'rules',
