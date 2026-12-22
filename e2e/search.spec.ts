@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, PHONE } from './fixture.ts';
-import { param, path, query } from './wait.ts';
+import { boxOf, param, path, query, scrolled } from './wait.ts';
 import { reader, readerHeading } from './reader.ts';
 import { sections } from './navigation.ts';
 import { requestsTo } from './network.ts';
@@ -192,6 +192,65 @@ test.describe('Search', () => {
       await query(page).toBe('');
       await expect(inboxSearch(page)).toHaveValue('');
       await expect(inboxRows(page)).toHaveCount(19);
+    });
+
+    test('stays at the top of the list and of a message opened from it, where Enter leaves for what it found and Back returns', async ({ page }) => {
+      await page.goto('/inbox');
+      await expect(inboxRows(page)).toHaveCount(19);
+      const search = inboxSearch(page);
+      const box = await boxOf(search);
+      await page.mouse.move(700, 500);
+      await page.mouse.wheel(0, 200);
+      await scrolled(page).toBe(200);
+      await expect(search).toBeInViewport();
+
+      // Typed in from down the list, it finds from the top, and closed puts the list back.
+      await page.keyboard.press('/');
+      await search.fill('utility');
+      await search.press('Enter');
+      await expect(inboxRows(page)).toHaveCount(1);
+      await scrolled(page).toBe(0);
+      await page.getByRole('button', { name: 'Close search' }).click();
+      await expect(inboxRows(page)).toHaveCount(19);
+      await scrolled(page).toBe(200);
+
+      await inboxRow(page, 'Your March bill').getByRole('cell').nth(2).click();
+      await expect(readerHeading(page, 'Your March bill')).toBeVisible();
+      await scrolled(page).toBe(0);
+      // Where the list had it.
+      const over = await boxOf(search);
+      expect([over.x, over.y, over.height]).toEqual([box.x, box.y, box.height]);
+
+      await page.keyboard.press('/');
+      await search.fill('widgets');
+      // A press on what is dimmed leaves the search, and presses nothing under it.
+      const archive = await boxOf(reader(page).getByRole('button', { name: 'Archive', exact: true }));
+      await page.mouse.click(archive.x + archive.width / 2, archive.y + archive.height / 2);
+      await expect(search).toHaveValue('');
+      await expect(readerHeading(page, 'Your March bill')).toBeVisible();
+      // The message has the focus again, so the keys that scroll it do.
+      await expect(reader(page)).toBeFocused();
+      await search.fill('widgets');
+      await search.press('Enter');
+      await expect(reader(page)).toHaveCount(0);
+      await expect(inboxRows(page)).toHaveCount(2);
+
+      await page.goBack();
+      await expect(readerHeading(page, 'Your March bill')).toBeVisible();
+      await expect(search).toHaveValue('');
+      await page.goBack();
+      await expect(inboxRows(page)).toHaveCount(19);
+      await scrolled(page).toBe(200);
+
+      // From a page with no search of its own, it is Inbox's; a sender picked from what it suggests is searched for at once.
+      await page.goto('/sender/billing%40utility.example.net');
+      await page.getByRole('row').filter({ hasText: 'Your March bill' }).getByText('Your March bill').first().click();
+      await expect(readerHeading(page, 'Your March bill')).toBeVisible();
+      await search.fill('digest');
+      await page.getByRole('option', { name: /digest@news/ }).click();
+      await path(page).toBe('/inbox');
+      await param(page, 'q').toBe('from:digest@news.example.com');
+      await expect(inboxRows(page)).toHaveCount(2);
     });
 
     test('Gmail’s operators narrow what it finds, and the words it found by are marked', async ({ page }) => {

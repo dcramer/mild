@@ -50,6 +50,7 @@ Finds conversations where one message has every word typed, in its text, sender,
 - **Enter** searches immediately or takes the highlighted suggestion. Typing and Enter never call the model.
 - **Suggestions** offer operators and people as you type, and the last five searches you opened mail from when empty. Clicking in a query just places the caret. The arrow keys reopen suggestions.
 - **Escape** dismisses suggestions first, then closes the search, as Close search or a press on the dimmed page does. Clear keeps the field ready for another query. Back restores the list and filters from before the search.
+- **From an open message** the same search is over it, on a desktop: Enter leaves for the results, and Back returns to the message. It searches where the list it came from does, or all mail from a page with no search of its own.
 - **Older mail:** once Mild's copy runs out, and unless Inbox keeps all mail, a press asks Gmail for the same search before the window (`src/work/older.ts`). Headers are recorded; opening one reads it whole and keeps it. What was never opened goes at the next upkeep.
 
 ### The index

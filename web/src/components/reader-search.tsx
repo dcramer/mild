@@ -22,20 +22,22 @@ export function SearchFromReader({ section, inbox, onLeave, onBack }: { section:
   const mail = !here || section === 'inbox';
   const suggestions = useSearchSuggestions(mail ? value : '');
   if (!search) return null;
-  const submit = () => {
-    const words = value.trim();
+  const submit = (asked = value) => {
+    const words = asked.trim();
     setTyped(null);
     if (words === '') return;
     // What it was opened from found just this.
     if (here && words === q) return onBack();
     if (!here) return go(`/inbox?q=${encodeURIComponent(words)}`);
     onLeave();
-    setParams({ message: '', thread: '', proposal: '', compose: '', answering: '', ...search.also, q: words }, { state: { search: true } });
+    // Who and when the last AI search narrowed to is no part of this one, and nothing here shows it.
+    const narrowed = { from: '', domain: '', since: '' };
+    setParams({ message: '', thread: '', proposal: '', compose: '', answering: '', ...narrowed, ...search.also, q: words }, { state: { search: true } });
   };
   return (
     <ReaderSearch
-      search={{ value, onChange: setTyped, onSubmit: submit, placeholder: search.placeholder, ...(mail ? { suggestions } : {}) }}
-      onEscape={() => setTyped(null)}
+      search={{ value, onChange: setTyped, onSubmit: () => submit(), onPick: submit, placeholder: search.placeholder, ...(mail ? { suggestions } : {}) }}
+      onLeave={() => setTyped(null)}
     />
   );
 }

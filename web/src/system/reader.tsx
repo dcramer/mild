@@ -160,12 +160,12 @@ export function ReaderBar({
   const [pinned, mark] = usePinned();
   return (
     <>
-      <span ref={mark} aria-hidden className="absolute top-[calc(-0.5rem-var(--safe-top)-var(--over-bar))] h-px w-px" />
+      <span ref={mark} aria-hidden className="absolute top-[calc(1px-0.25rem-var(--safe-top)-var(--over-bar))] h-px w-px" />
       <div
         data-reader-bar
         className={cn(
           // Its padding is taken back by its margins, so it rests where it would without them. Under a phone's status bar, what scrolls past is covered too.
-          'sticky top-[calc(var(--safe-top)+var(--over-bar))] z-10 -mx-(--page-bleed) -my-2 flex items-center gap-x-1 bg-background px-(--page-bleed) py-2',
+          'sticky top-[calc(var(--safe-top)+var(--over-bar))] z-10 -mx-(--page-bleed) -my-1 flex items-center gap-x-1 bg-background px-(--page-bleed) py-1',
           pinned && 'rule-below before:absolute before:inset-x-0 before:bottom-full before:h-(--safe-top) before:bg-background',
         )}
       >

@@ -14,6 +14,7 @@ export interface FieldSearch {
   onChange: (value: string) => void;
   placeholder: string;
   onSubmit?: () => void;
+  onPick?: (value: string) => void;
   ask?: { onAsk: () => void; busy: boolean };
   suggestions?: readonly Suggestion[];
 }
@@ -61,6 +62,7 @@ export function SearchField({
         under={box}
         ref={input}
         {...(search.suggestions ? { suggestions: search.suggestions } : {})}
+        onPick={search.onPick}
         onFocus={onFocus}
         className="focus-within-shown min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
         aria-label={search.placeholder}
@@ -113,19 +115,35 @@ export function SearchField({
 /**
  * A list's search over what was opened from it, where the list has it, so opening a message moves nothing at the top of
  * the screen: pinned there with the reader's bar under it, the page dimmed while it is typed in. It looks nothing up until
- * Enter, which leaves for what it found; Escape puts back what it said. Not on a phone, whose reader starts with its bar.
+ * Enter, which leaves for what it found; left any other way (Escape, a press on what is dimmed) it says again what it
+ * said, and the message has the focus back, for the keys that scroll it. Not on a phone, whose reader starts with its bar.
  */
-export function ReaderSearch({ search, onEscape }: { search: FieldSearch; onEscape: () => void }) {
+export function ReaderSearch({ search, onLeave }: { search: FieldSearch; onLeave: () => void }) {
   const input = useRef<HTMLInputElement>(null);
+  const from = useRef<Element | null>(null);
+  const back = () => {
+    input.current?.blur();
+    if (from.current instanceof HTMLElement) from.current.focus({ preventScroll: true });
+  };
   const slash = useShortcut('/', 'Search', () => input.current?.focus());
   return (
     // Not a box of its own, which would be all the strip could stick within.
     <div data-reader-search className="group/list contents phone:hidden">
-      <SearchScrim open={false} onPress={onEscape} />
-      <div role="search" className={cn(SEARCH_STRIP, SEARCH_STRIP_TYPING, 'md:mb-2 md:pb-1')}>
+      <SearchScrim open={false} blocks onPress={back} />
+      <div
+        role="search"
+        className={cn(SEARCH_STRIP, SEARCH_STRIP_TYPING, 'md:mb-1')}
+        onFocus={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) from.current = event.relatedTarget;
+        }}
+        onBlur={(event) => {
+          // Still the focus of the page: it is the window that was left.
+          if (document.activeElement !== event.target && !event.currentTarget.contains(event.relatedTarget)) onLeave();
+        }}
+      >
         <div className="flex items-center gap-3">
           <div className={cn(SEARCH_BAR, 'bg-(--field)')}>
-            <SearchField search={search} input={input} hint={slash} onChange={search.onChange} onEscape={onEscape} />
+            <SearchField search={search} input={input} hint={slash} onChange={search.onChange} onEscape={back} />
           </div>
           <Narrowed />
         </div>

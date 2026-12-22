@@ -13,7 +13,7 @@ import { ListHead } from './list-view.tsx';
  */
 export function PageHeader({ title, badge, meta, actions }: { title: ReactNode; badge?: ReactNode; meta?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+    <header className="flex flex-wrap items-center gap-x-6 gap-y-3 md:pt-3">
       <div className={cn('min-w-0 flex-1', meta === undefined ? 'basis-40' : 'basis-64')}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="statement min-w-0 wrap-anywhere">{title}</h1>
