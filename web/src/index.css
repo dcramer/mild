@@ -487,7 +487,8 @@
 
 /* Draw the rule as a background so it lines up with the text even when a hover reaches beyond it. */
 .row,
-.rule-above {
+.rule-above,
+.rule-below {
   background-repeat: no-repeat;
   background-size: calc(100% - 2 * var(--inset, 0px)) 1px;
 }
@@ -502,9 +503,19 @@ thead .row {
   --mail-rule: color-mix(in oklab, var(--foreground) 7%, transparent);
   background-image: linear-gradient(var(--mail-rule), var(--mail-rule));
 }
-.rule-above {
+.rule-above,
+.rule-below {
   background-image: linear-gradient(var(--rule), var(--rule));
+}
+.rule-above {
   background-position: center top;
+}
+.rule-below {
+  background-position: center bottom;
+}
+/* What the keyboard goes to is scrolled clear of the reader's bar, not under it. */
+:is(html, [data-scroller]):has([data-reader-bar]) {
+  scroll-padding-top: calc(3.5rem + var(--safe-top));
 }
 .bleed {
   margin-inline: calc(-1 * var(--bleed));
