@@ -19,7 +19,7 @@ import { mutedBefore } from '../store/muted.ts';
 import { priorRule, rulesStage, settle } from '../triage/stages/rules.ts';
 import { type Rule, readsMessage } from '../triage/rule.ts';
 import { type Evidence, type Judge, type JudgeFailure, describeFailure, modelStage } from '../triage/stages/model.ts';
-import type { Decision, Disposition, Label, MessageFacts, Stage, Unfinished } from '../triage/types.ts';
+import { type Decision, type Disposition, LEAVE_IN_INBOX, type Label, type MessageFacts, type Stage, type Unfinished } from '../triage/types.ts';
 import { type EvidenceSources, gatherEvidence } from './evidence.ts';
 import { type Traced, invokeAgent, reportError, traced } from '../telemetry.ts';
 import { SendPending, changeTries, lastStandingChange } from '../store/actions.ts';
@@ -404,7 +404,15 @@ export async function deciderFor(
       ...(runId === undefined ? {} : { runId }),
     });
     if (decisionId === null) return 'decided';
-    span.set({ 'sift.stage': decision.stage, 'sift.disposition': decision.disposition, 'sift.decision_id': decisionId });
+    span.set({
+      'sift.stage': decision.stage,
+      'sift.disposition': decision.disposition,
+      'sift.decision_id': decisionId,
+      // Whether it got one of the person's labels, never which: their ids can be the person's words.
+      'sift.placed': decision.labelId === undefined ? 'unlabelled' : decision.labelId === LEAVE_IN_INBOX ? 'left_in_inbox' : 'labelled',
+      'sift.by_rule': decision.ruleId !== undefined,
+      ...(decision.confidence === undefined ? {} : { 'sift.confidence': decision.confidence }),
+    });
     if (decision.ruleId) await countRuleHit(db, decision.ruleId);
     report.decided[decision.disposition]++;
     const status = into ? await carryOver(decisionId, facts, decision, into, prior, forward?.id) : null;

@@ -524,10 +524,18 @@ describe('a press that says what the mail is', () => {
   });
 
   it('only records the label when the press does something else, and the press goes ahead', async () => {
-    const { box, me, id } = await placed('everything_else', 'keep');
+    const { box, me, id } = await placed('receipts');
+    expect((await me.call('POST', '/api/labels', { id: 'receipts', disposition: 'keep' })).status).toBe(200);
     await archive(me, id);
     expect(box.labelsOf(id)).toEqual(['UNREAD']);
-    expect(await examplesOf(me)).toMatchObject([{ messageId: id, labelId: 'everything_else' }]);
+    expect(await examplesOf(me)).toMatchObject([{ messageId: id, labelId: 'receipts' }]);
+  });
+
+  it.each(['archive', 'spam'])('never takes %s on mail Mild left in the inbox as the answer that it belongs there', async (change) => {
+    const { me, id, box } = await placed('everything_else', 'keep');
+    await me.call('POST', '/api/mail/change', { accountId: ME, messageIds: [id], change });
+    expect(box.labelsOf(id)).not.toContain('INBOX');
+    expect(await examplesOf(me)).toEqual([]);
   });
 
   it('records a label that archives on mail marked spam, which is still spam', async () => {

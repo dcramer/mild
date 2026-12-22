@@ -152,7 +152,13 @@ describe('the model call, as Sentry is sent it', () => {
     const run = await raw(db).get<{ id: number }>('SELECT id FROM model_runs');
     const decision = await raw(db).get<{ id: number; disposition: string }>('SELECT id, disposition FROM decisions');
     const ids = { 'sift.message': hashOf(db, 'abc123'), 'sift.sender': hashOf(db, SENDER), 'sift.domain': hashOf(db, 'shop.example.com') };
-    expect(attributes('triage')).toMatchObject({ ...ids, 'sift.decision_id': decision!.id, 'sift.stage': 'model' });
+    expect(attributes('triage')).toMatchObject({
+      ...ids,
+      'sift.decision_id': decision!.id,
+      'sift.stage': 'model',
+      'sift.placed': 'labelled',
+      'sift.by_rule': false,
+    });
     const conversation = { 'gen_ai.agent.name': 'triage', 'gen_ai.conversation.id': `triage-${db.person}-${run!.id}` };
     expect(attributes('invoke_agent triage')).toMatchObject({ ...ids, ...conversation, 'sentry.op': 'gen_ai.invoke_agent', 'sift.run_id': run!.id });
     expect(attributes(`chat ${model.id}`)).toMatchObject({ ...ids, ...conversation, 'sift.run_id': run!.id });

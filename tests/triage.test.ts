@@ -344,10 +344,23 @@ describe('the three kinds of rule', () => {
     });
   });
 
-  it('does not touch a decision with no label, or one a rule made', () => {
+  it('gives mail the model could not place to the rule for all their mail, unless its guess is what a narrower rule waits for', () => {
+    const archive: Rule = { id: 'a', match: { from: [from.address] }, labelId: 'marketing' };
+    const keepSecurity: Rule = { id: 'k', match: { from: [from.address] }, whenLabel: 'security', disposition: 'keep' };
+    const rules = [archive, keepSecurity];
+    const unsure = { disposition: 'review' as const, subscription: 'preserve' as const, stage: 'model' as const, confidence: 0.4, reason: 'unclear' };
+    const settled = settle(rules, LABELS, mail, unsure);
+    expect(settled).toMatchObject({ ruleId: 'a', disposition: 'archive', labelId: 'marketing', reason: expect.stringContaining('unclear') });
+    // How sure the model was is not how sure the rule is.
+    expect(settled.confidence).toBeUndefined();
+    const guess = (labelId: string) => ({ ...said(labelId), disposition: 'review' as const, confidence: 0.6 });
+    expect(settle(rules, LABELS, mail, guess('newsletter'))).toMatchObject({ ruleId: 'a', disposition: 'archive', labelId: 'marketing' });
+    expect(settle(rules, LABELS, mail, guess('security'))).toEqual(guess('security'));
+    expect(settle([keepSecurity], LABELS, mail, unsure)).toEqual(unsure);
+  });
+
+  it('does not touch a decision a rule made', () => {
     const archive: Rule = { id: 'a', match: { from: [from.address] }, disposition: 'archive' };
-    const unsure = { disposition: 'review' as const, subscription: 'preserve' as const, stage: 'model' as const, reason: 'unsure' };
-    expect(settle([archive], LABELS, mail, unsure)).toEqual(unsure);
     const ruled = { ...said('marketing'), stage: 'rules' as const, ruleId: 'x' };
     expect(settle([archive], LABELS, mail, ruled)).toEqual(ruled);
   });
