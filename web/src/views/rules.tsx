@@ -14,6 +14,7 @@ import { Ago, Heads, Button, Does, Empty, FilterGroup, Hint, ListView, RowAction
 import { approx, atApiPrices, usePlan } from '@/lib/prices.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { useManage, useRules } from '@/lib/api/reads.ts';
+import { SEARCHES } from '@/lib/searches.ts';
 
 const SOURCES = [['', 'Anyone'] as const, ...MADE_BY];
 
@@ -94,7 +95,7 @@ export function Rules({ loading: loadingRows }: { loading: ReactNode }) {
 
   return (
     <ListView
-      search={{ value: search, onChange: setSearch, placeholder: 'Search senders, domains and labels' }}
+      search={{ value: search, onChange: setSearch, placeholder: SEARCHES.rules.placeholder }}
       filters={{
         active: [
           ...(label === '' ? [] : [{ label: `Label: ${labels.find(([id]) => id === label)?.[1] ?? label}`, clear: () => setLabel('') }]),

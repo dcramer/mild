@@ -32,6 +32,7 @@ export { ListPage, PageHeader, Section } from './page.tsx';
 export { Panel } from './panel.tsx';
 export { Popover } from './popover.tsx';
 export { Rail } from './rail.tsx';
+export { ReaderSearch } from './search-field.tsx';
 export { MessageHead, MessageStack, Presses, Reader, ReaderBar } from './reader.tsx';
 export type { Thumb } from './thumbs.tsx';
 export { AddLines, DiscardButton, DraftBlocked, DraftFrom, DraftKind, DraftLine, DraftLines, DraftText, ReplyBox, DraftSignature, Trimmed } from './draft.tsx';

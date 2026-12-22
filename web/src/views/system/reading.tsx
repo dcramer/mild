@@ -36,6 +36,7 @@ import {
   Presses,
   Reader,
   ReaderBar,
+  ReaderSearch,
   ReplyBox,
   Trimmed,
   Section,
@@ -93,6 +94,7 @@ function SpecimenReader({ onBack }: { onBack: () => void }) {
   const toast = useToast();
   const [from, setFrom] = useState<'inbox' | 'review'>('inbox');
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set([NEWEST.id]));
+  const [search, setSearch] = useState('');
   const [replying, setReplying] = useState<{ title: string; to: (typeof THREAD)[number] } | null>(null);
   const [sending, setSending] = useState<'allowed' | 'not yet'>('allowed');
   const inbox = from === 'inbox';
@@ -132,6 +134,15 @@ function SpecimenReader({ onBack }: { onBack: () => void }) {
           ['review', 'For review'],
         ]}
         onChange={(next) => next && setFrom(next)}
+      />
+      <ReaderSearch
+        search={{
+          value: search,
+          onChange: setSearch,
+          onSubmit: () => toast(`Searches for ${search}`),
+          placeholder: inbox ? 'Search mail' : 'Search senders and subjects',
+        }}
+        onEscape={() => setSearch('')}
       />
       <Reader
         bar={

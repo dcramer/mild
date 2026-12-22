@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils.ts';
 import { Button } from './button.tsx';
 import { Keys, useShortcut } from './keys.tsx';
 import { Avatar, Menu } from './menu.tsx';
+import { usePinned } from './pinned.ts';
 import { type Thumb, ThumbBar } from './thumbs.tsx';
 import { Tooltip } from './tooltip.tsx';
 import { useWide } from './phone.ts';
@@ -133,7 +134,7 @@ function Bound({ label, keys, onPress }: { label: string; keys: string; onPress:
  * the presses on what it shows, then after a rule what the message is (`label`: Mild's part of the reader, as the
  * reader's own toolbar holds it), and at the end where it is in the list, and previous and next (K and J, or ← and →).
  * On a phone the presses are the `Reader`'s `thumbs`, at the bottom of the screen, and `label` stays.
- * It stays at the top of the screen as the conversation scrolls under it, with a rule along its foot only then.
+ * It stays at the top of the screen, under the search (`ReaderSearch`), as the conversation scrolls under it, with a rule along its foot only then.
  */
 export function ReaderBar({
   back,
@@ -159,12 +160,12 @@ export function ReaderBar({
   const [pinned, mark] = usePinned();
   return (
     <>
-      <span ref={mark} aria-hidden className="absolute top-[calc(-0.5rem-var(--safe-top))] h-px w-px" />
+      <span ref={mark} aria-hidden className="absolute top-[calc(-0.5rem-var(--safe-top)-var(--over-bar))] h-px w-px" />
       <div
         data-reader-bar
         className={cn(
           // Its padding is taken back by its margins, so it rests where it would without them. Under a phone's status bar, what scrolls past is covered too.
-          'sticky top-(--safe-top) z-10 -mx-4 -my-2 flex items-center gap-x-1 bg-background px-4 py-2 md:-mx-6 md:px-6',
+          'sticky top-[calc(var(--safe-top)+var(--over-bar))] z-10 -mx-(--page-bleed) -my-2 flex items-center gap-x-1 bg-background px-(--page-bleed) py-2',
           pinned && 'rule-below before:absolute before:inset-x-0 before:bottom-full before:h-(--safe-top) before:bg-background',
         )}
       >
@@ -225,21 +226,6 @@ export function ReaderBar({
       </div>
     </>
   );
-}
-
-/**
- * Whether what sticks to the top of the screen has reached it, by `mark`, an element left where it would have been: true
- * once that has scrolled out.
- */
-function usePinned() {
-  const [pinned, setPinned] = useState(false);
-  const mark = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const seen = new IntersectionObserver(([entry]) => setPinned(!!entry && !entry.isIntersecting && entry.boundingClientRect.top < 0));
-    if (mark.current) seen.observe(mark.current);
-    return () => seen.disconnect();
-  }, []);
-  return [pinned, mark] as const;
 }
 
 /** Previous or next in the list. Its keys work only while there is somewhere to go; the first is said when pointed at. */

@@ -9,6 +9,7 @@ import { useParam, useSearch } from '@/lib/params.ts';
 import { keepFound } from '@/components/found.ts';
 import { threadKey } from '@/lib/rows.ts';
 import { useStarted } from '@/lib/started.ts';
+import { SEARCHES } from '@/lib/searches.ts';
 import { Empty, type Found, Heads, ListView, More, Note, Table, Th, TrGroup, useNow } from '@/system';
 import { useHands } from './hands.ts';
 import { byPeriod, newest, useRows } from './listed.ts';
@@ -56,7 +57,7 @@ export function FolderView({ folder, loading }: { folder: MailFolder; loading: R
         value: search,
         onChange: setSearch,
         onSubmit: submit,
-        placeholder: `Search ${folder === 'archived' ? 'archive' : folder}`,
+        placeholder: SEARCHES[folder === 'archived' ? 'archive' : folder].placeholder,
       }}
       found={
         q

@@ -16,6 +16,7 @@ import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { Activity, type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SetUp } from '@/views/set-up.tsx';
+import { SearchFromReader } from '@/components/reader-search.tsx';
 import { MildStatus, UsageDetail, useCheckOnOpen, useFreshness } from '@/components/status.tsx';
 import type { ManageState } from '@/lib/api/endpoints.ts';
 import { useOnline } from '@/lib/api/query.ts';
@@ -127,6 +128,7 @@ const FOLDERS = new Set<string>(['sent', 'drafts', 'archive', 'spam']);
 /** Settings opens over whatever is showing, setting up included, so nothing has to be finished to reach it. */
 const openSettings = () => setParams({ settings: '1' }, { state: { panel: true } });
 // A failed sign-in said in Settings (`signin`) goes with it.
+const closeProposal = () => (panelEntry() ? goBack() : setParams({ proposal: '' }));
 const closeSettings = () => (panelEntry() ? goBack() : setParams({ settings: '', signin: '' }));
 
 /**
@@ -270,13 +272,24 @@ function useReader() {
       setOpened((n) => n + 1);
       show(items[index], { state: { panel: true } });
     });
-  // It starts at its top, however far down the list was.
-  useLayoutEffect(() => {
-    if (opened > 0) scrollToY(0);
-  }, [opened]);
   const reading = open !== null;
+  // It starts at its top, however far down the list was; on a reload, where it was (`useKeptPlace`).
+  const drawn = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (drawn.current !== null && reading) scrollToY(0);
+    drawn.current = opened;
+  }, [reading, opened]);
+  // Left for what a search from it found, which starts at its own top: the place is for once the message is gone back to and closed.
+  const searched = useRef(false);
+  const search = () => {
+    searched.current = true;
+  };
   useLayoutEffect(() => {
     if (reading) return;
+    if (searched.current) {
+      searched.current = false;
+      return;
+    }
     const { y, row } = place.current;
     if (!row) return;
     place.current = { y: 0, row: null };
@@ -297,7 +310,7 @@ function useReader() {
   const shown = useCallback((row: string) => {
     place.current.row = row;
   }, []);
-  return { open, opened, openMessages, show, shown, close };
+  return { open, opened, openMessages, show, shown, close, search };
 }
 
 /**
@@ -340,7 +353,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
   const [, page] = pathname.split('/');
   // A sender's and a domain's page are a contact's.
   const section = page === 'sender' || page === 'domain' ? 'contacts' : page;
-  const { open, opened, openMessages, show, shown, close } = useReader();
+  const { open, opened, openMessages, show, shown, close, search } = useReader();
   const [query] = useParam('q');
   const [from] = useParam('from');
   const [domain] = useParam('domain');
@@ -441,9 +454,10 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
               {notice ? <div className="flex flex-wrap gap-x-4 gap-y-1 pb-5">{notice}</div> : null}
               <BarSlot value={slot}>
                 <main className="pb-16">
+                  {open || proposal ? <SearchFromReader section={section ?? ''} inbox={inbox} onLeave={search} onBack={open ? close : closeProposal} /> : null}
                   {/* Kept while the reader is open, as it was, and deaf: its keys and effects stop until it shows again. */}
                   <Activity mode={open || proposal ? 'hidden' : 'visible'}>{children}</Activity>
-                  {proposal && !open ? <ProposalReader id={proposal} onBack={() => (panelEntry() ? goBack() : setParams({ proposal: '' }))} /> : null}
+                  {proposal && !open ? <ProposalReader id={proposal} onBack={closeProposal} /> : null}
                   {open ? (
                     <MessageReader
                       key={opened}

@@ -12,6 +12,7 @@ import { useOpenMessages } from '@/lib/open-messages.ts';
 import { MildStatus } from '@/components/status.tsx';
 import { costName, usePlan } from '@/lib/prices.ts';
 import { useManage, useDecisions, useSummary, useUsage } from '@/lib/api/reads.ts';
+import { SEARCHES } from '@/lib/searches.ts';
 
 const PAGE = 50;
 /** What the list shows. Changed: what Mild did, or tried to do, in Gmail. Everything adds suggestions and mail left alone. */
@@ -88,7 +89,7 @@ export function ActivityView({ loading: loadingRows }: { loading: ReactNode }) {
   const [view] = useParam('show', VIEWS);
   const [search] = useParam('q');
   // Searched as the viewer types, but not on every keystroke.
-  const [typed, setTyped, submit] = useSearch(250, { page: '' });
+  const [typed, setTyped, submit] = useSearch(250, SEARCHES.activity.also);
   const [fact] = useParam('fact', FACT_FILTER_OPTIONS);
   const [label] = useParam('label');
   const [page, setPage] = useParam('page');
@@ -118,7 +119,7 @@ export function ActivityView({ loading: loadingRows }: { loading: ReactNode }) {
 
   return (
     <ListView
-      search={{ value: typed, onChange: setTyped, onSubmit: submit, placeholder: 'Search subject or sender' }}
+      search={{ value: typed, onChange: setTyped, onSubmit: submit, placeholder: SEARCHES.activity.placeholder }}
       view={{
         label: 'Show',
         value: view,

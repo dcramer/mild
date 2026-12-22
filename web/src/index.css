@@ -128,6 +128,8 @@
   --row-strong: color-mix(in oklab, var(--foreground) 14%, transparent);
   /* Behind what floats: darker than the page, so the layer is the lightest thing on the screen. */
   --scrim: rgb(0 0 0 / 0.62);
+  /* The page as it looks through the scrim, for a strip above it that must not stand out from it. */
+  --background-dimmed: color-mix(in srgb, var(--background) 38%, black);
 
   /* The reader's side column, about the message, at the right edge of a wide screen. */
   --reader-side: 22rem;
@@ -147,6 +149,11 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 
+  /* How far what is pinned to the top of the screen reaches past the page's text, to the edges of what scrolls (the dashboard's padding). */
+  --page-bleed: 0px;
+  /* How tall the search pinned over the reader's bar is, where there is one: its room above (0.75rem), the search, and 0.25rem under it. */
+  --over-bar: 0px;
+
   /* One height for everything pressed or typed into in a row or a toolbar, so they line up. */
   --control: 2rem;
 
@@ -162,6 +169,14 @@
   --handled-left: #57554e;
   /* With a label chosen, that label's share of the mail: what the reader asked to look at. */
   --handled-label: var(--highlight);
+}
+
+/* A utility, not a class of its own, so a part can draw it on a desktop alone (`md:rule-below`). */
+@utility rule-below {
+  background-image: linear-gradient(var(--rule), var(--rule));
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
 }
 
 @layer components {
@@ -487,8 +502,7 @@
 
 /* Draw the rule as a background so it lines up with the text even when a hover reaches beyond it. */
 .row,
-.rule-above,
-.rule-below {
+.rule-above {
   background-repeat: no-repeat;
   background-size: calc(100% - 2 * var(--inset, 0px)) 1px;
 }
@@ -503,19 +517,34 @@ thead .row {
   --mail-rule: color-mix(in oklab, var(--foreground) 7%, transparent);
   background-image: linear-gradient(var(--mail-rule), var(--mail-rule));
 }
-.rule-above,
-.rule-below {
-  background-image: linear-gradient(var(--rule), var(--rule));
-}
 .rule-above {
+  background-image: linear-gradient(var(--rule), var(--rule));
   background-position: center top;
 }
-.rule-below {
-  background-position: center bottom;
+[data-scroller] {
+  --page-bleed: 1rem;
 }
-/* What the keyboard goes to is scrolled clear of the reader's bar, not under it. */
+/* What the keyboard goes to is scrolled clear of what is pinned to the top, not under it. On what scrolls, not as the
+   scroller's padding, which would also scroll the page to clear the pinned search as it is typed in. */
+@media (width >= 48rem) and (height >= 30rem) {
+  [data-scroller] {
+    --page-bleed: 1.5rem;
+  }
+  :is(html, [data-scroller]):has([data-reader-search]) {
+    --over-bar: 3.375rem;
+  }
+  :is(html, [data-scroller]):has([data-list-bar]) {
+    --pinned: 4rem;
+  }
+  :is(html, [data-scroller]):has([data-list-bar='narrowed']) {
+    --pinned: 6rem;
+  }
+}
 :is(html, [data-scroller]):has([data-reader-bar]) {
-  scroll-padding-top: calc(3.5rem + var(--safe-top));
+  --pinned: calc(3.5rem + var(--over-bar));
+}
+:is(a, button, input, textarea, [tabindex]):not(:is([data-list-bar], [data-reader-bar], [data-reader-search]) *) {
+  scroll-margin-top: calc(var(--pinned, 0px) + var(--safe-top));
 }
 .bleed {
   margin-inline: calc(-1 * var(--bleed));

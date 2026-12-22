@@ -1,5 +1,5 @@
 'use client';
-import { ArrowLeftIcon, CheckIcon, EllipsisIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react';
+import { ArrowLeftIcon, CheckIcon, EllipsisIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react';
 import { type ReactNode, createContext, useContext, useLayoutEffect, useEffectEvent, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { count, plural } from '@/lib/format.ts';
@@ -16,8 +16,9 @@ import { Mailbox } from '@/lib/narrowed.ts';
 import { Narrowed } from './mailbox.tsx';
 import { BarSlot, ToBar } from './nav.tsx';
 import { Failure } from './note.tsx';
+import { usePinned } from './pinned.ts';
 import { SearchScrim, SearchSheet } from './search-sheet.tsx';
-import { SearchInput, type Suggestion } from './search-input.tsx';
+import { type FieldSearch, SEARCH_BAR, SEARCH_STRIP, SEARCH_STRIP_LIT, SEARCH_STRIP_TYPING, SearchField } from './search-field.tsx';
 import { type Thumb, ThumbBar } from './thumbs.tsx';
 
 /** Where a list's views go on a phone; and the page's own action, which a desktop draws beside the list's search. */
@@ -114,14 +115,8 @@ interface ActiveFilter {
   clear: () => void;
 }
 
-interface ListSearch {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-  onSubmit?: () => void;
+interface ListSearch extends FieldSearch {
   onExit?: () => void;
-  ask?: { onAsk: () => void; busy: boolean };
-  suggestions?: readonly Suggestion[];
 }
 
 /** What a search that looks further than the list has found. */
@@ -150,6 +145,8 @@ function resultsSaid({ place, waiting, total, more, error }: ListFound): string 
  * (`RowCheck`), the bar holds what to do with them in place of the search (`selected`): a check that selects every row
  * listed (`all`) or none, how many, the presses, and a way to select none, so the rows do not move. A press seldom wanted
  * (`tucked`) waits in a menu at the end of the others, its key still working.
+ *
+ * On a desktop the bar stays at the top of the screen as the list scrolls under it.
  *
  * The filter button opens a panel on the right that pushes the list left; closing it puts the list
  * back. While closed, the button shows how many filters are on and each is listed under the search
@@ -195,8 +192,8 @@ export function ListView({
   const [open, setOpen] = useState(false);
   const desktopInput = useRef<HTMLInputElement>(null);
   const phoneInput = useRef<HTMLInputElement>(null);
-  const barBox = useRef<HTMLDivElement>(null);
-  const topBox = useRef<HTMLDivElement>(null);
+  const whole = useRef<HTMLDivElement>(null);
+  const [pinned, mark] = usePinned();
   const on = filters?.active.length ?? 0;
   const bar = useContext(BarSlot);
   const { actions } = useContext(Views);
@@ -227,101 +224,67 @@ export function ListView({
     if (wasSearching.current && !entry) leave();
     wasSearching.current = entry;
   }, [entry]);
-  // On a phone the search is a screen of its own, from its top; leaving it, the list is where it was. Where that is is
-  // taken as the search is pressed: opening it hides what is above the list, and the browser moves up to make up for it.
+  // What a search found starts at its top, as on a phone the search's own screen does; leaving it, the list is where it
+  // was. Where that is is taken before it opens: that hides what is above the list, or cuts the list short, and the
+  // browser moves up to make up for it.
   const listAt = useRef(0);
+  const fromTop = searching || (!phone && !!found);
   useLayoutEffect(() => {
-    if (!searching) return;
+    if (!fromTop) return;
     const y = listAt.current;
+    const list = whole.current;
     scrollToY(0);
     return () => {
-      afterPaint(() => reach(y));
+      // Not while the list is hidden behind a message opened from it, which has a place of its own.
+      afterPaint(() => void (list?.checkVisibility() && reach(y)));
     };
-  }, [searching]);
+  }, [fromTop]);
   const panel = open && (!phone || searching);
   const field = (mobile: boolean) => {
     if (!search) return null;
-    const input = mobile ? phoneInput : desktopInput;
     // A search over the list closes from the sheet it opened.
     const hasBack = mobile ? searching : active && !over;
     return (
-      <div ref={mobile ? topBox : barBox} className={cn('flex min-w-0 flex-1 items-center', mobile ? 'h-full' : 'h-9 pr-2')}>
-        {hasBack ? (
-          <Tooltip says={<>Close search {escape}</>} className="flex shrink-0">
-            <Button
-              variant="quiet"
-              size="icon"
-              aria-label={mobile ? 'Back' : 'Close search'}
-              className={mobile ? 'size-11 text-base' : 'size-9'}
-              onClick={exit}
-            >
-              <ArrowLeftIcon aria-hidden />
+      <SearchField
+        search={search}
+        input={mobile ? phoneInput : desktopInput}
+        mobile={mobile}
+        lead={
+          hasBack ? (
+            <Tooltip says={<>Close search {escape}</>} className="flex shrink-0">
+              <Button
+                variant="quiet"
+                size="icon"
+                aria-label={mobile ? 'Back' : 'Close search'}
+                className={mobile ? 'size-11 text-base' : 'size-9'}
+                onClick={exit}
+              >
+                <ArrowLeftIcon aria-hidden />
+              </Button>
+            </Tooltip>
+          ) : undefined
+        }
+        hint={mobile ? null : slash}
+        end={
+          mobile && searching && filters ? (
+            <Button variant="quiet" size="icon" className="size-11" aria-label="Filters" aria-expanded={panel} onClick={() => setOpen(!panel)}>
+              <SlidersHorizontalIcon aria-hidden />
             </Button>
-          </Tooltip>
-        ) : mobile ? null : (
-          <SearchIcon aria-hidden className="mx-2.5 size-4 shrink-0 text-muted-foreground" />
-        )}
-        <SearchInput
-          under={mobile ? topBox : barBox}
-          ref={input}
-          {...(search.suggestions ? { suggestions: search.suggestions } : {})}
-          onFocus={() => {
-            if (!mobile || searching) return;
-            listAt.current = scroller().scrollTop;
-            beginSearch();
-          }}
-          className="focus-within-shown min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
-          aria-label={search.placeholder}
-          aria-keyshortcuts="/"
-          placeholder={search.placeholder}
-          enterKeyHint="search"
-          value={search.value}
-          onChange={(value) => {
-            if (mobile) setOpen(false);
-            search.onChange(value);
-          }}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
-            event.preventDefault();
-            event.currentTarget.blur();
-            if (event.key === 'Enter') search.onSubmit?.();
-            else if (active) exit();
-          }}
-        />
-        {hasText ? (
-          <>
-            <Button
-              variant="quiet"
-              size="icon"
-              aria-label="Clear search"
-              className={mobile ? 'size-11' : 'size-9'}
-              onClick={() => {
-                search.onChange('');
-                // Focus after the empty field has drawn so it offers recent searches.
-                queueMicrotask(() => input.current?.focus());
-              }}
-            >
-              <XIcon aria-hidden />
-            </Button>
-            {search.ask ? (
-              <Tooltip says="Turn a description into search filters" className="flex shrink-0">
-                <Button variant="quiet" className={mobile ? 'h-11 min-w-11 px-2 gap-0' : 'h-9 px-2 gap-0'} busy={search.ask.busy} onClick={search.ask.onAsk}>
-                  <span>
-                    AI<span className="max-[23rem]:sr-only"> search</span>
-                  </span>
-                </Button>
-              </Tooltip>
-            ) : null}
-          </>
-        ) : mobile ? null : (
-          slash
-        )}
-        {mobile && searching && filters ? (
-          <Button variant="quiet" size="icon" className="size-11" aria-label="Filters" aria-expanded={panel} onClick={() => setOpen(!panel)}>
-            <SlidersHorizontalIcon aria-hidden />
-          </Button>
-        ) : null}
-      </div>
+          ) : null
+        }
+        onFocus={() => {
+          if (!mobile || searching) return;
+          listAt.current = scroller().scrollTop;
+          beginSearch();
+        }}
+        onChange={(value) => {
+          if (mobile) setOpen(false);
+          else if (!over) scrollToY(0);
+          else if (!found) listAt.current = scroller().scrollTop;
+          search.onChange(value);
+        }}
+        onEscape={() => active && exit()}
+      />
     );
   };
   /** Rows, with what goes beside and under whichever the reader is on (`here`): the filters once opened, the thumbs' presses. */
@@ -402,26 +365,25 @@ export function ListView({
         <ToBar>{field(true)}</ToBar>
       ) : null}
 
-      <div className="group/list flex flex-col gap-3">
+      <div ref={whole} className="group/list relative flex flex-col gap-3">
+        <span ref={mark} aria-hidden className="absolute top-[calc(-0.75rem-var(--safe-top))] h-px w-px" />
         {over ? <SearchScrim open={!!found} onPress={exit} /> : null}
         {search || filters || view ? (
           // On a phone the search is the top bar: nothing is left here but the filters that are on.
           <div
+            data-list-bar={on > 0 && !panel ? 'narrowed' : 'whole'}
             className={cn(
               'flex flex-col gap-2',
-              over && (found ? 'md:relative md:z-40' : 'md:group-has-[[type=search]:focus]/list:relative md:group-has-[[type=search]:focus]/list:z-40'),
+              SEARCH_STRIP,
+              'md:-mb-3 md:pb-3',
+              pinned && 'md:rule-below',
+              over && (found ? SEARCH_STRIP_LIT : SEARCH_STRIP_TYPING),
               search && bar !== undefined && !(on > 0 && !panel) && 'phone:hidden',
             )}
           >
             <div className="flex items-center gap-3">
               {/* One bar: the search and the filters share an outline. On a phone they are the top bar. */}
-              <div
-                className={cn(
-                  'flex min-w-0 flex-1 flex-wrap items-stretch rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) has-[[type=search]:focus]:border-foreground has-[[type=search]:focus]:ring-1 has-[[type=search]:focus]:ring-foreground md:flex-nowrap',
-                  search && 'bg-(--field)',
-                  search && bar !== undefined && 'phone:hidden',
-                )}
-              >
+              <div className={cn(SEARCH_BAR, 'phone:flex-wrap', search && 'bg-(--field)', search && bar !== undefined && 'phone:hidden')}>
                 {selected && selected.count > 0 ? (
                   <div role="toolbar" aria-label="Selected rows" className="flex h-9 min-w-0 flex-1 items-center gap-1 pr-1 pl-3">
                     {selected.all ? <SelectAll count={selected.count} total={selected.all.total} select={selected.all.select} clear={selected.clear} /> : null}
