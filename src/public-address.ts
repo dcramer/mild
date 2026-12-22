@@ -1,4 +1,4 @@
-import { isIP } from 'node:net';
+import { type LookupFunction, isIP } from 'node:net';
 
 /** True for an address on the public internet: not loopback, private, link-local, shared, multicast or reserved. */
 export function isPublicAddress(address: string): boolean {
@@ -22,3 +22,15 @@ export function isPublicAddress(address: string): boolean {
   }
   return false;
 }
+
+/**
+ * A connection's `lookup` that answers with the address already checked, not with whatever the name resolves to a moment
+ * later. Node asks for a list (`all`) wherever it may try several addresses, which is its default.
+ */
+export const pinnedTo =
+  (address: string): LookupFunction =>
+  (_hostname, options, callback) => {
+    const family = isIP(address);
+    if (options.all) callback(null, [{ address, family }]);
+    else callback(null, address, family);
+  };
