@@ -41,6 +41,7 @@ import type {
   SecurityKeys,
   Session,
   SignInCode,
+  Subdomains,
   SuggestionDetail,
   Suggestions,
   Summary,
@@ -175,6 +176,8 @@ export const api = {
   /** `name` lists only their mail under that name. */
   sender: (address: string, signal: AbortSignal, name?: string) => get<SenderPage>('/api/sender', name === undefined ? { address } : { address, name }, signal),
   domain: (domain: string, signal: AbortSignal) => get<SenderPage>('/api/domain', { domain }, signal),
+  /** The domains under these the person has mail from. */
+  subdomains: (domains: readonly string[], signal: AbortSignal) => get<Subdomains>('/api/domain/subdomains', { of: domains.join(',') }, signal),
   /** `theirs`: their own rule says more than a standing, so nothing was written and the rule dialog is for this. */
   giveStanding: (who: { address: string } | { domain: string }, standing: Given) =>
     post<{ id: string; was: Given | null } | { theirs: string }>('/api/standing', { ...who, standing }),

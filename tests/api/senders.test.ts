@@ -59,6 +59,22 @@ describe('a sender’s page', () => {
     expect(await me.call('GET', '/api/domain?domain=gmail.com')).toMatchObject({ status: 404, body: { error: SHARED } });
   });
 
+  it('has the subdomains it sends from, for a rule to name, the most mail first', async () => {
+    const { sift, me, arrivesFrom } = await withMail();
+    for (const from of ['news@email.example.com', 'more@email.example.com', 'orders@receipts.example.com', 'x@badexample.com']) await arrivesFrom(from);
+    const under = async (of: string, who = me) => (await who.call('GET', `/api/domain/subdomains?of=${of}`)).body;
+    expect(await under('Example.com')).toEqual({
+      domains: [
+        { domain: 'email.example.com', messages: 2 },
+        { domain: 'receipts.example.com', messages: 1 },
+      ],
+      more: 0,
+    });
+    expect(await under('example.org,email.example.com')).toEqual({ domains: [{ domain: SHOP, messages: 1 }], more: 0 });
+    expect(await under('')).toEqual({ domains: [], more: 0 });
+    expect(await under('example.com', await sift.settled(OTHER))).toEqual({ domains: [], more: 0 });
+  });
+
   it('tells their mail apart by each name they write under, with what it is, and lists the mail of one name', async () => {
     const { sift, box, me, arrives } = await settled();
     const NOTES = 'notifications@example.org';

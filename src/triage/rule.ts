@@ -157,6 +157,9 @@ function matches(match: RuleMatch, facts: MessageFacts): boolean {
 /** Whether a match names who sent it by name alone, which anyone can claim. An exception may: its rule names the sender. */
 export const nameAlone = (match: RuleMatch) => (has(match.fromName) || has(match.fromNameContains)) && !has(match.from) && !has(match.fromDomain);
 
+/** Whether a sender is written as a pattern (`*.example.com`, `*@example.com`), which matches no mail: senders are compared whole. */
+export const isWildcard = (sender: string) => /^\*|@.*\*/.test(sender.trim());
+
 /** Whether a rule could apply to any mail of this mailbox. */
 export const isFor = (rule: Pick<Rule, 'match'>, accountId: string) => rule.match.mailbox === undefined || rule.match.mailbox === accountId;
 

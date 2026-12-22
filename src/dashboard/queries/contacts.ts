@@ -20,9 +20,9 @@ import {
 import type { Sql } from '../../store/sql.ts';
 import { hashOf, openEnvelope } from '../../store/content.ts';
 import { contactOf } from '../../store/senders.ts';
-import { type Given, givenBy } from '../../triage/standing.ts';
+import { type Given, givenBy, isSharedDomain } from '../../triage/standing.ts';
 import { type Scope, within } from '../scope.ts';
-import type { AddressSuggestion, ContactPage, NextMail, RuleSummary } from '../types.ts';
+import type { AddressSuggestion, ContactPage, NextMail, RuleSummary, Subdomains } from '../types.ts';
 import { startsEach } from './addresses.ts';
 import { listRuleSummaries } from './rules.ts';
 import { plain } from '../../plain.ts';
@@ -132,21 +132,48 @@ const notOwn = (own: readonly string[]) => (own.length > 0 ? notInArray(messages
 
 type Opened = ReturnType<typeof openEnvelope<{ headers: string }>>;
 
-/** The newest message of each sender, which is where their name and address are. */
-async function envelopesOf(db: Sql, scope: Scope, some: readonly { hash: string; lastAt: number }[]): Promise<Map<string, Opened>> {
+/** The newest message of each sender (or domain, by `column`), which is where their name and address are. */
+async function envelopesOf(
+  db: Sql,
+  scope: Scope,
+  some: readonly { hash: string; lastAt: number }[],
+  column: typeof messages.senderHash | typeof messages.domainHash = messages.senderHash,
+): Promise<Map<string, Opened>> {
   const opened = new Map<string, Opened>();
   if (some.length === 0) return opened;
   const newest = new Map(some.map((p) => [p.hash, p.lastAt]));
   const rows = await db
-    .select({ hash: messages.senderHash, accountId: messages.accountId, id: messages.id, headers: messages.headers, receivedAt: messages.receivedAt })
+    .select({ hash: sql<string>`${column}`, accountId: messages.accountId, id: messages.id, headers: messages.headers, receivedAt: messages.receivedAt })
     .from(messages)
-    .where(
-      and(within(scope, messages.accountId), inArray(messages.senderHash, [...newest.keys()]), inArray(messages.receivedAt, [...new Set(newest.values())])),
-    );
+    .where(and(within(scope, messages.accountId), inArray(column, [...newest.keys()]), inArray(messages.receivedAt, [...new Set(newest.values())])));
   for (const row of rows)
     if (!opened.has(row.hash) && newest.get(row.hash) === row.receivedAt)
       opened.set(row.hash, openEnvelope(db, row.accountId, row.id, { headers: row.headers }));
   return opened;
+}
+
+/** A rule names few of a company's subdomains; past this many, the ones with least mail are only counted. */
+const MOST_SUBDOMAINS = 12;
+
+/**
+ * The domains under `domains` the person has mail from, the most mail first: a rule for a domain takes in none of them
+ * unless it names them. Domains are kept only as keyed hashes, so one message of every domain is opened to find them.
+ */
+export async function subdomainsOf(db: Sql, scope: Scope, domains: readonly string[]): Promise<Subdomains> {
+  const parents = domains.filter((d) => !isSharedDomain(d)).map((d) => `.${d}`);
+  if (parents.length === 0 || scope.accounts.length === 0) return { domains: [], more: 0 };
+  const seen = await db
+    .select({ hash: messages.domainHash, messages: count(), lastAt: sql<number>`max(${messages.receivedAt})`.mapWith(Number) })
+    .from(messages)
+    .where(and(within(scope, messages.accountId), notOwn(await ownHashes(db))))
+    .groupBy(messages.domainHash)
+    .orderBy(desc(count()), asc(messages.domainHash));
+  const opened = await envelopesOf(db, scope, seen, messages.domainHash);
+  const under = seen.flatMap(({ hash, messages: many }) => {
+    const domain = opened.get(hash)?.fromDomain;
+    return domain !== undefined && parents.some((parent) => plain(domain).endsWith(parent)) ? [{ domain, messages: many }] : [];
+  });
+  return { domains: under.slice(0, MOST_SUBDOMAINS), more: Math.max(0, under.length - MOST_SUBDOMAINS) };
 }
 
 /** Senders are opened this many at a time, newest first, until enough match. */

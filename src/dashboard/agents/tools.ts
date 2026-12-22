@@ -54,7 +54,7 @@ const mailbox = z.string().optional().describe('Only this mailbox of theirs, by 
 const days = z.enum(['1', '7', '30', '90']).optional().describe('How many days back. 7 if left out.');
 
 const RULE =
-  'Conditions in `match` all hold at once; the values of one are alternatives. Say what the mail is (`label`), what happens to it (`disposition`), or what happens once it is given a label (`whenLabel` with `disposition`). `when` is a condition in plain words that a model checks, at a cost per message.';
+  'Conditions in `match` all hold at once; the values of one are alternatives. `fromDomain` takes in no subdomain it does not name. Say what the mail is (`label`), what happens to it (`disposition`), or what happens once it is given a label (`whenLabel` with `disposition`). `when` is a condition in plain words that a model checks, at a cost per message.';
 
 const TOOLS: Tool[] = [
   {

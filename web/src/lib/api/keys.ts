@@ -36,6 +36,7 @@ export const keys = {
   /** A sender's page narrowed to their mail under one name. */
   pageUnder: (address: string, name: string) => `sender-page-${address}-under-${name}`,
   mailThreads: (parts: readonly unknown[]) => [MAIL_THREADS, ...parts].join('-'),
+  subdomains: (domains: readonly string[]) => `subdomains-${domains.join(' ')}`,
   /** Whom the search offers for a word typed. */
   people: (typed: string) => `people-${typed}`,
 };

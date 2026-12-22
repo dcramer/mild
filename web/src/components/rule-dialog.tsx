@@ -1,11 +1,11 @@
 'use client';
 import { PlusIcon, XIcon } from 'lucide-react';
 import { NamedLabel } from '@/components/bits.tsx';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOpenRule, useOpened } from '@/lib/params.ts';
 import { type LabelSummary, type RuleBody, type RuleDraft, type RuleFilter, type RuleMatch, type RuleSummary, api } from '@/lib/api/endpoints.ts';
 import { useAction } from './action.ts';
-import { type By, type Condition, type RuleStart, addedWords, conditionsOf, matchOf, replacedBy, startWords } from '@/lib/rule-start.ts';
+import { type By, type Condition, type RuleStart, addedWords, conditionsOf, isUnder, matchOf, replacedBy, startWords, withTicks } from '@/lib/rule-start.ts';
 import {
   FACTS,
   type FactAnswer,
@@ -25,7 +25,8 @@ import { useFilterOffer } from './gmail-filter.tsx';
 import { DescribeStep } from '@/components/describe.tsx';
 import { reveal } from '@/lib/reveal.ts';
 import { suggestPeople, suggestSenders, useSuggestSentTo } from '@/lib/api/people.ts';
-import { useManage, useRules, useSession } from '@/lib/api/reads.ts';
+import { useManage, useRules, useSession, useSubdomains } from '@/lib/api/reads.ts';
+import { count, plural } from '@/lib/format.ts';
 import { withKey } from '@/lib/security-key.ts';
 
 const BY = [
@@ -79,6 +80,46 @@ function Value({ row, onChange, ...input }: { row: Condition; onChange: (row: Co
     <AddressInput {...box} suggest={row.by === 'from' ? suggestSenders : suggestSentTo} onChange={(value) => onChange({ by: row.by, value })} />
   ) : (
     <Input {...box} onChange={(event) => onChange({ by: row.by, value: event.target.value })} />
+  );
+}
+
+/** A domain typed whole enough to look for its subdomains. */
+const WHOLE_DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+/** Long enough that a domain being typed is not looked for at every letter. */
+const TYPING_MS = 300;
+
+/** `value` once it has stood still, so what is read for it is not read at every key. */
+function useSettled(value: string): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), TYPING_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return settled;
+}
+
+/** The subdomains of the domains a rule names that the person has mail from, each to tick: a domain alone takes in none of them. */
+function SubdomainTicks({ domains, ticked, onChange }: { domains: readonly string[]; ticked: readonly string[]; onChange: (ticked: string[]) => void }) {
+  const asked = useSettled(domains.filter((d) => WHOLE_DOMAIN.test(d)).join(' '));
+  const seen = useSubdomains(asked === '' ? [] : asked.split(' ')).data;
+  // Those of a domain since changed are not of this rule, and one with a line of its own is in it already.
+  const offered = (seen?.domains ?? [])
+    .map((s) => ({ domain: reveal(s.domain), messages: s.messages }))
+    .filter((s) => isUnder(s.domain, domains) && !domains.includes(s.domain));
+  const others = ticked.filter((domain) => !offered.some((s) => s.domain === domain));
+  if (offered.length + others.length === 0) return null;
+  return (
+    <Field inline label="Subdomains" hint="Only those ticked are in this rule.">
+      <div className="flex flex-col">
+        {[...offered, ...others.map((domain) => ({ domain, messages: null }))].map(({ domain, messages }) => (
+          <Check key={domain} checked={ticked.includes(domain)} onChange={(on) => onChange(on ? [...ticked, domain] : ticked.filter((d) => d !== domain))}>
+            <span className="wrap-anywhere">{domain}</span>
+            {messages === null ? null : <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{plural(messages, 'message')}</span>}
+          </Check>
+        ))}
+        {seen && seen.more > 0 && offered.length > 0 ? <span className="text-sm text-muted-foreground">{count(seen.more)} more with less mail</span> : null}
+      </div>
+    </Field>
   );
 }
 
@@ -159,7 +200,9 @@ export function RuleDialog({
   const openRule = useOpenRule();
   const [openRuleId, setOpenRule] = useOpened('rules');
   const start = now ?? given;
-  const [rows, setRows] = useState<Row[]>(() => rowsOf(start?.conditions ?? [], start?.facts ?? []));
+  const [opening] = useState(() => withTicks(start?.conditions ?? []));
+  const [rows, setRows] = useState<Row[]>(() => rowsOf(opening.lines, start?.facts ?? []));
+  const [ticks, setTicks] = useState<string[]>(opening.ticked);
   const [mailbox, setMailbox] = useState(start?.mailbox ?? '');
   // Theirs to choose from with several; a rule for one since removed still says so.
   const theirs = (useManage({ mailbox: '' }).data?.accounts ?? []).map((a) => a.email);
@@ -186,7 +229,9 @@ export function RuleDialog({
   const [goal, setGoal] = useState(() => (start ? startWords(start, labels) : ''));
   const [note, setNote] = useState<string | null>(null);
   const fill = ({ match: drafted, ...rule }: RuleDraft) => {
-    setRows(rowsOf(conditionsOf(reveal(drafted)), factAnswers(drafted.facts)));
+    const { lines, ticked: named } = withTicks(conditionsOf(reveal(drafted)));
+    setRows(rowsOf(lines, factAnswers(drafted.facts)));
+    setTicks(named);
     setMailbox(reveal(drafted.mailbox) ?? '');
     setGrown(false);
     setLabel(startLabel(reveal({ ...rule, ...(rule.disposition ? { action: rule.disposition } : {}) })));
@@ -218,12 +263,18 @@ export function RuleDialog({
   };
   const filterStep = useFilterOffer(() => opened(offer?.id));
   const facts = rows.flatMap((row) => (isNamed(row) ? [] : [row.fact]));
-  const named = matchOf(rows.filter(isNamed));
+  const lines = rows.filter(isNamed);
+  const domains = (matchOf(lines).fromDomain ?? []).map((d) => d.toLowerCase());
+  // A tick stands while the domain it was made under does.
+  const ticked = ticks.filter((domain) => isUnder(domain, domains) && !domains.includes(domain));
+  const conditions = [...lines, ...ticked.map((value): Condition => ({ by: 'from', value }))];
+  const named = matchOf(conditions);
+  const wildcard = lines.some((c) => c.by === 'from' && c.value.includes('*'));
   const match = { ...named, ...(facts.length > 0 ? { facts: factConditions(facts) } : {}), ...(mailbox ? { mailbox } : {}) };
   // A name is only asked about beside the address or domain it comes from: anyone can send under any name.
   const nameAlone = (named.fromName !== undefined || named.fromNameContains !== undefined) && named.from === undefined && named.fromDomain === undefined;
   const values = Object.values(named).flat().length;
-  const ready = Object.keys(match).length > 0 && !needsLabel && !nameAlone;
+  const ready = Object.keys(match).length > 0 && !needsLabel && !nameAlone && !wildcard;
   const sendable = ready && (!forwarding || (keyed && forward.trim() !== ''));
   // Read back what is not plain from the lines: who a domain takes in, and that values of a kind are alternatives.
   const readBack =
@@ -247,9 +298,11 @@ export function RuleDialog({
   const replacing = replaces ? (replaces.kind === 'label' ? replaces.override : replaces.disposition) : null;
   const hint = twin
     ? `Another rule has exactly these conditions${twin.name ? `: ${reveal(twin.name)}` : ''}. Change that one, or remove it first.`
-    : nameAlone
-      ? 'Anyone can send under any name, so give an address or domain too.'
-      : [readBack, facts.some((f) => READ.has(f.key)) ? 'Mild reads each message to check this.' : undefined].filter(Boolean).join(' ') || undefined;
+    : wildcard
+      ? 'Give the domain without the *. The subdomains you have mail from are then listed to tick.'
+      : nameAlone
+        ? 'Anyone can send under any name, so give an address or domain too.'
+        : [readBack, facts.some((f) => READ.has(f.key)) ? 'Mild reads each message to check this.' : undefined].filter(Boolean).join(' ') || undefined;
   const unasked = ANSWERS.filter((a) => !facts.some((f) => f.key === a.key));
   // What a line can be: any kind of value, or an answer about a fact no other line asks.
   const kinds = (row: Row) => [
@@ -283,7 +336,7 @@ export function RuleDialog({
   });
   // What the toast says the rule now is.
   const said = (): RuleStart => ({
-    conditions: rows.filter(isNamed),
+    conditions,
     facts,
     ...(mailbox ? { mailbox } : {}),
     ...(chosen ? { label: chosen.id } : {}),
@@ -417,7 +470,13 @@ export function RuleDialog({
                     size="icon"
                     className="ml-auto shrink-0"
                     aria-label={`Remove condition ${at + 1}`}
-                    onClick={() => setRows(rows.filter((_, i) => i !== at))}
+                    onClick={() => {
+                      const left = rows.filter((_, i) => i !== at);
+                      const still = matchOf(left.filter(isNamed)).fromDomain ?? [];
+                      // Ticked under the domain taken away, they are still in the rule: each gets a line.
+                      const loose = ticked.filter((domain) => !isUnder(domain, still));
+                      setRows([...left, ...loose.map((value): Row => ({ by: 'from', value }))]);
+                    }}
                   >
                     <XIcon aria-hidden />
                   </Button>
@@ -443,6 +502,7 @@ export function RuleDialog({
               </span>
             </div>
           </Field>
+          <SubdomainTicks domains={domains} ticked={ticked} onChange={setTicks} />
           {mailboxes.length > 1 || mailbox ? (
             <Field inline label="Mailbox">
               <Select

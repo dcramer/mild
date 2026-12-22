@@ -234,6 +234,7 @@ const READS = (account: string, mark: string) => [
   `/api/contacts?q=${mark}`,
   `/api/sender?address=sender@${mark}.example.com`,
   `/api/domain?domain=${mark}.example.com`,
+  '/api/domain/subdomains?of=example.com',
   `/api/examples?mailbox=${encodeURIComponent(account)}`,
   `/api/message/html?id=m-${mark}`,
   `/api/message/html?id=m-${mark}&account=${encodeURIComponent(account)}`,

@@ -6,7 +6,7 @@ import { count, longDay, duration, money, moneyTick, plural, roughly, shortDate,
 import { NamedLabel, Verdict } from '@/components/bits.tsx';
 import { messageKey } from '@/lib/rows.ts';
 import { useParam } from '@/lib/params.ts';
-import { MatchValue } from '@/components/sender.tsx';
+import { DomainLink, MatchValue } from '@/components/sender.tsx';
 import type { OpenMessages } from '@/lib/open-messages.ts';
 import { GmailFilter } from '@/components/gmail-filter.tsx';
 import { RuleDialog } from '@/components/rule-dialog.tsx';
@@ -40,7 +40,7 @@ import {
 } from '@/system';
 import { AT_API_PRICES, approx, costName, priceNote, usePlan } from '@/lib/prices.ts';
 import { reveal } from '@/lib/reveal.ts';
-import { useRuleInbox, useRuleWaiting, useRuleUsage } from '@/lib/api/reads.ts';
+import { useRuleInbox, useRuleWaiting, useRuleUsage, useSubdomains } from '@/lib/api/reads.ts';
 
 const QUIET: Record<string, string> = {
   fromDomain: 'anyone at',
@@ -265,6 +265,37 @@ function InInbox({ rule, onOpen }: { rule: RuleSummary; onOpen: OpenMessages }) 
   );
 }
 
+/** The subdomains of the rule's domains it does not name, whose mail it leaves alone. Last in the panel: it is read after the rest is drawn. */
+function LeftOut({ rule }: { rule: RuleSummary }) {
+  const domains = (reveal(rule.match).fromDomain ?? []).map((d) => d.toLowerCase());
+  const seen = useSubdomains(domains).data;
+  const missed = (seen?.domains ?? []).filter((s) => !domains.includes(reveal(s.domain)));
+  if (missed.length === 0) return null;
+  return (
+    <Section title="Subdomains not in this rule">
+      <Table>
+        <Heads>
+          <Th>Domain</Th>
+          <Th num>Messages</Th>
+        </Heads>
+        <tbody>
+          {missed.map((s) => (
+            <Tr key={reveal(s.domain)}>
+              <Td className="w-full max-w-0 truncate">
+                <DomainLink domain={reveal(s.domain)} />
+              </Td>
+              <Td num quiet>
+                {count(s.messages)}
+              </Td>
+            </Tr>
+          ))}
+        </tbody>
+      </Table>
+      {seen && seen.more > 0 ? <p className="text-muted-foreground">{count(seen.more)} more</p> : null}
+    </Section>
+  );
+}
+
 /**
  * How much the rule decided over the last 30 days, by day, then since it was made; for a rule a model
  * checks, what checking cost. A rule is usually opened to see whether it is doing anything.
@@ -422,6 +453,7 @@ export function RulePanel({
         </Facts>
         <GmailFilter rule={rule} active={active} />
         {moves ? <InInbox rule={rule} onOpen={onOpen} /> : null}
+        <LeftOut rule={rule} />
       </div>
       {editing ? <RuleDialog labels={labels} editing={rule} onClose={() => setEditing(false)} /> : null}
     </Panel>

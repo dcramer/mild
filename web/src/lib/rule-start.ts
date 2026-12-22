@@ -43,6 +43,19 @@ export function matchOf(conditions: readonly Condition[]): RuleMatch {
   return match;
 }
 
+/** Whether `domain` is a subdomain of one of `parents`. */
+export const isUnder = (domain: string, parents: readonly string[]) => parents.some((parent) => domain.toLowerCase().endsWith(`.${parent.toLowerCase()}`));
+
+/**
+ * A rule's conditions as the dialog draws them: a line each, but for a subdomain of a domain the rule names too, which
+ * is ticked under it.
+ */
+export function withTicks(conditions: readonly Condition[]): { lines: Condition[]; ticked: string[] } {
+  const parents = matchOf(conditions).fromDomain ?? [];
+  const isTicked = (c: Condition) => c.by === 'from' && !c.value.includes('@') && isUnder(c.value.trim(), parents);
+  return { lines: conditions.filter((c) => !isTicked(c)), ticked: conditions.filter(isTicked).map((c) => c.value.trim().toLowerCase()) };
+}
+
 /** What a rule waiting for a label does, for what the label does: a rule cannot block, and a label left for review is kept, as an answer keeps it. */
 const WAITING_DOES = { keep: 'keep', archive: 'archive', spam: 'spam', block: 'spam', review: 'keep' } as const;
 

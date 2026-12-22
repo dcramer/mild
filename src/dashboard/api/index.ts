@@ -10,6 +10,7 @@ import contactsRead from './routes/contacts/get.ts';
 import decisionsRead from './routes/decisions/get.ts';
 import digestWrite from './routes/digest/post.ts';
 import domainRead from './routes/domain/get.ts';
+import domainSubdomainsRead from './routes/domain/subdomains/get.ts';
 import evalRead from './routes/eval/get.ts';
 import evalsRead from './routes/evals/get.ts';
 import evalsRunWrite from './routes/evals/run/post.ts';
@@ -97,6 +98,7 @@ export const READS: readonly Read[] = [
   contactsRead,
   decisionsRead,
   domainRead,
+  domainSubdomainsRead,
   evalRead,
   evalsRead,
   examplesRead,

@@ -4,6 +4,7 @@ import { listRuleSummaries } from '../src/dashboard/queries/rules.ts';
 import { addRule, setRule } from '../src/store/rules.ts';
 import {
   addedWords,
+  conditionsOf,
   factStart,
   keepStart,
   listStart,
@@ -14,9 +15,19 @@ import {
   replacedBy,
   standingStart,
   startWords,
+  withTicks,
 } from '../web/src/lib/rule-start.ts';
 import { onePerson } from './fixtures.ts';
 import { ACCOUNT, everything } from './helpers.ts';
+
+describe("a rule's subdomains, in the dialog", () => {
+  it('ticks one only under a domain the rule names too, never an address or a lookalike', () => {
+    const conditions = conditionsOf({ from: ['ada@news.example.com'], fromDomain: ['example.com', 'News.Example.com', 'notexample.com', 'mail.example.org'] });
+    const { lines, ticked } = withTicks(conditions);
+    expect(ticked).toEqual(['news.example.com']);
+    expect(lines.map((c) => c.value)).toEqual(['ada@news.example.com', 'example.com', 'notexample.com', 'mail.example.org']);
+  });
+});
 
 describe('where each way into the rule dialog starts it', () => {
   it('starts a proposal on its sender, waiting for its label and then doing what the label does', () => {
