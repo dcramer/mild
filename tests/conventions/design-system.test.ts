@@ -135,6 +135,7 @@ describe('as little chrome as it takes', () => {
     'confirm.tsx',
     'table.tsx',
     'thumbs.tsx',
+    'reader.tsx',
     'label-sheet.tsx',
   ]);
 

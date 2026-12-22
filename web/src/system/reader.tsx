@@ -46,7 +46,7 @@ export function Reader({
   const heading = useId();
   const wide = useWide();
   return (
-    <section ref={own} tabIndex={-1} aria-labelledby={heading} className="flex flex-col gap-4 outline-none">
+    <section ref={own} tabIndex={-1} aria-labelledby={heading} className="relative flex flex-col gap-4 outline-none">
       {bar}
       <div className="flex flex-col gap-3 phone:gap-2">
         <h1 id={heading} className="heading subject wrap-anywhere">
@@ -133,6 +133,7 @@ function Bound({ label, keys, onPress }: { label: string; keys: string; onPress:
  * the presses on what it shows, then after a rule what the message is (`label`: Mild's part of the reader, as the
  * reader's own toolbar holds it), and at the end where it is in the list, and previous and next (K and J, or ← and →).
  * On a phone the presses are the `Reader`'s `thumbs`, at the bottom of the screen, and `label` stays.
+ * It stays at the top of the screen as the conversation scrolls under it, with a rule along its foot only then.
  */
 export function ReaderBar({
   back,
@@ -155,57 +156,90 @@ export function ReaderBar({
   onNext?: (() => void) | undefined;
 }) {
   const stepping = onPrevious !== undefined || onNext !== undefined;
+  const [pinned, mark] = usePinned();
   return (
-    <div className="flex items-center gap-x-1">
-      <Named label={`Back to ${back}`} keys="Escape">
-        <Button
-          variant="quiet"
-          size="icon"
-          className="-ml-2.5"
-          aria-label={`Back to ${back}`}
-          shortcut={{ key: 'Escape', label: 'Back to the list' }}
-          onClick={onBack}
-        >
-          <ArrowLeftIcon aria-hidden />
-        </Button>
-      </Named>
-      <div className="flex min-w-0 flex-1 items-center gap-1">
-        {presses.length > 0 ? (
-          <span className="flex items-center gap-1 phone:hidden">
-            {presses.map((p) =>
-              p.icon ? (
-                <Named key={p.label} label={p.label} keys={p.key}>
-                  <Button variant="quiet" size="icon" aria-label={p.label} shortcut={{ key: p.key, label: p.label }} disabled={p.disabled} onClick={p.onPress}>
-                    {p.icon}
+    <>
+      <span ref={mark} aria-hidden className="absolute top-[calc(-0.5rem-var(--safe-top))] h-px w-px" />
+      <div
+        data-reader-bar
+        className={cn(
+          // Its padding is taken back by its margins, so it rests where it would without them. Under a phone's status bar, what scrolls past is covered too.
+          'sticky top-(--safe-top) z-10 -mx-4 -my-2 flex items-center gap-x-1 bg-background px-4 py-2 md:-mx-6 md:px-6',
+          pinned && 'rule-below before:absolute before:inset-x-0 before:bottom-full before:h-(--safe-top) before:bg-background',
+        )}
+      >
+        <Named label={`Back to ${back}`} keys="Escape">
+          <Button
+            variant="quiet"
+            size="icon"
+            className="-ml-2.5"
+            aria-label={`Back to ${back}`}
+            shortcut={{ key: 'Escape', label: 'Back to the list' }}
+            onClick={onBack}
+          >
+            <ArrowLeftIcon aria-hidden />
+          </Button>
+        </Named>
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          {presses.length > 0 ? (
+            <span className="flex items-center gap-1 phone:hidden">
+              {presses.map((p) =>
+                p.icon ? (
+                  <Named key={p.label} label={p.label} keys={p.key}>
+                    <Button
+                      variant="quiet"
+                      size="icon"
+                      aria-label={p.label}
+                      shortcut={{ key: p.key, label: p.label }}
+                      disabled={p.disabled}
+                      onClick={p.onPress}
+                    >
+                      {p.icon}
+                    </Button>
+                  </Named>
+                ) : (
+                  <Button key={p.label} {...(p.quiet ? { variant: 'quiet' as const } : {})} shortcut={p.key} disabled={p.disabled} onClick={p.onPress}>
+                    {p.label}
                   </Button>
-                </Named>
-              ) : (
-                <Button key={p.label} {...(p.quiet ? { variant: 'quiet' as const } : {})} shortcut={p.key} disabled={p.disabled} onClick={p.onPress}>
-                  {p.label}
-                </Button>
-              ),
-            )}
-          </span>
-        ) : null}
-        {label ? (
-          <>
-            {presses.length > 0 ? <span aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-(--rule) phone:hidden" /> : null}
-            <span className="flex min-w-0 items-center gap-1">{label}</span>
-          </>
-        ) : null}
-        {position ? <span className="ml-auto px-2 text-sm whitespace-nowrap text-muted-foreground tabular-nums phone:hidden">{position}</span> : null}
-        {stepping && !position ? <span className="ml-auto" /> : null}
-        {stepping && position ? <span className="ml-auto md:hidden" /> : null}
-        {stepping ? (
-          <>
-            <Step label="Previous" keys={['k', 'ArrowLeft']} onPress={onPrevious} icon={<ChevronUpIcon aria-hidden />} />
-            {/* Its arrow on the edge the side column ends at, as Back's is on the conversation's. */}
-            <Step label="Next" keys={['j', 'ArrowRight']} onPress={onNext} icon={<ChevronDownIcon aria-hidden />} className="-mr-2.5" />
-          </>
-        ) : null}
+                ),
+              )}
+            </span>
+          ) : null}
+          {label ? (
+            <>
+              {presses.length > 0 ? <span aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-(--rule) phone:hidden" /> : null}
+              <span className="flex min-w-0 items-center gap-1">{label}</span>
+            </>
+          ) : null}
+          {position ? <span className="ml-auto px-2 text-sm whitespace-nowrap text-muted-foreground tabular-nums phone:hidden">{position}</span> : null}
+          {stepping && !position ? <span className="ml-auto" /> : null}
+          {stepping && position ? <span className="ml-auto md:hidden" /> : null}
+          {stepping ? (
+            <>
+              <Step label="Previous" keys={['k', 'ArrowLeft']} onPress={onPrevious} icon={<ChevronUpIcon aria-hidden />} />
+              {/* Its arrow on the edge the side column ends at, as Back's is on the conversation's. */}
+              <Step label="Next" keys={['j', 'ArrowRight']} onPress={onNext} icon={<ChevronDownIcon aria-hidden />} className="-mr-2.5" />
+            </>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </>
   );
+}
+
+/**
+ * Whether what sticks to the top of the screen has reached it, by `mark`, an element left where it would have been: true
+ * once that has scrolled out.
+ */
+function usePinned() {
+  const [pinned, setPinned] = useState(false);
+  const mark = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const seen = new IntersectionObserver(([entry]) => setPinned(!!entry && !entry.isIntersecting && entry.boundingClientRect.top < 0));
+    if (mark.current) seen.observe(mark.current);
+    return () => seen.disconnect();
+  }, []);
+  return [pinned, mark] as const;
 }
 
 /** Previous or next in the list. Its keys work only while there is somewhere to go; the first is said when pointed at. */

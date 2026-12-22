@@ -161,9 +161,10 @@ function Signed({ addressed, children }: { addressed: boolean; children: ReactNo
  * scrolls, not the document (`scroller`, web/src/lib/scroller.ts): a large viewport tall, which an installed iPhone app
  * needs to reach under its status bar, and the document is never cut off, which would cut it off there. What is in it
  * keeps its height however long the screen: an empty spacer would otherwise shrink to nothing.
+ * The room at its top is a spacer, not padding, which would hold what sticks (the reader's bar) that far down.
  */
 const COLUMN =
-  'flex h-lvh w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain *:shrink-0 pr-[max(1rem,var(--safe-right))] pb-(--safe-bottom) pl-[max(1rem,var(--safe-left))] md:pt-[calc(1.5rem+var(--safe-top))] md:pr-[max(1.5rem,var(--safe-right))] md:pl-6';
+  'flex h-lvh w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain *:shrink-0 pr-[max(1rem,var(--safe-right))] pb-(--safe-bottom) pl-[max(1rem,var(--safe-left))] md:before:h-[calc(1.5rem+var(--safe-top))] md:before:shrink-0 md:pr-[max(1.5rem,var(--safe-right))] md:pl-6';
 
 /**
  * The page while the server draws its frame, or the browser asks who is signed in: the name where the rail, the
@@ -269,6 +270,10 @@ function useReader() {
       setOpened((n) => n + 1);
       show(items[index], { state: { panel: true } });
     });
+  // It starts at its top, however far down the list was.
+  useLayoutEffect(() => {
+    if (opened > 0) scrollToY(0);
+  }, [opened]);
   const reading = open !== null;
   useLayoutEffect(() => {
     if (reading) return;

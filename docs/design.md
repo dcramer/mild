@@ -70,7 +70,7 @@ Tokens and role classes are in `web/src/index.css`.
 | `Meter` | How sure Mild is, in three steps. Full only for what Mild does by itself while on. |
 | `Does` | An action's icon and word. Unlabelled is quiet ink, not yellow: it's a question, not a fault. |
 | `LabelName`, `LabelChip` | A label named, the same everywhere. |
-| `Reader`, `ReaderBar` | A message, in the list's place; Back returns to the list as it was. The bar is icons named with their keys. On a phone, its presses move to a `ThumbBar`. |
+| `Reader`, `ReaderBar` | A message, in the list's place; Back returns to the list as it was. The bar is icons named with their keys, and stays at the top as the mail scrolls. On a phone, its presses move to a `ThumbBar`. |
 | `MessageStack`, `MessageHead` | A conversation, laid out as Gmail does: open or folded messages, "N more" past five. |
 | `MailFrame`, `Quoted` | A message's own HTML, as tall as the message, quoted history folded. Runs nothing of the mail's and loads nothing remote. |
 | `Presses` | A few presses on one line, each with its key; `more` adds a ▾ menu. |

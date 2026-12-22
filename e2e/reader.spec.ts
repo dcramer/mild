@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ruleDialog } from './rule.ts';
 import { expect, test, PHONE } from './fixture.ts';
-import { boxOf, pointAt, query, sideScroll, tooltip } from './wait.ts';
+import { boxOf, pointAt, query, scrolled, sideScroll, tooltip } from './wait.ts';
 import { row } from './parts.ts';
 import { addressed, back, openMessage, reader, readerHeading } from './reader.ts';
 import { forReviewLink, sections } from './navigation.ts';
@@ -101,6 +101,33 @@ test.describe('The reader, from Inbox', () => {
     await pointAt(reader(page).getByRole('button', { name: 'Back to Inbox' }));
     await expect(tooltip(page)).toHaveText('Back to Inboxesc');
   });
+
+  for (const [where, viewport] of [
+    ['', { width: 1440, height: 400 }],
+    [' on a phone', { width: PHONE.width, height: 400 }],
+  ] as const)
+    test(`opened from down the list it starts at its top, and its bar stays there as the conversation scrolls under it${where}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto('/inbox');
+      await page.getByRole('row').filter({ hasText: 'Your March bill' }).getByRole('cell').last().click();
+      const open = reader(page);
+      const heading = readerHeading(page, 'Your March bill');
+      await expect(heading).toBeVisible();
+      await expect(open.getByLabel('Loading')).toHaveCount(0);
+
+      await scrolled(page).toBe(0);
+
+      await page.mouse.move(viewport.width / 2, 300);
+      await page.mouse.wheel(0, 200);
+      await scrolled(page).toBe(200);
+      await expect(heading).not.toBeInViewport();
+      const { y } = await boxOf(back(page));
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThan(16);
+      // Pressed, not only seen: nothing of the mail is over it.
+      await back(page).click();
+      await expect(open).toHaveCount(0);
+    });
 
   test('Spam and Block sender in the bar take the conversation out with Undo, and go back to the list', async ({ page, sift }) => {
     await page.goto('/inbox');
