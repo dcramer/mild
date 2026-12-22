@@ -131,12 +131,19 @@ export function rulesStage(rules: readonly Rule[], labels: readonly Label[], opt
 /**
  * Apply the user's rules to a decision another tier made, now that the mail has a label: the best rule
  * that waits for exactly that label, or failing that one that decides by itself. The tier's label
- * stands; the rule says what happens. A decision with no label, or one a rule already made, is left as it is.
+ * stands; the rule says what happens. Where the model could not say, or was not sure, no rule that waits for a label
+ * applies, and one that decides by itself does, as it would have without a model; unless the model's guess is what a
+ * waiting rule is for, which is the user's to answer. A decision a rule already made is left as it is.
  */
 export function settle(rules: readonly Rule[], labels: readonly Label[], facts: MessageFacts, decision: Decision, options: RulesOptions = {}): Decision {
-  if (decision.stage === 'rules' || decision.labelId === undefined || decision.ruleId !== undefined) return decision;
-  // A suggested label is not evidence that a rule's condition was met.
-  if (decision.stage === 'model' && (decision.confidence ?? 0) < SURE) return decision;
+  if (decision.stage === 'rules' || decision.ruleId !== undefined) return decision;
+  if (decision.stage === 'model' && (decision.labelId === undefined || (decision.confidence ?? 0) < SURE)) {
+    const ranked = rankRules(rules, labels, facts, options);
+    const hit = pickRule(rules, labels, facts, options);
+    if (!hit || ranked.some((h) => isJudged(h.rule) && h.label?.id === decision.labelId)) return decision;
+    const outcome = ruleOutcome(hit, hit.label ? undefined : freeLabel(ranked));
+    return { ...outcome, stage: decision.stage, reason: `rule: ${describeRule(hit)}. ${decision.reason}` };
+  }
   const said = labels.find((l) => l.id === decision.labelId);
   if (!said) return decision;
   const usable = rankRules(rules, labels, facts, options).filter(

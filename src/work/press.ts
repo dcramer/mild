@@ -9,7 +9,7 @@ import { listLabels } from '../store/labels.ts';
 import { mute } from '../store/muted.ts';
 import { and, asc, decisions, desc, eq, feedback, inArray, messages } from '../store/query.ts';
 import type { Sql } from '../store/sql.ts';
-import type { Label } from '../triage/types.ts';
+import { LEAVE_IN_INBOX, type Label } from '../triage/types.ts';
 import { plain } from '../plain.ts';
 import { reportError } from '../telemetry.ts';
 import { carryOutDecision } from './triage.ts';
@@ -24,7 +24,8 @@ interface Deps {
  * The person's own presses in Inbox. Archive and Spam (Block's too) also settle what each conversation is: the label its
  * row shows becomes their answer about its newest message. Where that label does what was pressed, Mild does the label's
  * own action to that message in its place (its Gmail label, the digest), as picking the label would; otherwise the press
- * goes ahead and the label is only recorded. Mute archives and mutes the conversation (src/triage/muted.ts). Each change
+ * goes ahead and the label is only recorded. Leave in inbox is not recorded: it says what happens to mail, not what it is, and
+ * taking mail out of the inbox does not agree with it. Mute archives and mutes the conversation (src/triage/muted.ts). Each change
  * that landed is returned for Undo.
  */
 export async function pressMail(
@@ -104,7 +105,8 @@ async function settleLabel(deps: Deps, accountId: string, shown: Shown, change: 
 
 /**
  * The label each pressed conversation's row shows, about its newest message in the inbox, as Inbox draws it: that message's
- * newest decision, or the person's answer to it. Only for one that was pressed; a conversation Mild never placed has none.
+ * newest decision, or the person's answer to it. Only for one that was pressed; a conversation Mild never placed has none, nor
+ * has one it left in the inbox.
  */
 async function shownLabels(db: Sql, accountId: string, messageIds: readonly string[]): Promise<Shown[]> {
   if (messageIds.length === 0) return [];
@@ -129,7 +131,7 @@ async function shownLabels(db: Sql, accountId: string, messageIds: readonly stri
   const inInbox = all.filter((m) => m.labelIds.includes('INBOX'));
   const newest = [...new Map(inInbox.map((m) => [m.threadId, m])).values()].filter((m) => messageIds.includes(m.id));
   if (newest.length === 0) return [];
-  const labels = await listLabels(db);
+  const labels = (await listLabels(db)).filter((l) => l.id !== LEAVE_IN_INBOX);
   const shown: Shown[] = [];
   for (const m of newest) {
     const [row] = await db
