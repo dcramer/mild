@@ -46,9 +46,8 @@ Rules:
   sign-up), is no sign of phishing. Phishing needs a sign of deceit: a sender, link or reply address
   that does not belong to who the message claims to be from, failed authentication, or a request for
   credentials, payment or secrecy.
-- If an owner's rule for this sender is given, it says what their mail usually is. Use that label unless
-  this message is plainly something else. If the rule has a condition, apply the label only when the
-  message meets it, and otherwise label the message as what it is.
+- If an owner's rule for this sender is given, use its label only when the message meets the rule's
+  condition, and otherwise label the message as what it is.
 - Give a label only when the email plainly is what the label describes: most labels take mail out of the
   inbox, so a wrong one hides mail the owner wanted. Mail that is plainly none of the labels is
   ${forModel(LEAVE_IN_INBOX)}. Answer "${UNSURE}" when it might be one of the labels and you cannot tell which, or whether it is, or when
@@ -111,9 +110,7 @@ export function buildPrompt(input: JudgeInput): string {
     ...(evidence.prior
       ? [
           "# Owner's rule for this sender",
-          evidence.prior.when
-            ? `When the message is ${evidence.prior.when}, it is ${forModel(evidence.prior.labelId)} (${evidence.prior.labelName}).`
-            : `Mail from this sender is usually ${forModel(evidence.prior.labelId)} (${evidence.prior.labelName}).`,
+          `When the message is ${evidence.prior.when}, it is ${forModel(evidence.prior.labelId)} (${evidence.prior.labelName}).`,
           '',
         ]
       : []),

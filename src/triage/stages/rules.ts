@@ -83,12 +83,23 @@ function pickRule(rules: readonly Rule[], labels: readonly Label[], facts: Messa
   return best;
 }
 
-/** The judged rule a model should be told about, if the best match for a message is one. */
-export function priorRule(rules: readonly Rule[], labels: readonly Label[], facts: MessageFacts, options: RulesOptions = {}): RuleHit | null {
+/** The rule for a message that a model must first say something of the mail for, if the best match is one. */
+export function judgedRule(rules: readonly Rule[], labels: readonly Label[], facts: MessageFacts, options: RulesOptions = {}): RuleHit | null {
   const ranked = rankRules(rules, labels, facts, options);
   if (ranked.some((h) => !isJudged(h.rule) && keeps(h))) return null;
   const [best] = ranked;
   return best && isJudged(best.rule) && best.label ? best : null;
+}
+
+/**
+ * The rule whose condition in words the model is to check, unless one that decides by itself outranks it. The model is
+ * told of no rule that waits for a label: that says what happens to mail of the label, not that this is any.
+ */
+export function conditionRule(rules: readonly Rule[], labels: readonly Label[], facts: MessageFacts, options: RulesOptions = {}): RuleHit | null {
+  const ranked = rankRules(rules, labels, facts, options);
+  if (ranked.some((h) => !isJudged(h.rule) && keeps(h))) return null;
+  const best = ranked.find((h) => h.rule.whenLabel === undefined);
+  return best?.rule.when !== undefined && best.label ? best : null;
 }
 
 const DOES: Record<DecidedDisposition, string> = { keep: 'keep it', archive: 'archive it', spam: 'mark it spam' };
@@ -140,7 +151,12 @@ export function settle(rules: readonly Rule[], labels: readonly Label[], facts: 
   if (decision.stage === 'model' && (decision.labelId === undefined || (decision.confidence ?? 0) < SURE)) {
     const ranked = rankRules(rules, labels, facts, options);
     const hit = pickRule(rules, labels, facts, options);
-    if (!hit || ranked.some((h) => isJudged(h.rule) && h.label?.id === decision.labelId)) return decision;
+    if (!hit) return decision;
+    const above = ranked.slice(
+      0,
+      ranked.findIndex((h) => h.rule.id === hit.rule.id),
+    );
+    if (above.some((h) => isJudged(h.rule) && h.label?.id === decision.labelId)) return decision;
     const outcome = ruleOutcome(hit, hit.label ? undefined : freeLabel(ranked));
     return { ...outcome, stage: decision.stage, reason: `rule: ${describeRule(hit)}. ${decision.reason}` };
   }

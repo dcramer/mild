@@ -241,7 +241,7 @@ describe('examples in the prompt', () => {
 
   it("puts the examples and the owner's rule first, and everything about the email last and together", () => {
     const prompt = buildPrompt({
-      evidence: { ...evidence, prior: { labelId: 'newsletter', labelName: 'Newsletter' } },
+      evidence: { ...evidence, prior: { labelId: 'newsletter', labelName: 'Newsletter', when: 'a weekly issue' } },
       labels: SAMPLE_LABELS,
       examples: [shot('e1', 'sales@example.com', 'marketing', 1)],
     });

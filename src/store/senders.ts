@@ -8,7 +8,6 @@ import {
   decisions,
   desc,
   eq,
-  exists,
   feedback,
   inArray,
   isNotNull,
@@ -16,8 +15,8 @@ import {
   messages,
   min,
   or,
+  rules,
   sql,
-  type SQL,
 } from './query.ts';
 import type { Sql } from './sql.ts';
 import { hashOf, hashCorrespondent, newestOfGroup, openNewest } from './content.ts';
@@ -143,27 +142,33 @@ async function facts(db: Sql, accounts: readonly string[], who: { address: strin
     .where(and(inArray(messages.accountId, [...accounts]), eq(column, hash)))) as [
     { n: number; first: number | null; last: number | null; recent: number; senders: number },
   ];
-  const tally = async (also?: SQL) =>
-    (await db
-      .select({ id: decisions.labelId, messages: count() })
-      .from(decisions)
-      .innerJoin(messages, ofMessage)
-      .where(and(inArray(decisions.accountId, [...accounts]), eq(column, hash), isNotNull(decisions.labelId), isCurrent(db), also))
-      .groupBy(decisions.labelId)
-      .orderBy(desc(count()), asc(decisions.labelId))) as SenderFacts['labels'];
-  const labels = await tally();
-  // An answer is recorded as a decision of the rules stage, as a rule's is; agreeing with Mild leaves its decision standing, with a `right` answer on it.
-  const answered = await tally(
-    or(
-      eq(decisions.stage, 'rules'),
-      exists(
-        db
-          .select({ id: feedback.id })
-          .from(feedback)
-          .where(and(eq(feedback.decisionId, decisions.id), eq(feedback.verdict, 'right'))),
+  const labels = (await db
+    .select({ id: decisions.labelId, messages: count() })
+    .from(decisions)
+    .innerJoin(messages, ofMessage)
+    .where(and(inArray(decisions.accountId, [...accounts]), eq(column, hash), isNotNull(decisions.labelId), isCurrent(db)))
+    .groupBy(decisions.labelId)
+    .orderBy(desc(count()), asc(decisions.labelId))) as SenderFacts['labels'];
+  // An answer that changed what Mild did is a decision of the rules stage, as a rule's is; any other stands on Mild's own
+  // decision and may name another label. A rule Mild made by itself, blocking a sender, is not the owner's word.
+  const theirs = sql<string>`coalesce(${feedback.labelId}, ${decisions.labelId})`;
+  const answered = await db
+    .select({ id: theirs, messages: count() })
+    .from(decisions)
+    .innerJoin(messages, ofMessage)
+    .leftJoin(feedback, eq(feedback.decisionId, decisions.id))
+    .leftJoin(rules, eq(rules.id, decisions.ruleId))
+    .where(
+      and(
+        inArray(decisions.accountId, [...accounts]),
+        eq(column, hash),
+        isCurrent(db),
+        isNotNull(theirs),
+        or(isNotNull(feedback.id), and(eq(decisions.stage, 'rules'), sql`coalesce(${rules.source}, 'user') <> 'learned'`)),
       ),
-    ),
-  );
+    )
+    .groupBy(theirs)
+    .orderBy(desc(count()), asc(theirs));
   // The owner's answers for this sender's messages, where each said the mail should go.
   const theirAnswers = and(inArray(feedback.accountId, [...accounts]), eq(column, hash));
   const [all] = await db

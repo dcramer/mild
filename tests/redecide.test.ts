@@ -137,6 +137,32 @@ describe('when a rule changes', () => {
     expect(await waiting()).toEqual([other, sale].toSorted());
   });
 
+  it("does not pass over a rule waiting for the model's label for a broader one, whatever else changes", async () => {
+    await addRule(db, { match: { from: ['shop@example.com'] }, disposition: 'archive' }, 'user');
+    const keepSecurity = await addRule(db, { match: { from: ['shop@example.com'] }, whenLabel: 'security', disposition: 'keep' }, 'user');
+    const said = { disposition: 'review', labelId: 'security', reason: 'Account alerts: a sign-in' } as const;
+    // As triage left them: settled by the narrower rule, asked about because the guess is what it waits for, and unplaced.
+    const settled = await decided('shop@example.com', {
+      ...said,
+      disposition: 'keep',
+      ruleId: keepSecurity,
+      reason: `rule: from shop@example.com, when it is Account alerts: keep it. ${said.reason}`,
+    });
+    const guess = await decided('shop@example.com', { ...said, confidence: 0.6 });
+    const unsure = await decided('shop@example.com', { confidence: 0.4, reason: 'could be either' });
+    const other = await decided('shop@example.com', MARKETING);
+    await addRule(db, { match: { from: ['else@example.com'] }, disposition: 'archive' }, 'user');
+
+    await redecideWaiting(db, ACCOUNT, 50);
+    expect(await current(settled)).toMatchObject({ disposition: 'keep', label_id: 'security', rule_id: keepSecurity });
+    expect(await current(guess)).toMatchObject({ disposition: 'review', label_id: 'security', rule_id: null });
+    // The broader rule decides what the narrower one is not for.
+    expect(await current(unsure)).toMatchObject({ disposition: 'archive', label_id: null });
+    expect(await current(other)).toMatchObject({ disposition: 'archive', label_id: 'marketing' });
+    expect(await waiting()).toEqual([guess]);
+    expect((await redecideWaiting(db, ACCOUNT, 60)).recorded).toBe(0);
+  });
+
   it("a rule of the user's that changes decides again the mail it decided while Mild was off, where what follows has changed", async () => {
     const ruleId = await addRule(db, { match: { from: ['sales@example.com'] }, disposition: 'keep' }, 'user');
     const kept = await decided('sales@example.com', { stage: 'rules', ruleId, disposition: 'keep', labelId: 'everything_else' });

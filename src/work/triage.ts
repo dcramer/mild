@@ -16,7 +16,7 @@ import { passedDmarc } from '../triage/features.ts';
 import { triage } from '../triage/pipeline.ts';
 import { mutedDecision } from '../triage/muted.ts';
 import { mutedBefore } from '../store/muted.ts';
-import { priorRule, rulesStage, settle } from '../triage/stages/rules.ts';
+import { conditionRule, rulesStage, settle } from '../triage/stages/rules.ts';
 import { type Rule, readsMessage } from '../triage/rule.ts';
 import { type Evidence, type Judge, type JudgeFailure, describeFailure, modelStage } from '../triage/stages/model.ts';
 import { type Decision, type Disposition, LEAVE_IN_INBOX, type Label, type MessageFacts, type Stage, type Unfinished } from '../triage/types.ts';
@@ -117,8 +117,8 @@ function cascadeFor(
       labels,
       gather,
       prior: (facts) => {
-        const hit = priorRule(rules, labels, facts, options);
-        return hit?.label ? { rule: hit.rule, label: hit.label } : null;
+        const hit = conditionRule(rules, labels, facts, options);
+        return hit?.label && hit.rule.when !== undefined ? { rule: { ...hit.rule, when: hit.rule.when }, label: hit.label } : null;
       },
       examples: async (facts) => await examplesFor(db, facts, labels),
     });

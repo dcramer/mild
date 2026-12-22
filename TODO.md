@@ -32,9 +32,16 @@ The working list for Mild. Remove an item when it lands; add what you find. What
 - [ ] Make an exception to a rule from its panel (it shows them; nothing makes one). Reorder rules and labels.
 - [ ] **Undo an apply as one.** Applying a rule to the inbox can move hundreds of messages, each with its own Undo in Activity and none for the press as a whole.
 - [ ] **What is still per mailbox now that labels and rules are the person's.** A proposal comes from one mailbox's answers, so two can propose the same rule.
+- [ ] **Applying a rule with a condition in words to the inbox** skips mail Mild already decided (`planFor`, `src/work/apply.ts`): only mail with no decision is put to the model. Put decided mail to it too, saying first how many calls that is.
+- [ ] **Two rules with a condition in words for one sender:** the model is told of only the best, and the other never applies.
+- [ ] **A failed lookup is taken for an answer.** A Gmail error reading a message's text sends the model no body, and one searching sent mail holds the message for the person; neither is tried again (`src/work/evidence.ts`). Leave the message for the next pass instead, without letting one that always fails be read for ever.
+- [ ] **A provider's error counts against the message** when other calls in the pass are answered (`deciderFor`): three rate limits in three passes and it is left unlabelled. Count only what says something of the message.
 
 ## Teaching loop
 
+- [ ] **Undoing an answer's change from Activity** leaves the answer and its example.
+- [ ] **What the model is shown of the person's answers is one mailbox's**, though labels and rules are the person's (`src/work/evidence.ts`, `src/store/examples.ts`).
+- [ ] **Say when the model drifts:** how much is unlabelled, left in the inbox and then archived by hand, or under 0.9, week by week. Accuracy leaves all three out.
 - [ ] **Going through the inbox again costs again.** Every message is put to the model anew, even one judged with the same model, labels and examples. Decide whether to keep a judgement made since the last change to any of those, and say in the estimate how many that leaves.
 - [ ] **An inbox run that acts fills Activity** with a decision per message, most of them agreeing with the last. Decide whether a decision that changed nothing is listed, and whether a run's changes can be undone as one (as with applying a rule).
 

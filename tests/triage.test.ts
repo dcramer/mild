@@ -3,7 +3,7 @@ import { bulkSignals, parseAddress } from '../src/triage/features.ts';
 import { triage } from '../src/triage/pipeline.ts';
 import { classifierStage } from '../src/triage/stages/classifier.ts';
 import { deriveFacts } from '../src/triage/facts.ts';
-import { rulesStage, settle } from '../src/triage/stages/rules.ts';
+import { conditionRule, rulesStage, settle } from '../src/triage/stages/rules.ts';
 import { type Rule, describeMatch, readsMessage, specificity } from '../src/triage/rule.ts';
 import { labelled } from '../src/triage/types.ts';
 import { facts, SAMPLE_LABELS, email } from './helpers.ts';
@@ -357,6 +357,18 @@ describe('the three kinds of rule', () => {
     expect(settle(rules, LABELS, mail, guess('newsletter'))).toMatchObject({ ruleId: 'a', disposition: 'archive', labelId: 'marketing' });
     expect(settle(rules, LABELS, mail, guess('security'))).toEqual(guess('security'));
     expect(settle([keepSecurity], LABELS, mail, unsure)).toEqual(unsure);
+    // A rule waiting for the guess that the deciding one outranks does not hold it up.
+    const broader: Rule = { id: 'b', match: { fromDomain: [from.domain] }, whenLabel: 'newsletter' };
+    expect(settle([...rules, broader], LABELS, mail, guess('newsletter'))).toMatchObject({ ruleId: 'a', disposition: 'archive' });
+  });
+
+  it('tells the model only of a rule with a condition for it to check, never of one that waits for a label', () => {
+    const waits: Rule = { id: 'w', match: { from: [from.address] }, whenLabel: 'marketing' };
+    const sale: Rule = { id: 's', match: { fromDomain: [from.domain] }, labelId: 'marketing', when: 'a sale' };
+    const archive: Rule = { id: 'a', match: { from: [from.address] }, disposition: 'archive' };
+    expect(conditionRule([waits], LABELS, mail)).toBeNull();
+    expect(conditionRule([waits, sale], LABELS, mail)?.rule.id).toBe('s');
+    expect(conditionRule([sale, archive], LABELS, mail)).toBeNull();
   });
 
   it('does not touch a decision a rule made', () => {

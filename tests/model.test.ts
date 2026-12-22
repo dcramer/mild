@@ -550,6 +550,20 @@ describe('standing', () => {
     ]);
   });
 
+  it('takes a correction for what the owner said, and not a block Mild made by itself', async () => {
+    const d = await db();
+    const guessed = await mail(d, 'a', 'news@example.com', 'newsletter');
+    await raw(d).run(
+      `INSERT INTO feedback (account_id, decision_id, verdict, disposition, label_id, via, created_at) VALUES (?, ?, 'wrong', 'archive', 'marketing', 'gmail', 1)`,
+      ACCOUNT,
+      guessed,
+    );
+    const blocked = await mail(d, 'b', 'news@example.com', 'transactional', 1000, 'rules');
+    const ruleId = await addRule(d, { match: { from: ['news@example.com'] }, labelId: 'transactional' }, 'learned');
+    await raw(d).run('UPDATE decisions SET rule_id = ? WHERE id = ?', ruleId, blocked);
+    expect((await senderFacts(d, [ACCOUNT], 'news@example.com')).answered).toEqual([{ id: 'marketing', messages: 1 }]);
+  });
+
   it('counts the messages the owner answered for, and those they moved out of the inbox under each label', async () => {
     const d = await db();
     const answer = async (id: string, disposition: string, labelId: string) =>

@@ -7,8 +7,9 @@ import { lastStandingChange } from '../store/actions.ts';
 import { getFacts } from '../store/messages.ts';
 import { countRuleHit, listRules } from '../store/rules.ts';
 import { cachedCorrespondent } from '../store/senders.ts';
-import { rulesStage, settle } from '../triage/stages/rules.ts';
-import { type Decision, type Disposition, SURE, labelled } from '../triage/types.ts';
+import { describeRule, rulesStage, settle } from '../triage/stages/rules.ts';
+import type { Rule } from '../triage/rule.ts';
+import { type Decision, type Disposition, type Label, type StageName, SURE, labelled } from '../triage/types.ts';
 import { type Suggestion, pendingSuggestions } from '../store/suggestions.ts';
 import { plain } from '../plain.ts';
 
@@ -43,6 +44,32 @@ const same = (
   standing.digest === (next.digest ?? false) &&
   standing.markRead === (next.markRead ?? false);
 
+interface Standing {
+  stage: StageName;
+  disposition: Disposition;
+  subscription: Decision['subscription'];
+  labelId: string | null;
+  block: boolean;
+  digest: boolean;
+  markRead: boolean;
+  confidence: number | null;
+  reason: string;
+  runId: number | null;
+  ruleId: string | null;
+}
+
+/**
+ * What the model said of mail its first decision was already a rule's on: the label stands where the rule only said what
+ * happens to it, and the rule is there to say so. Undefined where the rule named the label, or has gone.
+ */
+function underRule(current: Standing, rules: readonly Rule[], labels: readonly Label[]): Standing | undefined {
+  const rule = rules.find((r) => r.id === current.ruleId);
+  const label = labels.find((l) => l.id === current.labelId);
+  if (current.stage !== 'model' || !rule || rule.labelId !== undefined || !label) return undefined;
+  const said = `rule: ${describeRule({ rule, label })}. `;
+  return { ...current, ruleId: null, reason: current.reason.startsWith(said) ? current.reason.slice(said.length) : current.reason };
+}
+
 /**
  * Bring an account's waiting suggestions, and the mail its user's rules decided while Mild was off and that is still
  * where it was, into line with its rules and labels as they are now, without a model. Call it after a rule or a label
@@ -55,8 +82,8 @@ const same = (
  *   word; only what follows from it is worked out again;
  * - the rule that decided it has gone: it goes back to what a tier said before the rule, or to review.
  *
- * Mail Mild left for review while on is settled only by a rule of the user's that decides it by itself, no model
- * needed: that is recorded as the user's press, to be carried out, and the label Mild put on it, if it guessed one,
+ * Mail Mild left for review while on is settled only by a rule of the user's that decides it by itself, or that
+ * waits for the label the model was sure of: that is recorded as the user's press, to be carried out, and the label Mild put on it, if it guessed one,
  * is returned in `marks` to take back. Nothing else changes it.
  *
  * Mail a rule decided only because of an earlier call here is included, so removing that rule brings
@@ -94,7 +121,10 @@ async function redecide(db: Sql, accountId: string, now: number, learnedGone: st
   const labels = await listLabels(db);
   const stored = await listRules(db);
   let known: boolean | undefined;
-  const rules = rulesStage(stored, labels, { hasWritten: () => known });
+  const options = { hasWritten: () => known };
+  const rules = rulesStage(stored, labels, options);
+  // For mail another tier has spoken of: a rule that waits for what it said is not passed over for a broader one.
+  const besideTier = rulesStage(stored, labels, { ...options, judged: true });
   // Decided by a rule that no longer exists, after another tier had already decided it, and never answered.
   const orphaned: Pick<Suggestion, 'decisionId' | 'messageId'>[] = await db
     .select({ decisionId: decisions.id, messageId: decisions.messageId })
@@ -181,12 +211,43 @@ async function redecide(db: Sql, accountId: string, now: number, learnedGone: st
     let next: Decision | null = null;
     // What a model decided, worked out again, is still that call's.
     let runId: number | null = null;
-    const ruled = await rules.decide(facts);
+    // What the tier said before any rule had a hand in it.
+    const fromRule = current.stage === 'rules' || current.ruleId !== null;
+    const base = fromRule
+      ? ((
+          await db
+            .select(STANDING)
+            .from(decisions)
+            .where(and(eq(decisions.accountId, accountId), eq(decisions.messageId, messageId), ne(decisions.stage, 'rules'), isNull(decisions.ruleId)))
+            .orderBy(desc(decisions.id))
+            .limit(1)
+        ).map((r) => plain(openEnvelope(db, accountId, messageId, r)))[0] ?? underRule(current, stored, labels))
+      : current;
+    const label = labels.find((l) => l.id === base?.labelId);
+    const before = base?.reason.replace(/^.* Before: /, '') ?? '';
+    // With its label's rules applied, as when the model had just said it.
+    const settled =
+      base && (label || (base.stage === 'model' && base.labelId === null))
+        ? settle(
+            stored,
+            labels,
+            facts,
+            {
+              ...(label ? labelled(label) : { disposition: 'review' as const, subscription: 'preserve' as const }),
+              stage: base.stage,
+              ...(base.confidence === null ? {} : { confidence: base.confidence }),
+              reason: before,
+            },
+            options,
+          )
+        : null;
+    const ruled = settled ? ((await besideTier.decide(facts)) ?? (settled.ruleId ? settled : null)) : await rules.decide(facts);
+    if (base && ruled === settled) runId = base.runId;
     if (marked.has(messageId)) {
-      // Left for review while on: only a rule of the user's, deciding it outright, takes it from them.
+      // Left for review while on: only a rule of the user's that needs no more of a model takes it from them.
       if (!ruled || stored.find((r) => r.id === ruled.ruleId)?.learned || !(await stillWaiting(db, accountId, messageId, decisionId))) continue;
       const mark = await lastStandingChange(db, accountId, messageId);
-      await recordDecision(db, accountId, messageId, ruled, { carryOut: true, byUser: true, now });
+      await recordDecision(db, accountId, messageId, ruled, { carryOut: true, byUser: true, now, ...(runId === null ? {} : { runId }) });
       if (ruled.ruleId) await countRuleHit(db, ruled.ruleId);
       if (mark) marks.push(mark.id);
       recorded++;
@@ -196,30 +257,10 @@ async function redecide(db: Sql, accountId: string, now: number, learnedGone: st
       const learned = stored.find((r) => r.id === ruled.ruleId)?.learned ?? false;
       if (!learned || !same(current, ruled)) next = ruled;
     } else {
-      // What the tier said before any rule had a hand in it.
-      const fromRule = current.stage === 'rules' || current.ruleId !== null;
-      const base = fromRule
-        ? (
-            await db
-              .select(STANDING)
-              .from(decisions)
-              .where(and(eq(decisions.accountId, accountId), eq(decisions.messageId, messageId), ne(decisions.stage, 'rules'), isNull(decisions.ruleId)))
-              .orderBy(desc(decisions.id))
-              .limit(1)
-          ).map((r) => plain(openEnvelope(db, accountId, messageId, r)))[0]
-        : current;
-      const label = labels.find((l) => l.id === base?.labelId);
       if (base && label) {
-        const before = base.reason.replace(/^.* Before: /, '');
-        // A rule that waits for this label says what happens to it, as it would have when the tier gave it.
-        const outcome = settle(
-          stored,
-          labels,
-          facts,
-          { ...labelled(label), stage: base.stage, ...(base.confidence === null ? {} : { confidence: base.confidence }), reason: before },
-          { hasWritten: () => known },
-        );
-        // Unknown counts as written to, unless the earlier decision hid the mail: the sender was checked then.
+        // No rule speaks for it: what follows is its label's to say. Unknown counts as written to, unless the earlier
+        // decision hid the mail: the sender was checked then.
+        const outcome = labelled(label);
         const safe = known === false || (known === undefined && hides(base.disposition));
         const unsure = base.stage === 'model' && (base.confidence ?? 0) < SURE;
         const held = unsure || (hides(outcome.disposition) && !safe);
@@ -231,11 +272,9 @@ async function redecide(db: Sql, accountId: string, now: number, learnedGone: st
           ...(base.confidence === null ? {} : { confidence: base.confidence }),
           reason: held
             ? `${label.name} is now ${WILL[outcome.disposition]}, but ${unsure ? 'Mild was not sure enough to act on it' : known ? 'you have written to this sender' : 'whether you have written to this sender is not known'}. Before: ${before}`
-            : outcome.ruleId
-              ? outcome.reason
-              : `${label.name} is now ${WILL[outcome.disposition]}. Before: ${before}`,
+            : `${label.name} is now ${WILL[outcome.disposition]}. Before: ${before}`,
         };
-        const changed = !same(base, derived) || derived.ruleId !== undefined;
+        const changed = !same(base, derived);
         if (fromRule || changed) next = changed ? derived : { ...derived, reason: base.reason };
         runId = base.runId;
       } else if (base?.labelId) {
