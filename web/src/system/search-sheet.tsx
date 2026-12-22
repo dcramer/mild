@@ -4,17 +4,19 @@ import { cn } from '@/lib/utils.ts';
 /**
  * The page going dark under a search that opens over its list: as soon as the search is typed in, within the
  * `group/list` that holds it, and for as long as there is a sheet of what it found (`open`). Then a press on it
- * closes the search; until then a press lands on the list under it, and the rail (`rail.tsx`) is above it throughout.
+ * closes the search; until then a press lands on the list under it, unless it `blocks`, and the rail (`rail.tsx`) is above it throughout.
  */
-export function SearchScrim({ open, onPress }: { open: boolean; onPress: () => void }) {
+export function SearchScrim({ open, blocks = false, onPress }: { open: boolean; blocks?: boolean; onPress: () => void }) {
   return (
     <div
       aria-hidden
       className={cn(
         'fixed inset-0 z-30 hidden bg-(--scrim) transition-opacity duration-(--motion-layer) md:block',
         !open && 'pointer-events-none opacity-0 group-has-[[type=search]:focus]/list:opacity-100',
+        blocks && 'group-has-[[type=search]:focus]/list:pointer-events-auto',
       )}
-      onClick={onPress}
+      // Before the press takes the focus from the search, and with it what is dimmed.
+      {...(blocks ? { onMouseDown: (event) => (event.preventDefault(), onPress()) } : { onClick: onPress })}
     />
   );
 }

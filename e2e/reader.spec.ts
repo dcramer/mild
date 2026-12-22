@@ -9,7 +9,7 @@ import { dismiss, failureToast, toast } from './toast.ts';
 import { composer } from './composer.ts';
 import { settings } from './settings.ts';
 import { ME } from './mailboxes.ts';
-import { inboxRow } from './inbox.ts';
+import { inboxRow, inboxSearch } from './inbox.ts';
 
 test.describe('The reader, from For review', () => {
   test('opens in the list’s place, inside the frame, and Back returns to the list on the row it showed', async ({ page }) => {
@@ -102,14 +102,15 @@ test.describe('The reader, from Inbox', () => {
     await expect(tooltip(page)).toHaveText('Back to Inboxesc');
   });
 
-  for (const [where, viewport] of [
-    ['', { width: 1440, height: 400 }],
-    [' on a phone', { width: PHONE.width, height: 400 }],
+  // Short enough to scroll; under 480 tall is the phone's layout.
+  for (const [where, viewport, at] of [
+    ['under the search', { width: 1440, height: 520 }, 54],
+    ['on a phone', { width: PHONE.width, height: 400 }, 4],
   ] as const)
-    test(`opened from down the list it starts at its top, and its bar stays there as the conversation scrolls under it${where}`, async ({ page }) => {
+    test(`opened from down the list it starts at its top, and its bar stays there as the conversation scrolls, ${where}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto('/inbox');
-      await page.getByRole('row').filter({ hasText: 'Your March bill' }).getByRole('cell').last().click();
+      await page.getByRole('row').filter({ hasText: 'Your March bill' }).getByText('Your March bill').first().click();
       const open = reader(page);
       const heading = readerHeading(page, 'Your March bill');
       await expect(heading).toBeVisible();
@@ -118,12 +119,11 @@ test.describe('The reader, from Inbox', () => {
       await scrolled(page).toBe(0);
 
       await page.mouse.move(viewport.width / 2, 300);
-      await page.mouse.wheel(0, 200);
-      await scrolled(page).toBe(200);
+      await page.mouse.wheel(0, 150);
+      await scrolled(page).toBe(150);
       await expect(heading).not.toBeInViewport();
-      const { y } = await boxOf(back(page));
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(y).toBeLessThan(16);
+      expect((await boxOf(back(page))).y).toBeCloseTo(at, 0);
+      await expect(inboxSearch(page)).toHaveCount(where === 'on a phone' ? 0 : 1);
       // Pressed, not only seen: nothing of the mail is over it.
       await back(page).click();
       await expect(open).toHaveCount(0);

@@ -142,7 +142,7 @@ function SpecimenReader({ onBack }: { onBack: () => void }) {
           onSubmit: () => toast(`Searches for ${search}`),
           placeholder: inbox ? 'Search mail' : 'Search senders and subjects',
         }}
-        onEscape={() => setSearch('')}
+        onLeave={() => setSearch('')}
       />
       <Reader
         bar={

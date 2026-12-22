@@ -366,7 +366,7 @@ export function ListView({
       ) : null}
 
       <div ref={whole} className="group/list relative flex flex-col gap-3">
-        <span ref={mark} aria-hidden className="absolute top-[calc(-0.75rem-var(--safe-top))] h-px w-px" />
+        <span ref={mark} aria-hidden className="absolute top-[calc(1px-0.75rem-var(--safe-top))] h-px w-px" />
         {over ? <SearchScrim open={!!found} onPress={exit} /> : null}
         {search || filters || view ? (
           // On a phone the search is the top bar: nothing is left here but the filters that are on.
@@ -376,7 +376,9 @@ export function ListView({
               'flex flex-col gap-2',
               SEARCH_STRIP,
               'md:-mb-3 md:pb-3',
-              pinned && 'md:rule-below',
+              // Not while the page is dimmed, which it would stand out from.
+              pinned && !found && 'md:rule-below',
+              over && 'md:group-has-[[type=search]:focus]/list:bg-none',
               over && (found ? SEARCH_STRIP_LIT : SEARCH_STRIP_TYPING),
               search && bar !== undefined && !(on > 0 && !panel) && 'phone:hidden',
             )}

@@ -166,7 +166,7 @@ function Signed({ addressed, children }: { addressed: boolean; children: ReactNo
  * The room at its top is a spacer, not padding, which would hold what sticks (the reader's bar) that far down.
  */
 const COLUMN =
-  'flex h-lvh w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain *:shrink-0 pr-[max(1rem,var(--safe-right))] pb-(--safe-bottom) pl-[max(1rem,var(--safe-left))] md:before:h-[calc(1.5rem+var(--safe-top))] md:before:shrink-0 md:pr-[max(1.5rem,var(--safe-right))] md:pl-6';
+  'flex h-lvh w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain *:shrink-0 pr-[max(1rem,var(--safe-right))] pb-(--safe-bottom) pl-[max(1rem,var(--safe-left))] md:before:h-[calc(0.75rem+var(--safe-top))] md:before:shrink-0 md:pr-[max(1.5rem,var(--safe-right))] md:pl-6';
 
 /**
  * The page while the server draws its frame, or the browser asks who is signed in: the name where the rail, the
@@ -436,7 +436,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
             <div data-scroller className={COLUMN}>
               <LoadingBar on={going || fetching > 0} />
               {/* An open message is read without it: the reader's bar is the top of the screen, and Back the way out. */}
-              {open ? (
+              {open || proposal ? (
                 <div className="h-[calc(0.75rem+var(--safe-top))] md:hidden" />
               ) : (
                 <Masthead
@@ -454,7 +454,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
               {notice ? <div className="flex flex-wrap gap-x-4 gap-y-1 pb-5">{notice}</div> : null}
               <BarSlot value={slot}>
                 <main className="pb-16">
-                  {open || proposal ? <SearchFromReader section={section ?? ''} inbox={inbox} onLeave={search} onBack={open ? close : closeProposal} /> : null}
+                  {open || proposal ? <SearchFromReader section={page ?? ''} inbox={inbox} onLeave={search} onBack={open ? close : closeProposal} /> : null}
                   {/* Kept while the reader is open, as it was, and deaf: its keys and effects stop until it shows again. */}
                   <Activity mode={open || proposal ? 'hidden' : 'visible'}>{children}</Activity>
                   {proposal && !open ? <ProposalReader id={proposal} onBack={closeProposal} /> : null}
@@ -473,7 +473,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
               </BarSlot>
               <PageFoot />
               {/* Labels is where Mild is set up, and Sent, Drafts, Archive and Spam are looked in now and then, not where the day goes: they are in the menu, and Compose takes Labels' place in the middle. */}
-              {open ? null : (
+              {open || proposal ? null : (
                 <TabBar
                   current={section ?? ''}
                   items={items.filter((i) => i.to !== 'labels' && !FOLDERS.has(i.to))}

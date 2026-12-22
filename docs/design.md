@@ -55,7 +55,7 @@ Tokens and role classes are in `web/src/index.css`.
 
 | Part | Use |
 | --- | --- |
-| `ListPage`, `ListView`, `FilterGroup` | How every screen shows many of one thing: one bar with search and Filters, then optional `intro`, then rows. Search and filters live in the address. A search that looks further than the list (Inbox, Sent, Archive, Spam) opens over it: give `found`, and the page dims while the results sit on a sheet that says how many and where, until it's closed (the rail stays lit and in reach). One that only narrows the list does so in place. `view` is for whole alternative lists. Selected rows put their presses in the search's place. |
+| `ListPage`, `ListView`, `FilterGroup` | How every screen shows many of one thing: one bar with search and Filters, pinned to the top on a desktop, then optional `intro`, then rows. Search and filters live in the address. A search that looks further than the list (Inbox, Sent, Archive, Spam) opens over it: give `found`, and the page dims while the results sit on a sheet that says how many and where, until it's closed (the rail stays lit and in reach). One that only narrows the list does so in place. `view` is for whole alternative lists. Selected rows put their presses in the search's place. |
 | `Table`, `Heads`, `Tr`, `Th`, `Td`, `TrGroup`, `Sub`, `OnPhone`, `RowActions`, `RowPresses`, `RowCheck` | The only way to show a list. Unread mail has a faint tint. Hover and selection are stronger, keyboard focus strongest. `RowPresses` shows the time and, on hover, icon presses with the label (`lead`) first. `RowCheck` is a check alone, pressed anywhere from the row's edge to the next cell's text. `dense` makes one-line rows (Inbox). Every table has `Heads`. `TrGroup` heads a run of rows (a day). |
 | `Pager`, `More` | Newer/Older under a long list (page in the address); `More` loads the next page on scroll. |
 | `Empty`, `Loading`, `Blank` | An empty list says what would fill it; `Empty art` is a doodle, only where empty is good news. `Loading` draws a row's real cells with `Blank`s. |
@@ -70,7 +70,7 @@ Tokens and role classes are in `web/src/index.css`.
 | `Meter` | How sure Mild is, in three steps. Full only for what Mild does by itself while on. |
 | `Does` | An action's icon and word. Unlabelled is quiet ink, not yellow: it's a question, not a fault. |
 | `LabelName`, `LabelChip` | A label named, the same everywhere. |
-| `Reader`, `ReaderBar` | A message, in the list's place; Back returns to the list as it was. The bar is icons named with their keys, and stays at the top as the mail scrolls. On a phone, its presses move to a `ThumbBar`. |
+| `Reader`, `ReaderBar`, `ReaderSearch` | A message, in the list's place; Back returns to the list as it was. The bar is icons named with their keys, and stays at the top as the mail scrolls, under the search of the list it came from, in the place the list has it. On a phone, its presses move to a `ThumbBar`. |
 | `MessageStack`, `MessageHead` | A conversation, laid out as Gmail does: open or folded messages, "N more" past five. |
 | `MailFrame`, `Quoted` | A message's own HTML, as tall as the message, quoted history folded. Runs nothing of the mail's and loads nothing remote. |
 | `Presses` | A few presses on one line, each with its key; `more` adds a ▾ menu. |

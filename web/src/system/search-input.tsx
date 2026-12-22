@@ -21,6 +21,7 @@ export function SearchInput({
   suggestions = NO_SUGGESTIONS,
   value,
   onChange,
+  onPick,
   onFocus,
   onKeyDown,
   under,
@@ -29,6 +30,8 @@ export function SearchInput({
   suggestions?: readonly Suggestion[];
   value: string;
   onChange: (value: string) => void;
+  /** A suggestion was picked that is a whole search, not the start of one (`from:`). */
+  onPick?: ((value: string) => void) | undefined;
   /** What the list hangs under, as wide: the box with its icon and presses. */
   under: RefObject<HTMLElement | null>;
 } & Omit<ComponentProps<'input'>, 'value' | 'onChange'>) {
@@ -47,6 +50,7 @@ export function SearchInput({
       onValueChange={(next, { reason }) => {
         if (reason === 'input-change') setWanted(true);
         onChange(next);
+        if (reason === 'item-press' && !next.endsWith(':')) onPick?.(next);
       }}
       open={open}
       // Emptied, the box offers what was searched before.
@@ -75,7 +79,7 @@ export function SearchInput({
         }}
       />
       <Autocomplete.Portal>
-        <Autocomplete.Positioner anchor={under} sideOffset={6} align="start" className="z-50">
+        <Autocomplete.Positioner anchor={under} sideOffset={5} align="start" alignOffset={-1} className="z-50">
           <Autocomplete.Popup className="sheet max-h-[min(16rem,var(--available-height))] w-[min(32rem,var(--anchor-width),var(--available-width))] overflow-y-auto overscroll-contain bg-popover p-1 outline-none">
             <Autocomplete.List aria-label="Suggestions">
               {(suggestion: Suggestion) => (
