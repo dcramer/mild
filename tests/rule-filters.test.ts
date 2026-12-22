@@ -121,9 +121,16 @@ describe('whether a rule can be a Gmail filter', () => {
     expect(reason(domain, [billing])).toMatch(/Another rule \(from billing@example.com\)/);
     expect(verdict(billing, [domain]).possible).toBe(true);
 
-    // A keep rule beats an archive rule however broad it is.
+    // A broader rule never wins, even one that keeps mail; of two as narrow, the one that keeps mail does.
     const keepAll = rule({ id: 'keep', match: { to: ['me@example.org'] }, labelId: 'personal' });
-    expect(reason(rule(), [keepAll])).toMatch(/Another rule/);
+    expect(verdict(rule(), [keepAll]).possible).toBe(true);
+    const keepSame = rule({ id: 'same', labelId: 'personal' });
+    expect(reason(rule(), [keepSame])).toMatch(/Another rule/);
+    expect(verdict(keepSame, [rule()]).possible).toBe(true);
+    // One that keeps a domain's mail loses to a narrower archive, unless Mild wrote it.
+    const keepDomain = rule({ id: 'keep', match: { fromDomain: ['example.com'] }, labelId: 'personal' });
+    expect(reason(keepDomain, [rule()])).toMatch(/Another rule/);
+    expect(verdict(keepDomain, [rule({ learned: true })]).possible).toBe(true);
 
     // A rule for the same sender that is judged can say "not this one".
     expect(reason(rule(), [{ id: 'soft', match: rule().match, whenLabel: 'marketing' }])).toMatch(/Another rule/);

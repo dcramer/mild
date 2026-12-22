@@ -46,9 +46,10 @@ const keeps = (hit: RuleHit) => (hit.label ? labelled(hit.label, hit.rule.dispos
 
 /**
  * Every rule that could speak for a message, best first. A rule whose label no longer exists is left
- * out, as is a learned rule that would hide mail from someone the owner has written to. The most
- * specific match comes first (more conditions, then an exact sender over a domain, then a rule that
- * waits for a label over one that does not); ties go to the earlier rule.
+ * out, as is a learned rule that would hide mail from someone the owner has written to, or that a rule of
+ * the owner's keeps. The most specific match comes first (more conditions, then an exact sender over a
+ * domain, then a rule that waits for a label over one that does not), whatever each does; a tie goes to one
+ * that keeps the mail, then to the earlier rule.
  */
 function rankRules(rules: readonly Rule[], labels: readonly Label[], facts: MessageFacts, options: RulesOptions = {}): RuleHit[] {
   const hits = rules.flatMap((rule): RuleHit[] => {
@@ -63,31 +64,24 @@ function rankRules(rules: readonly Rule[], labels: readonly Label[], facts: Mess
     return [label ? { rule, label } : { rule }];
   });
   const weight = ({ rule }: RuleHit) => specificity(rule.match) * 2 + (isJudged(rule) ? 1 : 0);
-  return hits.toSorted((a, b) => weight(b) - weight(a));
+  const kept = hits.some((h) => !h.rule.learned && !isJudged(h.rule) && keeps(h));
+  return hits.filter((h) => !(kept && h.rule.learned && !keeps(h))).toSorted((a, b) => weight(b) - weight(a) || Number(keeps(b)) - Number(keeps(a)));
 }
 
 /**
- * The rule that decides a message before anything has said what it is, or null. A rule that keeps mail
- * is a protection and beats every other match; otherwise the best match wins. If the best match can
+ * The rule that decides a message before anything has said what it is, or null: the best match. If that can
  * only apply once the mail has a label, and `judged` says a tier that names labels follows, nothing is
  * decided here and `settle` finishes the job afterwards.
  */
 function pickRule(rules: readonly Rule[], labels: readonly Label[], facts: MessageFacts, options: RulesOptions & { judged?: boolean } = {}): RuleHit | null {
-  const ranked = rankRules(rules, labels, facts, options);
-  const sure = ranked.filter((h) => !isJudged(h.rule));
-  const protection = sure.find(keeps);
-  if (protection) return protection;
-  const [best] = ranked;
-  if (!best) return null;
-  if (isJudged(best.rule)) return options.judged ? null : (sure[0] ?? null);
-  return best;
+  const [best, ...rest] = rankRules(rules, labels, facts, options);
+  if (!best || !isJudged(best.rule)) return best ?? null;
+  return options.judged ? null : (rest.find((h) => !isJudged(h.rule)) ?? null);
 }
 
 /** The rule for a message that a model must first say something of the mail for, if the best match is one. */
 export function judgedRule(rules: readonly Rule[], labels: readonly Label[], facts: MessageFacts, options: RulesOptions = {}): RuleHit | null {
-  const ranked = rankRules(rules, labels, facts, options);
-  if (ranked.some((h) => !isJudged(h.rule) && keeps(h))) return null;
-  const [best] = ranked;
+  const [best] = rankRules(rules, labels, facts, options);
   return best && isJudged(best.rule) && best.label ? best : null;
 }
 
@@ -96,9 +90,7 @@ export function judgedRule(rules: readonly Rule[], labels: readonly Label[], fac
  * told of no rule that waits for a label: that says what happens to mail of the label, not that this is any.
  */
 export function conditionRule(rules: readonly Rule[], labels: readonly Label[], facts: MessageFacts, options: RulesOptions = {}): RuleHit | null {
-  const ranked = rankRules(rules, labels, facts, options);
-  if (ranked.some((h) => !isJudged(h.rule) && keeps(h))) return null;
-  const best = ranked.find((h) => h.rule.whenLabel === undefined);
+  const best = rankRules(rules, labels, facts, options).find((h) => h.rule.whenLabel === undefined);
   return best?.rule.when !== undefined && best.label ? best : null;
 }
 
@@ -162,10 +154,9 @@ export function settle(rules: readonly Rule[], labels: readonly Label[], facts: 
   }
   const said = labels.find((l) => l.id === decision.labelId);
   if (!said) return decision;
-  const usable = rankRules(rules, labels, facts, options).filter(
+  const hit = rankRules(rules, labels, facts, options).find(
     (h) => h.rule.when === undefined && (h.rule.whenLabel === undefined || h.rule.whenLabel === said.id),
   );
-  const hit = usable.find(keeps) ?? usable[0];
   if (!hit) return decision;
   // A rule that names a different label than the tier found is the user saying what this mail is.
   const outcome = hit.rule.whenLabel !== undefined || hit.rule.labelId === undefined ? ruleOutcome({ rule: hit.rule, label: said }) : ruleOutcome(hit);

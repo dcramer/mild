@@ -49,7 +49,7 @@ Details that matter:
 - **"Sent to"** matches To, or the list the mail came through (List-Id). Cc alone doesn't, and nor does the list when the owner is in To or Cc too.
 - **A display-name condition** must be paired with an address or domain, since anyone can put any name on mail.
 - **A condition in the person's words** needs a model to check it, and a label for the model to answer with.
-- **Which rule wins:** a rule that keeps all its mail beats every other. Otherwise the most specific wins (more conditions; an exact sender over a domain; a whole name over part; a rule that waits for a label over one that doesn't). A condition on a fact, or the mailbox, counts half.
+- **Which rule wins:** the most specific, whatever each does (David, 2026-12-22: narrow always beats broad): more conditions; an exact sender over a domain; a whole name over part; a rule that waits for a label over one that doesn't. A condition on a fact, or the mailbox, counts half. A tie goes to the rule that keeps the mail, then to the earlier. A rule Mild wrote never beats one of the person's that keeps the mail, however broad.
 - **Rules Mild writes itself** (only when it blocks) never hide mail from someone the person has written to.
 - **A rule whose label was removed** does nothing.
 - **The rule dialog** opens on the rule in words, filled in by the person's model from what they said (`POST /api/rules/draft`, recorded in `rule_drafts`). Its only extra tool looks up senders already in the record. Nothing is made until the person adds it. Typed by hand, an address is suggested: a sender from everyone they have mail from, bulk too; "sent to" from their own addresses, then their address book; a forward from the address book ([inbox.md](inbox.md#the-composer)).

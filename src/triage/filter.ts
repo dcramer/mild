@@ -100,7 +100,7 @@ export function filterFor(rule: Rule, labels: readonly Label[], rules: readonly 
   }
   if (Object.keys(criteria).length === 0) return no('It has no condition Gmail can match.');
 
-  // In Mild a keep rule beats everything and otherwise the narrowest rule wins. Gmail would run this one regardless.
+  // In Mild the narrowest rule wins, as `rankRules` orders them. Gmail would run this one regardless.
   const rival = rules.find((other) => {
     if (other.id === rule.id || !mayOverlap(rule.match, other.match)) return false;
     const named = other.labelId ?? other.whenLabel;
@@ -109,8 +109,9 @@ export function filterFor(rule: Rule, labels: readonly Label[], rules: readonly 
     const theirs = does(other, otherLabel);
     const judged = other.whenLabel !== undefined || other.when !== undefined;
     if (!judged && theirs.labelId === outcome.labelId && theirs.disposition === outcome.disposition) return false;
-    const narrower = specificity(other.match) >= specificity(rule.match);
-    return archive ? theirs.disposition === 'keep' || judged || narrower : (theirs.disposition === 'keep' || judged) && narrower;
+    if (other.learned && !archive) return false;
+    const narrower = specificity(other.match) - specificity(rule.match);
+    return narrower > 0 || (narrower === 0 && (archive || judged || theirs.disposition === 'keep'));
   });
   if (rival) return no(`Another rule (${describeMatch(rival.match)}) can decide the same mail, and a filter would get to it first.`);
 
