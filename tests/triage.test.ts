@@ -113,7 +113,13 @@ describe('rules stage', () => {
     expect(await decide([{ id: 'r', match: {}, labelId: 'newsletter' }])).toBeNull();
   });
 
-  it('lets a rule that keeps mail beat an earlier one that archives it', async () => {
+  it('lets the narrower rule win whatever each does, and one that keeps mail win a tie', async () => {
+    const keepDomain: Rule = { id: 'keep', match: { fromDomain: ['example.com'] }, disposition: 'keep' };
+    const address: Rule = { id: 'address', match: { from: ['news@example.com'] }, labelId: 'newsletter' };
+    expect(await decide([keepDomain, address])).toMatchObject({ disposition: 'archive', ruleId: 'address' });
+    expect(await decide([newsletters, keepDomain])).toMatchObject({ disposition: 'keep', ruleId: 'keep' });
+    // Mild's own block of an address never beats what the person keeps, however broad.
+    expect(await decide([keepDomain, { ...address, learned: true }])).toMatchObject({ disposition: 'keep', ruleId: 'keep' });
     const keep: Rule = { id: 'keep', match: { from: ['news@example.com'] }, labelId: 'personal' };
     expect(await decide([newsletters, keep])).toMatchObject({ disposition: 'keep', ruleId: 'keep' });
   });
@@ -377,10 +383,12 @@ describe('the three kinds of rule', () => {
     expect(settle([archive], LABELS, mail, ruled)).toEqual(ruled);
   });
 
-  it('lets a rule that keeps all their mail beat one that waits for a label', async () => {
+  it('lets a narrower rule that waits for a label beat one that keeps all their mail', async () => {
     const trust: Rule = { id: 't', match: { fromDomain: [from.domain] }, disposition: 'keep' };
     const whenMarketing: Rule = { id: 'w', match: { from: [from.address] }, whenLabel: 'marketing', disposition: 'archive' };
-    expect(await decide([trust, whenMarketing], { judged: true })).toMatchObject({ ruleId: 't', disposition: 'keep' });
+    expect(await decide([trust, whenMarketing], { judged: true })).toBeNull();
+    expect(settle([trust, whenMarketing], LABELS, mail, said('marketing'))).toMatchObject({ ruleId: 'w', disposition: 'archive' });
+    expect(settle([trust, whenMarketing], LABELS, mail, said('newsletter'))).toMatchObject({ ruleId: 't', disposition: 'keep' });
   });
 });
 
