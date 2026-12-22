@@ -523,12 +523,12 @@ describe('a press that says what the mail is', () => {
     expect(box.labelsOf(id)).toEqual(['UNREAD', box.labelId('mild/receipts')]);
   });
 
-  it('only records the label when the press does something else, and the press goes ahead', async () => {
+  it('does not take a label that does something else as the answer, and the press goes ahead', async () => {
     const { box, me, id } = await placed('receipts');
     expect((await me.call('POST', '/api/labels', { id: 'receipts', disposition: 'keep' })).status).toBe(200);
     await archive(me, id);
     expect(box.labelsOf(id)).toEqual(['UNREAD']);
-    expect(await examplesOf(me)).toMatchObject([{ messageId: id, labelId: 'receipts' }]);
+    expect(await examplesOf(me)).toEqual([]);
   });
 
   it.each(['archive', 'spam'])('never takes %s on mail Mild left in the inbox as the answer that it belongs there', async (change) => {
@@ -546,11 +546,11 @@ describe('a press that says what the mail is', () => {
     expect(await asked()).not.toContain(id);
   });
 
-  it('records a label that archives on mail marked spam, which is still spam', async () => {
+  it('does not take a label that archives as the answer about mail marked spam', async () => {
     const { box, me, id } = await placed('receipts');
     await me.call('POST', '/api/mail/change', { accountId: ME, messageIds: [id], change: 'spam' });
     expect(box.labelsOf(id)).toEqual(['UNREAD', 'SPAM']);
-    expect(await examplesOf(me)).toMatchObject([{ messageId: id, labelId: 'receipts' }]);
+    expect(await examplesOf(me)).toEqual([]);
   });
 
   it('takes the label from the newest message in the inbox, the one the row speaks for', async () => {
