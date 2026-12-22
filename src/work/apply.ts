@@ -11,7 +11,7 @@ import { getFacts, markApplying, recordFound } from '../store/messages.ts';
 import { countRuleHit, listRules } from '../store/rules.ts';
 import { cachedCorrespondent } from '../store/senders.ts';
 import type { Sql } from '../store/sql.ts';
-import { priorRule, rulesStage, settle } from '../triage/stages/rules.ts';
+import { judgedRule, rulesStage, settle } from '../triage/stages/rules.ts';
 import { type RuleMatch } from '../triage/rule.ts';
 import type { Decision, MessageFacts } from '../triage/types.ts';
 import { Refusal } from '../refusal.ts';
@@ -98,7 +98,7 @@ async function planFor(db: Sql, given: Given, ruleId: string, facts: MessageFact
     const settled = current.carryOut ? settle(given.rules, given.labels, facts, current.decision, options) : null;
     return settled?.ruleId === ruleId ? plan(settled, false) : null;
   }
-  return priorRule(given.rules, given.labels, facts, options)?.rule.id === ruleId ? { read: true } : null;
+  return judgedRule(given.rules, given.labels, facts, options)?.rule.id === ruleId ? { read: true } : null;
 }
 
 const sameChange = (a: Decision, b: Decision) =>

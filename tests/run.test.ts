@@ -798,7 +798,7 @@ describe('inference tier', () => {
       disposition: 'keep',
       label_id: 'security',
       rule_id: null,
-      reason: 'not the usual Newsletters. Account alerts: looks like a mailing',
+      reason: 'Account alerts: looks like a mailing',
     });
     expect(labelNames('u2')).toContain('INBOX');
   });

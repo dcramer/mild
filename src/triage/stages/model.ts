@@ -32,8 +32,8 @@ export interface Evidence {
    * written to any of their other senders, null if that could not be checked. Absent when there are none.
    */
   conversation?: { writtenTo: boolean | null };
-  /** What the owner's rule says this sender's mail usually is. The model may find this message is something else. */
-  prior?: { labelId: string; labelName: string; when?: string };
+  /** The owner's rule for this sender's mail that meets a condition in words, for the model to say whether this does. */
+  prior?: { labelId: string; labelName: string; when: string };
 }
 
 export const UNSURE = 'unsure';
@@ -119,8 +119,8 @@ export interface JudgeInput {
 
 interface ModelStageDeps {
   gather: (facts: MessageFacts) => Promise<Evidence>;
-  /** The judged rule that speaks for a message, if any. It always has a label. */
-  prior?: (facts: MessageFacts) => (RuleHit & { label: Label }) | null;
+  /** The rule whose condition in words the model is to check, if any (`conditionRule`). It always has a label. */
+  prior?: (facts: MessageFacts) => (RuleHit & { label: Label; rule: { when: string } }) | null;
   judge: Judge;
   labels: readonly Label[];
   /** Port for the labelled examples to show with this message, already chosen (`pickShots`) and cut to size. Omitted: none are shown. */
@@ -137,15 +137,13 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
     async decide(facts) {
       const prior = deps.prior?.(facts) ?? null;
       const gathered = await deps.gather(facts);
-      const evidence: Evidence = prior
-        ? { ...gathered, prior: { labelId: prior.label.id, labelName: prior.label.name, ...(prior.rule.when ? { when: prior.rule.when } : {}) } }
-        : gathered;
+      const evidence: Evidence = prior ? { ...gathered, prior: { labelId: prior.label.id, labelName: prior.label.name, when: prior.rule.when } } : gathered;
       const examples = deps.examples ? await deps.examples(facts) : [];
       const verdict = await deps.judge({
         evidence,
         labels: deps.labels,
         ...(examples.length > 0 ? { examples } : {}),
-        ...(prior?.rule.when === undefined ? {} : { checks: prior.rule.id }),
+        ...(prior ? { checks: prior.rule.id } : {}),
       });
       if ('failed' in verdict) return { unfinished: verdict.failed };
 
@@ -154,11 +152,10 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
         stage: 'model' as const,
         ...(verdict.confidence === undefined ? {} : { confidence: verdict.confidence }),
       };
-      // The model found the owner's condition met: the rule's outcome applies. A rule that waits for a label
-      // is only a hint here; it is applied once the label is settled, by `settle`.
-      if (prior && prior.rule.when !== undefined && (verdict.confidence ?? 0) >= SURE && verdict.label === prior.label.id && !prior.rule.learned)
+      // The model found the owner's condition met: the rule's outcome applies. A rule that waits for a label is applied
+      // once the label is settled, by `settle`.
+      if (prior && (verdict.confidence ?? 0) >= SURE && verdict.label === prior.label.id && !prior.rule.learned)
         return { ...base, ...ruleOutcome(prior), reason: `rule: ${describeRule(prior)}. ${verdict.reason}` };
-      const unusual = prior && verdict.label !== prior.label.id ? `not the usual ${prior.label.name}. ` : '';
 
       const label = deps.labels.find((l) => l.id === verdict.label);
       // `unsure`, or a label that does not exist: the model could not place it, so the user decides.
@@ -166,7 +163,7 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
         return {
           ...base,
           disposition: 'review',
-          reason: unusual + (verdict.label === UNSURE ? verdict.reason : `model named an unknown label: ${verdict.reason}`),
+          reason: verdict.label === UNSURE ? verdict.reason : `model named an unknown label: ${verdict.reason}`,
         };
 
       const outcome = labelled(label);
@@ -182,7 +179,7 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
           disposition: 'review',
           labelId: label.id,
           ...(label.gmailLabel ? { gmailLabel: label.gmailLabel } : {}),
-          reason: `${unusual}${label.name}, but ${why}: ${verdict.reason}`,
+          reason: `${label.name}, but ${why}: ${verdict.reason}`,
         };
       }
 
@@ -193,7 +190,7 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
           disposition: 'review',
           labelId: label.id,
           ...(label.gmailLabel ? { gmailLabel: label.gmailLabel } : {}),
-          reason: `${unusual}${label.name}, but you have written in this thread: ${verdict.reason}`,
+          reason: `${label.name}, but you have written in this thread: ${verdict.reason}`,
         };
 
       // Nor one that would take with it earlier mail from someone the owner has written to.
@@ -207,7 +204,7 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
           disposition: 'review',
           labelId: label.id,
           ...(label.gmailLabel ? { gmailLabel: label.gmailLabel } : {}),
-          reason: `${unusual}${label.name}, but ${why}: ${verdict.reason}`,
+          reason: `${label.name}, but ${why}: ${verdict.reason}`,
         };
       }
 
@@ -217,11 +214,11 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
           disposition: 'review',
           labelId: label.id,
           ...(label.gmailLabel ? { gmailLabel: label.gmailLabel } : {}),
-          reason: `${unusual}${label.name}, but not sure enough to act on it: ${verdict.reason}`,
+          reason: `${label.name}, but not sure enough to act on it: ${verdict.reason}`,
         };
 
       const despite = moves > 0 ? `, as you moved ${moves} of their ${label.name} out of your inbox` : '';
-      return { ...base, ...outcome, reason: `${unusual}${label.name}${despite}: ${verdict.reason}` };
+      return { ...base, ...outcome, reason: `${label.name}${despite}: ${verdict.reason}` };
     },
   };
 }
