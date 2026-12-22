@@ -156,6 +156,7 @@ beforeEach(async () => {
     undo: async (_db, id) => (calls.push(`undo ${id}`), 'undone'),
     changeMail: async (_db, accountId, messageIds, change) => (calls.push(`${change} ${accountId} ${messageIds.join(',')}`), { actions: [1], missed: 0 }),
     putBack: async () => {},
+    carryOut: async (_db, accountId, messageId) => void calls.push(`carry out ${accountId} ${messageId}`),
     ruleFilter: async (_db, id) => void calls.push(`filter ${id}`),
     // Answers with the mail of whoever has the rule: only the route's own check keeps it from someone else.
     ruleInbox: async (_db, id) => {

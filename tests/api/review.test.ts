@@ -36,7 +36,7 @@ async function waiting() {
   await arrives();
   const decision = await sift.judged(ME, receipt, 'receipts');
   await sift.judged(ME, news, 'everything_else', 'keep');
-  return { sift, box, me, receipt, news, decision };
+  return { sift, box, me, arrives, receipt, news, decision };
 }
 
 describe('For review', () => {
@@ -71,7 +71,7 @@ describe('For review', () => {
     expect((await me.call('POST', '/api/feedback', { accountId: ME, sender: NEWS, label: 'everything_else', messageId: asked })).body).toEqual({
       notFixed: null,
     });
-    expect(sift.queued).toContainEqual({ kind: 'pass', person: 1, mailbox: 1 });
+    expect(sift.queued).toEqual([]);
     expect((await rowsOf(me)).find((r) => r.messageId === asked)).toMatchObject({
       disposition: 'keep',
       labelId: 'everything_else',
@@ -79,7 +79,6 @@ describe('For review', () => {
       byUser: true,
     });
     expect((await me.call('GET', '/api/suggestions')).body).toMatchObject({ waiting: 0 });
-    await sift.work();
     expect(box.labelsOf(asked)).toEqual(['INBOX', 'UNREAD']);
   });
 
@@ -93,18 +92,31 @@ describe('For review', () => {
 });
 
 describe('an answer', () => {
-  it('that agrees is carried out in Gmail, Mild on or off, and its message kept as an example', async () => {
+  it('that agrees is carried out in Gmail before it is answered, with no pass, Mild on or off, and its message kept as an example', async () => {
     const { sift, box, me, receipt, decision } = await waiting();
     const answered = await me.call('POST', '/api/feedback', { accountId: ME, sender: SHOP, label: 'receipts', decisionId: decision, messageId: receipt });
     expect(answered).toMatchObject({ status: 200, body: { notFixed: null } });
-    await sift.work();
+    expect(sift.queued).toEqual([]);
     expect(box.labelsOf(receipt)).toEqual(['UNREAD', box.labelId('mild/receipts')]);
     expect(await itemsOf(me)).toEqual([]);
     expect((await rowsOf(me))[0]).toMatchObject({ messageId: receipt, byUser: true, carryOut: true, actionStatus: 'done' });
+    await sift.sift.tick();
+    await sift.work();
     expect((await me.call('GET', '/api/examples')).body).toMatchObject({
       examples: [{ messageId: receipt, labelId: 'receipts', status: 'captured' }],
       held: { [ME]: 1 },
     });
+  });
+
+  it('that Gmail fails is saved, and carried out at the next tick', async () => {
+    const { sift, box, me, receipt, decision } = await waiting();
+    box.fail('users.messages.modify', 'network');
+    const answered = await me.call('POST', '/api/feedback', { accountId: ME, sender: SHOP, label: 'receipts', decisionId: decision, messageId: receipt });
+    expect(answered).toMatchObject({ status: 200, body: { notFixed: null } });
+    expect(box.labelsOf(receipt)).toContain('INBOX');
+    await sift.sift.tick();
+    await sift.work();
+    expect(box.labelsOf(receipt)).toEqual(['UNREAD', box.labelId('mild/receipts')]);
   });
 
   it('only recorded, as Inbox gives it, leaves the mail where it is, and can be given again', async () => {
@@ -262,7 +274,7 @@ describe('Activity', () => {
 });
 
 describe('examples', () => {
-  /** `waiting`, with both messages answered and the pass that carries the answers out done, so both are kept as examples. */
+  /** `waiting`, with both messages answered and the next pass done, so both are kept as examples. */
   async function answered() {
     const ready = await waiting();
     for (const [sender, label, messageId] of [
@@ -270,7 +282,7 @@ describe('examples', () => {
       [NEWS, 'everything_else', ready.news],
     ] as const)
       await ready.me.call('POST', '/api/feedback', { accountId: ME, sender, label, messageId });
-    await ready.sift.work();
+    await ready.arrives();
     return ready;
   }
 
@@ -295,6 +307,7 @@ describe('examples', () => {
       vi.setSystemTime(AT + HOUR + n * MINUTE);
       await me.call('POST', '/api/feedback', { accountId, sender, label: 'everything_else', messageId });
     }
+    await me.call('POST', '/api/check', {});
     await sift.work();
 
     const all = await me.call('GET', '/api/examples');

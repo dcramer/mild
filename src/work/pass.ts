@@ -16,7 +16,7 @@ import { captureExamples } from './examples.ts';
 import { checkFiltersWhenDue } from './filters.ts';
 import { recordPassStatus } from './status.ts';
 import { type SyncReport, syncAccount } from './sync.ts';
-import { CHANGE_TRIES, type TriageReport, triageAccount } from './triage.ts';
+import { CHANGE_TRIES, type Carrying, type TriageReport, carryOutWaiting, emptyReport, triageAccount } from './triage.ts';
 import { reportError } from '../telemetry.ts';
 import type { RunOptions } from './run.ts';
 import { forwardByRule } from './forward.ts';
@@ -85,6 +85,21 @@ export function deciding(db: Sql, options: RunOptions, gmail: { api: GmailApi; m
   };
 }
 
+/**
+ * Carry out the person's answer about one message as they give it, Mild on or off. What Gmail fails now stays unsettled, and
+ * the next tick's pass tries it again.
+ */
+export async function carryOutAnswer(db: Sql, account: Account, options: RunOptions, messageId: string): Promise<void> {
+  try {
+    const { active } = await preferences(db);
+    const deps = deciding(db, options, await options.connect(db, account), active, Infinity);
+    await carryOutWaiting(deps, account, { answers: true, messageId });
+  } catch (error) {
+    // The pass finds an expired sign-in too, and says so.
+    if (!isExpiredSignIn(error)) reportError(error);
+  }
+}
+
 /** One pass, its outcome kept for the dashboard. Null when the mailbox was removed while it ran. */
 export async function passMailbox(db: Sql, account: Account, options: RunOptions, until: number): Promise<PassResult | null> {
   const began = (options.now ?? Date.now)();
@@ -121,16 +136,24 @@ async function runMailbox(db: Sql, account: Account, options: RunOptions, until:
     if (active) await reconcile({ db, mailbox, now }, { accountId: account.id });
     // The person's own press, timed: before anything a backlog could hold it behind, and whether Mild is on or not.
     await sendScheduled(db, { api: gmail, mailbox }, account.id, now());
+    const deps = { ...deciding(db, options, { api, mailbox }, active, until), ...(tier ? { model: { judge: tier.judge, model: tier.model } } : {}) };
+    // Their answers too, for the same reasons: what Gmail failed when they were given (`carryOutAnswer`).
+    const begun: Carrying = { report: emptyReport(), tried: new Set() };
+    result.triage = begun.report;
+    try {
+      await carryOutWaiting(deps, account, { answers: true }, begun);
+    } catch (error) {
+      // One Gmail cannot answer for must not keep new mail from being read.
+      if (isExpiredSignIn(error)) throw error;
+      reportError(error);
+    }
     // Half the time at most: with more history than a pass can read, what it has recorded is still decided.
     const began = now();
     result.sync = await syncAccount(db, api, account, now, began + (until - began) / 2, options.ephemeral);
     // Before triage, which takes every pass there is while a backlog lasts: read only after it, mail left waiting would never get its text.
     if (!over()) await keepWaitingText(db, api, account.id, now);
-    result.triage = await triageAccount(
-      { ...deciding(db, options, { api, mailbox }, active, until), ...(tier ? { model: { judge: tier.judge, model: tier.model } } : {}) },
-      account,
-    );
-    if (result.sync.unfinished || result.triage.unfinished || over()) return finish(result, active, options, true);
+    result.triage = await triageAccount(deps, account, begun);
+    if (result.triage.unfinished || over()) return finish(result, active, options, true);
     await keepWaitingText(db, api, account.id, now);
     // After triage, unlike waiting mail's: Inbox shows mail as it is, so classifying comes first.
     await keepMailBodies(db, api, account.id, now);
@@ -152,7 +175,7 @@ async function runMailbox(db: Sql, account: Account, options: RunOptions, until:
       reportError(error);
       options.log(`${account.email}: could not check Gmail filters: ${error instanceof Error ? error.message : String(error)}`);
     }
-    return finish(result, active, options, false);
+    return finish(result, active, options, result.sync.unfinished === true);
   } catch (error) {
     // Removed while the pass ran: there is nothing left to report about.
     if (!(await listAccounts(db)).some((a) => a.id === account.id)) return null;

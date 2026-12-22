@@ -35,7 +35,7 @@ import { createProposer } from '../model/propose.ts';
 import { createRuleDrafter } from '../model/draft-rule.ts';
 import { createMailAsker } from '../model/ask.ts';
 import { type ChosenModel, modelChoices, offerModel, openModels, priceOf, resolveModel, saveApiKey, shortlistModels } from '../model/models.ts';
-import { listAccounts, personOf } from '../store/accounts.ts';
+import { type Account, listAccounts, personOf } from '../store/accounts.ts';
 import { getAction, lastStandingChange } from '../store/actions.ts';
 import { hashOf } from '../store/content.ts';
 import { credentials } from '../store/credentials.ts';
@@ -111,7 +111,14 @@ export async function openModelTier(config: Config, ephemeral: Ephemeral, db: Sq
 /** What the dashboard may ask this process to do. See `Controls`. */
 export async function buildControls(
   config: Config,
-  live: { ephemeral: Ephemeral; deviceId: string; kick: (person: number) => Promise<void>; look: (person: number) => Promise<number[]>; standIns?: StandIns },
+  live: {
+    ephemeral: Ephemeral;
+    deviceId: string;
+    kick: (person: number) => Promise<void>;
+    look: (person: number) => Promise<number[]>;
+    carryOut: (db: Sql, account: Account, messageId: string) => Promise<void>;
+    standIns?: StandIns;
+  },
 ): Promise<Controls> {
   const choices = modelChoices(config.settings.chatgptSignIn ?? 'device-code');
   /** Begin what is due for the person now, not at the next tick. */
@@ -233,9 +240,11 @@ export async function buildControls(
     putBack: async (db, accountId, messageId) => {
       const last = await lastStandingChange(db, accountId, messageId);
       const outcome = last ? await undo({ db, mailbox: (await gmail(db, accountId)).mailbox }, last.id) : null;
-      // The corrected decision is waiting to be carried out; do it now, not at the next interval.
-      await passNow(db);
       if (outcome?.status === 'failed' || outcome?.status === 'unknown') throw new Refusal(outcome.reason);
+    },
+    carryOut: async (db, accountId, messageId) => {
+      const account = (await listAccounts(db)).find((a) => a.id === accountId);
+      if (account) await live.carryOut(db, account, messageId);
     },
     startEval: async (db, request) => {
       const tier = await openModelTier(config, live.ephemeral, db);

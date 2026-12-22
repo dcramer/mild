@@ -143,7 +143,7 @@ export function withDoes(labels: readonly AnswerLabel[], groups: readonly (reado
 /**
  * Saying what a conversation on Inbox's list is, as For review's answer does: about its newest message, and Mild does what
  * the label does to it. Mail the label moves out of the inbox leaves the list at once and is sent once its toast goes; it
- * is kept off the list until the copy shows it moved, which Mild's pass does after the answer is saved. Mail the label
+ * is kept off the list until the copy shows it moved. Mail the label
  * keeps stays on the list with its new label, saved at once, so picking again is the undo. The reader answers the same
  * way, and `onLeft` takes it back to the list when the conversation leaves, as Archive does.
  */

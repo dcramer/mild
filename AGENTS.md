@@ -140,6 +140,7 @@ When David corrects you, fix the mistake and add its rule here. If the rule is a
 | Rule | Enforced by |
 | --- | --- |
 | An archive stays off the inbox while its refresh is pending. If Gmail did not confirm the archive, check its labels and tell the person when it failed | `e2e/inbox.spec.ts`, `tests/api/mail.test.ts` |
+| What the person says about a message is done in Gmail when they say it, and never waits on a pass or a sync. Sync always gets further than the last time, whatever Gmail's history names | `tests/api/review.test.ts`, `tests/run.test.ts`, `tests/gmail-sync.test.ts` |
 | Refocusing a search keeps its results in view. A pending search shows neither a miss nor a different query’s results. Back restores the list as it was | `e2e/search.spec.ts`, `e2e/phone.spec.ts`, `e2e/inbox-ai.spec.ts` |
 | Once Mild has read a message, nothing reads it from Gmail again; Gmail is asked only to change mail, for mail never recorded, and for counts kept 5 minutes | `tests/read-once.test.ts` |
 | A search must be obvious from the whole page, not only its box: results open over the dimmed list, and each marks the words it was found by | `e2e/search.spec.ts` |

@@ -47,6 +47,8 @@ export interface Controls {
    * decision can be carried out from where the message started.
    */
   putBack(db: Sql, accountId: string, messageId: string): Promise<void>;
+  /** Carry out the person's answer about a message in Gmail now. Never rejects: what Gmail fails is tried again at the next tick. */
+  carryOut(db: Sql, accountId: string, messageId: string): Promise<void>;
   /**
    * Replay the model over an account's stored examples, in the background. Every example is a model call
    * that costs money, so this only ever runs because the user asked. Resolves with the run's id.

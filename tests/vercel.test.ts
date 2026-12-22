@@ -1,4 +1,4 @@
-import { globSync, readFileSync } from 'node:fs';
+import { globSync, readFileSync, readdirSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runKey } from '../src/sift/sift.ts';
 import { READS, WRITES } from '../src/dashboard/api/index.ts';
@@ -72,11 +72,20 @@ describe('the Vercel host', () => {
 
   it('ticks only for a call carrying CRON_SECRET, and for none while it is unset', async () => {
     const url = 'https://sift.example.com/api/cron';
-    await expect(cron(new Request(url))).rejects.toThrow('CRON_SECRET');
+    await expect(cron(new Request(url, { headers: { authorization: 'Bearer any' } }))).rejects.toThrow('CRON_SECRET');
     vi.stubEnv('CRON_SECRET', 'synthetic-secret');
     expect((await cron(new Request(url))).status).toBe(401);
     expect((await cron(new Request(url, { headers: { authorization: 'Bearer wrong' } }))).status).toBe(401);
     expect((await cron(new Request(url, { headers: { authorization: 'Bearer synthetic-secre' } }))).status).toBe(401);
+  });
+
+  // `next build` calls the route on whatever machine builds, whose home may be in use and hold real mail.
+  it('opens no home for a call that carries no secret', async () => {
+    vi.stubEnv('VERCEL', '');
+    const home = tempDir();
+    vi.stubEnv('MILD_HOME', home);
+    expect((await cron(new Request('https://sift.example.com/api/cron'))).status).toBe(401);
+    expect(readdirSync(home)).toEqual([]);
   });
 
   it('until it is set up, says to whoever opens it every variable still missing, before opening anything', async () => {

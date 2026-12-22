@@ -1,4 +1,22 @@
-import { type ACTION_STATUSES, type ACTION_TYPES, actions, and, asc, desc, eq, inArray, isNotNull, max, messages, min, ne, notInArray } from './query.ts';
+import {
+  type ACTION_STATUSES,
+  type ACTION_TYPES,
+  actions,
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  max,
+  messages,
+  min,
+  ne,
+  notInArray,
+  or,
+} from './query.ts';
 import type { Sql } from './sql.ts';
 import { actionName, hashOf, openJson, sealJson } from './content.ts';
 import { Refusal } from '../refusal.ts';
@@ -121,6 +139,25 @@ export async function changeTries(db: Sql, decisionId: number): Promise<{ tries:
     .from(actions)
     .where(and(eq(actions.decisionId, decisionId), ne(actions.type, 'forward')));
   return { tries: rows.length, landed: rows.some((r) => r.status === 'done') };
+}
+
+/** A change still pending this long after it began was cut short: what Gmail made of it is not on its way to the record. */
+const LANDING_MS = 5 * 60_000;
+
+/** Which of these messages Mild changed since `since`, with the labels Gmail gave back in the record or about to be. */
+export async function changedSince(db: Sql, accountId: string, messageIds: readonly string[], since: number): Promise<Set<string>> {
+  if (messageIds.length === 0) return new Set();
+  const rows = await db
+    .selectDistinct({ messageId: actions.messageId })
+    .from(actions)
+    .where(
+      and(
+        eq(actions.accountId, accountId),
+        inArray(actions.messageId, [...messageIds]),
+        or(and(isNotNull(actions.finalLabels), gt(actions.completedAt, since)), and(eq(actions.status, 'pending'), gte(actions.createdAt, since - LANDING_MS))),
+      ),
+    );
+  return new Set(rows.map((r) => r.messageId!));
 }
 
 export async function setActionStatus(db: Sql, id: number, status: ActionStatus): Promise<void> {

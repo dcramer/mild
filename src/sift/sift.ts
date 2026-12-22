@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { unsubscribe } from '../actions/unsubscribe.ts';
 import type { Config } from '../config.ts';
 import { type RunOptions, type Work, describeWork, dueWork, lookWork, runWork } from '../work/run.ts';
-import { type PassResult } from '../work/pass.ts';
+import { type PassResult, carryOutAnswer } from '../work/pass.ts';
 import { createDashboard } from '../dashboard/server.ts';
 import type { Ephemeral } from '../ephemeral/ephemeral.ts';
 import { listAccounts, personOf } from '../store/accounts.ts';
@@ -165,6 +165,7 @@ export async function createSift(host: Host): Promise<Sift> {
     // What a person starts in the dashboard (check now, a test run, going through the inbox) begins now, not at the next tick.
     kick: (person: number) => tick([person]),
     look,
+    carryOut: (db, account, messageId) => carryOutAnswer(db, account, options, messageId),
     ...(standIns ? { standIns } : {}),
   });
   const dashboard = createDashboard(people(store), {

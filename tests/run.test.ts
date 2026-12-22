@@ -1,5 +1,5 @@
 import type { Sql } from '../src/store/sql.ts';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type RunOptions, runOnce } from '../src/work/run.ts';
 import { FILTER_CHECK_MINUTES } from '../src/work/filters.ts';
 import { startInboxRuns } from '../src/store/inbox-runs.ts';
@@ -26,6 +26,9 @@ import { rememberCorrespondent } from '../src/store/senders.ts';
 import { ACCOUNT, UNSURE, everything, facts, testModel, workDue, runOptions, unsureModel } from './helpers.ts';
 import { listSuggestions } from '../src/dashboard/queries/suggestions.ts';
 import { RATE_LIMITED } from './google.ts';
+
+const reportError = vi.hoisted(() => vi.fn());
+vi.mock('../src/telemetry.ts', async (actual) => ({ ...(await actual<object>()), reportError }));
 
 const fake = fakeGoogle();
 
@@ -321,6 +324,42 @@ describe('a tick', () => {
     backlog('b4');
     expect(await workDue(store, limited, 500)).toMatchObject([{ unfinished: true }]);
     expect(await raw(db).all("SELECT body_text FROM read_bodies WHERE message_id = 'news'")).toEqual([{ body_text: 'sift-plain:Body news' }]);
+  });
+
+  it('carries out what the person answered and decides new mail while a sync has far to go', async () => {
+    await workDue(store, options(), Infinity);
+    await applyFeedback(db, { accountId: ACCOUNT, sender: 'news@example.com', label: 'newsletter', messageId: 'news', carryOut: true }, 5000);
+    await addRule(db, { match: { from: ['shop@example.com'] }, labelId: 'newsletter' }, 'user');
+    for (let i = 0; i < 60; i++) {
+      const id = box.deliver(message(`gone${i}`, 'Gone <gone@example.net>'), { quietly: true });
+      box.mention(id);
+      box.delete(id, { quietly: true });
+    }
+    inbox = [message('sale', 'Shop <shop@example.com>')];
+    // The answer went first: before any message was read.
+    box.whileAsked('users.messages.get', () => expect(labelNames('news')).not.toContain('INBOX'));
+    expect(await workDue(store, options(), Infinity)).toMatchObject([{ unfinished: true }]);
+    expect(labelNames('news')).not.toContain('INBOX');
+    expect(await decisions()).toContainEqual(expect.objectContaining({ message_id: 'sale', disposition: 'archive' }));
+  });
+
+  it('tells Sentry, once, of a mailbox whose sync has not finished for over an hour', async () => {
+    const behind = () => reportError.mock.calls.filter(([error]) => String(error).includes('behind'));
+    reportError.mockClear();
+    let clock = 0;
+    const slow: RunOptions = { ...options(), now: () => clock };
+    for (let i = 0; i < 260; i++) {
+      const id = box.deliver(message(`gone${i}`, 'Gone <gone@example.net>'), { quietly: true });
+      box.mention(id);
+      box.delete(id, { quietly: true });
+    }
+    await workDue(store, slow, Infinity);
+    expect(behind()).toHaveLength(0);
+    for (let i = 0; i < 2; i++) {
+      clock += 61 * 60_000;
+      await workDue(store, slow, Infinity);
+    }
+    expect(behind()).toHaveLength(1);
   });
 
   it('goes through an inbox it was asked to, until it is all done', async () => {
