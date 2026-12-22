@@ -39,6 +39,7 @@ import {
 import { useManage, useSuggestions, readTopAhead } from '@/lib/api/reads.ts';
 import { useFreshness } from '@/components/status.tsx';
 import { checkGmail, lastChecked } from '@/lib/check.ts';
+import { SEARCHES } from '@/lib/searches.ts';
 import { useInbox, useResults } from './conversations.ts';
 import { useHands } from './hands.ts';
 import { type Listed, byPeriod, newest, useRows } from './listed.ts';
@@ -135,7 +136,7 @@ export function InboxView({ loading: loadingRows }: { loading: ReactNode }) {
               setTyped('');
               if (ask.narrowed) setParams({ from: '', domain: '', since: '' });
             },
-            placeholder: 'Search mail',
+            placeholder: SEARCHES.inbox.placeholder,
             ask: {
               onAsk: () => {
                 submit();

@@ -9,6 +9,7 @@ import { setParams, useGo, useParam, useSearch } from '@/lib/params.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { Ago, Empty, FilterGroup, Heads, ListView, OnPhone, Pager, Table, Td, Th, Tr, Loading, Blank } from '@/system';
 import { useContacts } from '@/lib/api/reads.ts';
+import { SEARCHES } from '@/lib/searches.ts';
 
 const PAGE = 50;
 
@@ -42,7 +43,7 @@ export function ContactsView({ loading: loadingRows }: { loading: ReactNode }) {
   const [know] = useParam('know', CONTACT_FILTER);
   const [page, setPage] = useParam('page');
   const offset = (Math.max(1, Math.floor(Number(page)) || 1) - 1) * PAGE;
-  const [typed, setTyped, submit] = useSearch(250, { page: '' });
+  const [typed, setTyped, submit] = useSearch(250, SEARCHES.contacts.also);
 
   const query = { q: search, standing, know, limit: PAGE, offset };
   const { data, error, loading } = useContacts(query);
@@ -50,7 +51,7 @@ export function ContactsView({ loading: loadingRows }: { loading: ReactNode }) {
 
   return (
     <ListView
-      search={{ value: typed, onChange: setTyped, onSubmit: submit, placeholder: 'Search contacts' }}
+      search={{ value: typed, onChange: setTyped, onSubmit: submit, placeholder: SEARCHES.contacts.placeholder }}
       filters={{
         active: [
           ...(standing === '' ? [] : [{ label: STANDING_FILTER.find(([k]) => k === standing)?.[1] ?? standing, clear: () => narrow('standing')('') }]),

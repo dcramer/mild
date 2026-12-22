@@ -47,6 +47,7 @@ import { useOpenMessages } from '@/lib/open-messages.ts';
 import { reveal } from '@/lib/reveal.ts';
 import { useShown } from '@/lib/telemetry.ts';
 import { readMessageAhead, useManage, useUsage, useSuggestions } from '@/lib/api/reads.ts';
+import { SEARCHES } from '@/lib/searches.ts';
 
 /** Rows drawn at first, and added as the end of the list comes near: all of them at once took seconds to draw. */
 const ROWS = 100;
@@ -292,7 +293,7 @@ export function SuggestionsView({ loading: loadingRows }: { loading: ReactNode }
           </Reserve>
         </>
       }
-      search={nothing ? undefined : { value: search, onChange: setSearch, placeholder: 'Search senders and subjects' }}
+      search={nothing ? undefined : { value: search, onChange: setSearch, placeholder: SEARCHES[''].placeholder }}
       filters={
         nothing
           ? undefined
