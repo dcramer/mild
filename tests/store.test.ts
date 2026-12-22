@@ -446,6 +446,108 @@ describe('the rename to Mild', () => {
   });
 });
 
+describe('the Leave in inbox answers nobody gave', () => {
+  it('are deleted by a migration, as a Postgres server runs it, and every answer someone gave stays', async () => {
+    const { db, run } = await migratedBefore('0091_false_leave_in_inbox_answers');
+    const NOVEMBER = 1796100000000;
+    const DECEMBER = 1797500000000;
+    await db.exec(`
+      INSERT INTO users (id, owner, created_at) VALUES (1, true, 0), (2, false, 0);
+      INSERT INTO accounts (id, user_id, created_at, "primary") VALUES ('a@example.org', 1, 0, true), ('b@example.net', 2, 0, true);
+      INSERT INTO mailboxes (user_id, id) VALUES (1, 'a@example.org'), (2, 'b@example.net');
+      INSERT INTO labels (user_id, id, name, description, disposition, gmail_label, position) VALUES
+        (1, 'everything_else', 'Leave in inbox', '', 'keep', NULL, 0), (2, 'everything_else', 'Leave in inbox', '', 'keep', NULL, 0),
+        (1, 'news', 'News', '', 'keep', 'mild/news', 1);
+    `);
+    let serial = 0;
+    interface Said {
+      user?: number;
+      /** What Mild said, and the answer about it. */
+      mild?: string | null;
+      label?: string;
+      at?: number;
+      via?: string;
+      /** When the mail was archived by hand, from the answer; null for never. */
+      archived?: number | null;
+      alongside?: number;
+      /** The decision the answer wrote: how long before it, and whether it was to be carried out. */
+      own?: { before?: number; carryOut: boolean };
+    }
+    const said = async (
+      message: string,
+      { user = 1, mild = 'everything_else', label = 'everything_else', at = DECEMBER, via = 'dashboard', archived = 50, alongside, own }: Said = {},
+    ) => {
+      const account = user === 1 ? 'a@example.org' : 'b@example.net';
+      const text = (value: string | null) => (value === null ? 'NULL' : `'${value}'`);
+      const id = ++serial;
+      const verdict = mild === null ? 'answered' : mild === label ? 'right' : 'wrong';
+      await db.exec(`
+        INSERT INTO messages (user_id, account_id, id, thread_id, sender_hash, domain_hash, received_at, headers, synced_at, facts)
+          VALUES (${user}, '${account}', '${message}', 't', 's', 'd', 0, 'h', 0, '{}');
+        INSERT INTO decisions (id, user_id, account_id, message_id, stage, disposition, subscription, reason, label_id, decided_at)
+          VALUES (${id}, ${user}, '${account}', '${message}', 'model', 'keep', 'preserve', 'r', ${text(mild)}, 1);
+        INSERT INTO feedback (id, user_id, account_id, decision_id, verdict, disposition, label_id, via, created_at)
+          VALUES (${id}, ${user}, '${account}', ${id}, '${verdict}', 'keep', '${label}', '${via}', ${at});
+        INSERT INTO examples (user_id, account_id, message_id, label_id, marked_at) VALUES (${user}, '${account}', '${message}', '${label}', ${at});
+      `);
+      if (own)
+        await db.exec(`INSERT INTO decisions (id, user_id, account_id, message_id, stage, disposition, subscription, reason, label_id, decided_at, by_user, carry_out)
+          VALUES (${1000 + id}, ${user}, '${account}', '${message}', 'rules', 'keep', 'preserve', 'r', '${label}', ${at - (own.before ?? 0)}, true, ${own.carryOut})`);
+      if (archived !== null)
+        await db.exec(`INSERT INTO actions (user_id, account_id, message_id, alongside, type, payload, original_labels, status, created_at)
+          VALUES (${user}, '${account}', '${message}', ${alongside ?? 'NULL'}, 'archive', 'p', '[]', 'done', ${at + archived})`);
+    };
+
+    // In the order they were given, as rows are.
+    await said('before the press recorded any', { at: 1795400000000 });
+    await said('picked in the reader', { at: NOVEMBER, own: { carryOut: false } });
+    await said('false');
+    await said('false in a long press', { archived: 200_000 });
+    await said('false of another person', { user: 2 });
+    await said('false where Mild asked', { own: { carryOut: false } });
+
+    await said('never archived', { archived: null });
+    await said('archived later', { archived: 400_000 });
+    await said('archived with a newer message', { alongside: 1 });
+    await said('corrected Mild', { mild: 'news' });
+    await said('answered for Mild', { mild: null });
+    await said('another label', { mild: 'news', label: 'news' });
+    await said('answered in Gmail', { via: 'gmail' });
+    await said('picked and carried out', { own: { before: 60_000, carryOut: true } });
+    // Picked first, then archived after the next answer was given: its time is the press's, its place the pick's.
+    await said('picked, then archived', { at: DECEMBER + 500_000 });
+    await said('the answer after it');
+    await said('after it stopped', { at: 1797970000000 });
+
+    const kept = [
+      'before the press recorded any',
+      'picked in the reader',
+      'never archived',
+      'archived later',
+      'archived with a newer message',
+      'corrected Mild',
+      'answered for Mild',
+      'another label',
+      'answered in Gmail',
+      'picked and carried out',
+      'picked, then archived',
+      'after it stopped',
+    ];
+    await run('0091_false_leave_in_inbox_answers');
+    const messagesOf = async (sql: string) => (await db.query<{ message_id: string }>(sql)).rows.map((r) => r.message_id);
+    expect(await messagesOf('SELECT d.message_id FROM feedback f JOIN decisions d ON d.id = f.decision_id ORDER BY f.id')).toEqual(kept);
+    expect((await messagesOf('SELECT message_id FROM examples')).toSorted()).toEqual(kept.toSorted());
+    // The decision a false answer wrote goes with it; Mild's own, and the change made to the mail, stay.
+    expect(await messagesOf('SELECT message_id FROM decisions WHERE by_user ORDER BY id')).toEqual(['picked in the reader', 'picked and carried out']);
+    expect((await db.query(`SELECT count(*)::int AS n FROM decisions WHERE NOT by_user`)).rows).toEqual([{ n: 17 }]);
+    expect((await db.query(`SELECT count(*)::int AS n FROM actions`)).rows).toEqual([{ n: 16 }]);
+    expect(
+      (await db.query(`SELECT count(*)::int AS n FROM pg_class WHERE relname IN ('feedback', 'examples', 'decisions', 'actions') AND relforcerowsecurity`))
+        .rows,
+    ).toEqual([{ n: 4 }]);
+  });
+});
+
 describe('the text Mild read', () => {
   it('kept while mail waited is kept as read text by a migration, as a Postgres server runs it, held to its person', async () => {
     const { db, run } = await migratedBefore('0070_read_text_is_kept_thirty_days');

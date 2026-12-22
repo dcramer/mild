@@ -10,6 +10,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   labels,
   messages,
   min,
@@ -23,9 +24,9 @@ import {
 import type { Sql } from './sql.ts';
 import { hashOf, openEnvelope } from './content.ts';
 import { isCurrent, ofMessage } from './decisions.ts';
-import { factsWhere } from './messages.ts';
+import { factsWhere, inInbox } from './messages.ts';
 import type { RuleFacts } from '../triage/facts.ts';
-import type { Disposition, StageName } from '../triage/types.ts';
+import { type Disposition, LEAVE_IN_INBOX, type StageName } from '../triage/types.ts';
 import type { Confidential } from '../confidential.ts';
 
 /** A decision Mild only suggested, that the user has not yet confirmed or corrected. */
@@ -115,6 +116,8 @@ const waiting = (db: Sql, filter: { accountId?: string; accounts?: readonly stri
         .where(eq(feedback.decisionId, decisions.id)),
     ),
     not(and(isNotNull(decisions.ruleId), ne(sql`coalesce(${rules.source}, 'user')`, 'learned'))!),
+    // Whether to leave mail in the inbox is no question once it is out of it.
+    or(isNull(decisions.labelId), ne(decisions.labelId, LEAVE_IN_INBOX), inInbox),
     filter.accounts === undefined ? undefined : inArray(decisions.accountId, filter.accounts),
     filter.accountId === undefined ? undefined : eq(decisions.accountId, filter.accountId),
     filter.sender === undefined ? undefined : eq(messages.senderHash, hashOf(db, filter.sender)),

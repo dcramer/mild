@@ -1,5 +1,5 @@
 {
-  "id": "804fc21c-0043-4742-8c8d-5c2cd61ebec2",
+  "id": "d93c28b5-72d8-4b61-9903-7bcc2f8948c1",
   "prevId": "1a145939-6049-4afe-9ab3-147c4c2cc6fb",
   "version": "7",
   "dialect": "postgresql",
@@ -46,29 +46,29 @@
             }
           ],
           "isUnique": true,
-          "where": "\"accounts\".\"primary\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"accounts\".\"primary\"",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "accounts_user_id_users_id_fk": {
           "name": "accounts_user_id_users_id_fk",
           "tableFrom": "accounts",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "accounts_own": {
           "name": "accounts_own",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "id"]
+          "columns": ["user_id", "id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -85,15 +85,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "actions_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -206,9 +206,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "actions_send_once": {
           "name": "actions_send_once",
@@ -233,10 +233,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"actions\".\"send_hash\" IS NOT NULL AND \"actions\".\"status\" <> 'failed'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"actions\".\"send_hash\" IS NOT NULL AND \"actions\".\"status\" <> 'failed'",
+          "concurrently": false
         },
         "actions_time": {
           "name": "actions_time",
@@ -255,9 +255,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "actions_open": {
           "name": "actions_open",
@@ -270,10 +270,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"actions\".\"status\" IN ('pending', 'unknown')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"actions\".\"status\" IN ('pending', 'unknown')",
+          "concurrently": false
         },
         "actions_decision": {
           "name": "actions_decision",
@@ -286,9 +286,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "actions_alongside": {
           "name": "actions_alongside",
@@ -301,10 +301,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"actions\".\"alongside\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"actions\".\"alongside\" IS NOT NULL",
+          "concurrently": false
         },
         "actions_filters": {
           "name": "actions_filters",
@@ -329,48 +329,48 @@
             }
           ],
           "isUnique": false,
-          "where": "\"actions\".\"type\" IN ('filter', 'unfilter')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"actions\".\"type\" IN ('filter', 'unfilter')",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "actions_user_id_users_id_fk": {
           "name": "actions_user_id_users_id_fk",
           "tableFrom": "actions",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "actions_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "actions_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "actions",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "actions_user_id_account_id_message_id_messages_user_id_account_id_id_fk": {
           "name": "actions_user_id_account_id_message_id_messages_user_id_account_id_id_fk",
           "tableFrom": "actions",
-          "tableTo": "messages",
           "columnsFrom": ["user_id", "account_id", "message_id"],
+          "tableTo": "messages",
           "columnsTo": ["user_id", "account_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "actions_user_id_decision_id_decisions_user_id_id_fk": {
           "name": "actions_user_id_decision_id_decisions_user_id_id_fk",
           "tableFrom": "actions",
-          "tableTo": "decisions",
           "columnsFrom": ["user_id", "decision_id"],
+          "tableTo": "decisions",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -462,20 +462,20 @@
         "addresses_user_id_users_id_fk": {
           "name": "addresses_user_id_users_id_fk",
           "tableFrom": "addresses",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "addresses_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "addresses_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "addresses",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -552,29 +552,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "conversation_changes_user_id_users_id_fk": {
           "name": "conversation_changes_user_id_users_id_fk",
           "tableFrom": "conversation_changes",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "conversation_changes_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "conversation_changes_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "conversation_changes",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -657,29 +657,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "correspondents_user_id_users_id_fk": {
           "name": "correspondents_user_id_users_id_fk",
           "tableFrom": "correspondents",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "correspondents_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "correspondents_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "correspondents",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -737,11 +737,11 @@
         "credentials_user_id_users_id_fk": {
           "name": "credentials_user_id_users_id_fk",
           "tableFrom": "credentials",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -764,7 +764,7 @@
       "checkConstraints": {
         "credentials_kind": {
           "name": "credentials_kind",
-          "value": "\"credentials\".\"kind\" IN ('gmail', 'model', 'device', 'key', 'agent')"
+          "value": "\"credentials\".\"kind\" IN ('gmail', 'model', 'device', 'key')"
         }
       },
       "isRLSEnabled": true
@@ -779,15 +779,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "decisions_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -947,9 +947,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "decisions_time": {
           "name": "decisions_time",
@@ -968,9 +968,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "decisions_run": {
           "name": "decisions_run",
@@ -989,9 +989,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "decisions_rule": {
           "name": "decisions_rule",
@@ -1016,10 +1016,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"decisions\".\"rule_id\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"decisions\".\"rule_id\" IS NOT NULL",
+          "concurrently": false
         },
         "decisions_digest": {
           "name": "decisions_digest",
@@ -1038,10 +1038,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"decisions\".\"digest\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"decisions\".\"digest\"",
+          "concurrently": false
         },
         "decisions_unsettled": {
           "name": "decisions_unsettled",
@@ -1054,65 +1054,65 @@
             }
           ],
           "isUnique": false,
-          "where": "\"decisions\".\"carry_out\" AND \"decisions\".\"outcome\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"decisions\".\"carry_out\" AND \"decisions\".\"outcome\" IS NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "decisions_user_id_users_id_fk": {
           "name": "decisions_user_id_users_id_fk",
           "tableFrom": "decisions",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "decisions_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "decisions_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "decisions",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "decisions_user_id_account_id_message_id_messages_user_id_account_id_id_fk": {
           "name": "decisions_user_id_account_id_message_id_messages_user_id_account_id_id_fk",
           "tableFrom": "decisions",
-          "tableTo": "messages",
           "columnsFrom": ["user_id", "account_id", "message_id"],
+          "tableTo": "messages",
           "columnsTo": ["user_id", "account_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "decisions_label": {
           "name": "decisions_label",
           "tableFrom": "decisions",
-          "tableTo": "labels",
           "columnsFrom": ["user_id", "label_id"],
+          "tableTo": "labels",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "decisions_user_id_run_id_model_runs_user_id_id_fk": {
           "name": "decisions_user_id_run_id_model_runs_user_id_id_fk",
           "tableFrom": "decisions",
-          "tableTo": "model_runs",
           "columnsFrom": ["user_id", "run_id"],
+          "tableTo": "model_runs",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "decisions_own": {
           "name": "decisions_own",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "id"]
+          "columns": ["user_id", "id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -1163,15 +1163,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "digests_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -1299,9 +1299,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "digests_open": {
           "name": "digests_open",
@@ -1314,52 +1314,52 @@
             }
           ],
           "isUnique": false,
-          "where": "\"digests\".\"gmail_id\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"digests\".\"gmail_id\" IS NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "digests_user_id_users_id_fk": {
           "name": "digests_user_id_users_id_fk",
           "tableFrom": "digests",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "digests_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "digests_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "digests",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "digests_label": {
           "name": "digests_label",
           "tableFrom": "digests",
-          "tableTo": "labels",
           "columnsFrom": ["user_id", "label_id"],
+          "tableTo": "labels",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "digests_own": {
           "name": "digests_own",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "id"]
+          "columns": ["user_id", "id"],
+          "nullsNotDistinct": false
         },
         "digests_message": {
           "name": "digests_message",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "message_id"]
+          "columns": ["user_id", "message_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -1460,29 +1460,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "drafts_user_id_users_id_fk": {
           "name": "drafts_user_id_users_id_fk",
           "tableFrom": "drafts",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "drafts_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "drafts_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "drafts",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1597,20 +1597,20 @@
         "eval_results_user_id_users_id_fk": {
           "name": "eval_results_user_id_users_id_fk",
           "tableFrom": "eval_results",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "eval_results_user_id_run_id_eval_runs_user_id_id_fk": {
           "name": "eval_results_user_id_run_id_eval_runs_user_id_id_fk",
           "tableFrom": "eval_results",
-          "tableTo": "eval_runs",
           "columnsFrom": ["user_id", "run_id"],
+          "tableTo": "eval_runs",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1643,15 +1643,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "eval_runs_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -1740,28 +1740,28 @@
         "eval_runs_user_id_users_id_fk": {
           "name": "eval_runs_user_id_users_id_fk",
           "tableFrom": "eval_runs",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "eval_runs_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "eval_runs_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "eval_runs",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "eval_runs_own": {
           "name": "eval_runs_own",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "id"]
+          "columns": ["user_id", "id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -1863,10 +1863,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"examples\".\"status\" = 'pending'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"examples\".\"status\" = 'pending'",
+          "concurrently": false
         },
         "examples_by_name": {
           "name": "examples_by_name",
@@ -1891,10 +1891,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"examples\".\"status\" = 'captured'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"examples\".\"status\" = 'captured'",
+          "concurrently": false
         },
         "examples_by_subject": {
           "name": "examples_by_subject",
@@ -1919,10 +1919,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"examples\".\"status\" = 'captured'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"examples\".\"status\" = 'captured'",
+          "concurrently": false
         },
         "examples_by_label": {
           "name": "examples_by_label",
@@ -1947,48 +1947,48 @@
             }
           ],
           "isUnique": false,
-          "where": "\"examples\".\"status\" = 'captured'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"examples\".\"status\" = 'captured'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "examples_user_id_users_id_fk": {
           "name": "examples_user_id_users_id_fk",
           "tableFrom": "examples",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "examples_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "examples_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "examples",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "examples_user_id_account_id_message_id_messages_user_id_account_id_id_fk": {
           "name": "examples_user_id_account_id_message_id_messages_user_id_account_id_id_fk",
           "tableFrom": "examples",
-          "tableTo": "messages",
           "columnsFrom": ["user_id", "account_id", "message_id"],
+          "tableTo": "messages",
           "columnsTo": ["user_id", "account_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "examples_label": {
           "name": "examples_label",
           "tableFrom": "examples",
-          "tableTo": "labels",
           "columnsFrom": ["user_id", "label_id"],
+          "tableTo": "labels",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2026,15 +2026,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "feedback_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -2105,55 +2105,55 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "feedback_user_id_users_id_fk": {
           "name": "feedback_user_id_users_id_fk",
           "tableFrom": "feedback",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "feedback_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "feedback_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "feedback",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "feedback_user_id_decision_id_decisions_user_id_id_fk": {
           "name": "feedback_user_id_decision_id_decisions_user_id_id_fk",
           "tableFrom": "feedback",
-          "tableTo": "decisions",
           "columnsFrom": ["user_id", "decision_id"],
+          "tableTo": "decisions",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "feedback_label": {
           "name": "feedback_label",
           "tableFrom": "feedback",
-          "tableTo": "labels",
           "columnsFrom": ["user_id", "label_id"],
+          "tableTo": "labels",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "feedback_once": {
           "name": "feedback_once",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "decision_id"]
+          "columns": ["user_id", "decision_id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -2192,15 +2192,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "inbox_runs_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -2299,44 +2299,44 @@
             },
             {
               "expression": "coalesce(\"rule_id\", '')",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"inbox_runs\".\"finished_at\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"inbox_runs\".\"finished_at\" IS NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "inbox_runs_user_id_users_id_fk": {
           "name": "inbox_runs_user_id_users_id_fk",
           "tableFrom": "inbox_runs",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "inbox_runs_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "inbox_runs_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "inbox_runs",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "inbox_runs_own": {
           "name": "inbox_runs_own",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "id"]
+          "columns": ["user_id", "id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -2362,15 +2362,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "label_proposals_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -2468,37 +2468,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "label_proposals_user_id_users_id_fk": {
           "name": "label_proposals_user_id_users_id_fk",
           "tableFrom": "label_proposals",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "label_proposals_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "label_proposals_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "label_proposals",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "label_proposals_own": {
           "name": "label_proposals_own",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "id"]
+          "columns": ["user_id", "id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -2601,11 +2601,11 @@
         "labels_user_id_users_id_fk": {
           "name": "labels_user_id_users_id_fk",
           "tableFrom": "labels",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2655,15 +2655,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "mail_asks_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -2762,37 +2762,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "mail_asks_user_id_users_id_fk": {
           "name": "mail_asks_user_id_users_id_fk",
           "tableFrom": "mail_asks",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mail_asks_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "mail_asks_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "mail_asks",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mail_asks_own": {
           "name": "mail_asks_own",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "id"]
+          "columns": ["user_id", "id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -2912,10 +2912,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"mail_bodies\".\"search\" IS NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"mail_bodies\".\"search\" IS NULL",
+          "concurrently": false
         },
         "mail_bodies_pictures_due": {
           "name": "mail_bodies_pictures_due",
@@ -2934,39 +2934,39 @@
             }
           ],
           "isUnique": false,
-          "where": "\"mail_bodies\".\"pictures_due\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"mail_bodies\".\"pictures_due\"",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "mail_bodies_user_id_users_id_fk": {
           "name": "mail_bodies_user_id_users_id_fk",
           "tableFrom": "mail_bodies",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mail_bodies_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "mail_bodies_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "mail_bodies",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mail_bodies_user_id_account_id_message_id_messages_user_id_account_id_id_fk": {
           "name": "mail_bodies_user_id_account_id_message_id_messages_user_id_account_id_id_fk",
           "tableFrom": "mail_bodies",
-          "tableTo": "messages",
           "columnsFrom": ["user_id", "account_id", "message_id"],
+          "tableTo": "messages",
           "columnsTo": ["user_id", "account_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3069,20 +3069,20 @@
         "mail_copies_user_id_users_id_fk": {
           "name": "mail_copies_user_id_users_id_fk",
           "tableFrom": "mail_copies",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mail_copies_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "mail_copies_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "mail_copies",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3128,15 +3128,15 @@
           "primaryKey": false,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "mailboxes_number_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "history_id": {
@@ -3209,20 +3209,20 @@
         "mailboxes_user_id_users_id_fk": {
           "name": "mailboxes_user_id_users_id_fk",
           "tableFrom": "mailboxes",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "mailboxes_user_id_id_accounts_user_id_id_fk": {
           "name": "mailboxes_user_id_id_accounts_user_id_id_fk",
           "tableFrom": "mailboxes",
-          "tableTo": "accounts",
           "columnsFrom": ["user_id", "id"],
+          "tableTo": "accounts",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3234,8 +3234,8 @@
       "uniqueConstraints": {
         "mailboxes_number_unique": {
           "name": "mailboxes_number_unique",
-          "nullsNotDistinct": false,
-          "columns": ["number"]
+          "columns": ["number"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -3381,9 +3381,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "messages_domain": {
           "name": "messages_domain",
@@ -3402,9 +3402,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "messages_received": {
           "name": "messages_received",
@@ -3423,9 +3423,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "messages_thread": {
           "name": "messages_thread",
@@ -3450,9 +3450,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "messages_inbox": {
           "name": "messages_inbox",
@@ -3471,10 +3471,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"messages\".\"label_ids\" @> '[\"INBOX\"]'::jsonb",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"messages\".\"label_ids\" @> '[\"INBOX\"]'::jsonb",
+          "concurrently": false
         },
         "messages_undecided": {
           "name": "messages_undecided",
@@ -3493,10 +3493,10 @@
             }
           ],
           "isUnique": false,
-          "where": "NOT \"messages\".\"decided\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "NOT \"messages\".\"decided\"",
+          "concurrently": false
         },
         "messages_facts": {
           "name": "messages_facts",
@@ -3509,29 +3509,29 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "gin",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "messages_user_id_users_id_fk": {
           "name": "messages_user_id_users_id_fk",
           "tableFrom": "messages",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "messages_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "messages_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "messages",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3564,15 +3564,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "model_runs_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -3670,9 +3670,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "model_runs_time": {
           "name": "model_runs_time",
@@ -3691,9 +3691,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "model_runs_rule": {
           "name": "model_runs_rule",
@@ -3718,47 +3718,47 @@
             }
           ],
           "isUnique": false,
-          "where": "\"model_runs\".\"rule_id\" IS NOT NULL",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"model_runs\".\"rule_id\" IS NOT NULL",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "model_runs_user_id_users_id_fk": {
           "name": "model_runs_user_id_users_id_fk",
           "tableFrom": "model_runs",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "model_runs_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "model_runs_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "model_runs",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "model_runs_user_id_account_id_message_id_messages_user_id_account_id_id_fk": {
           "name": "model_runs_user_id_account_id_message_id_messages_user_id_account_id_id_fk",
           "tableFrom": "model_runs",
-          "tableTo": "messages",
           "columnsFrom": ["user_id", "account_id", "message_id"],
+          "tableTo": "messages",
           "columnsTo": ["user_id", "account_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "model_runs_own": {
           "name": "model_runs_own",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "id"]
+          "columns": ["user_id", "id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -3809,20 +3809,20 @@
         "muted_threads_user_id_users_id_fk": {
           "name": "muted_threads_user_id_users_id_fk",
           "tableFrom": "muted_threads",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "muted_threads_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "muted_threads_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "muted_threads",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3909,11 +3909,11 @@
         "preferences_user_id_users_id_fk": {
           "name": "preferences_user_id_users_id_fk",
           "tableFrom": "preferences",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3954,15 +3954,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "proposals_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -4033,37 +4033,37 @@
         "proposals_user_id_users_id_fk": {
           "name": "proposals_user_id_users_id_fk",
           "tableFrom": "proposals",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "proposals_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "proposals_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "proposals",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "proposals_label": {
           "name": "proposals_label",
           "tableFrom": "proposals",
-          "tableTo": "labels",
           "columnsFrom": ["user_id", "label_id"],
+          "tableTo": "labels",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "proposals_once": {
           "name": "proposals_once",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "account_id", "conditions"]
+          "columns": ["user_id", "account_id", "conditions"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -4135,29 +4135,29 @@
         "read_bodies_user_id_users_id_fk": {
           "name": "read_bodies_user_id_users_id_fk",
           "tableFrom": "read_bodies",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "read_bodies_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "read_bodies_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "read_bodies",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "read_bodies_user_id_account_id_message_id_messages_user_id_account_id_id_fk": {
           "name": "read_bodies_user_id_account_id_message_id_messages_user_id_account_id_id_fk",
           "tableFrom": "read_bodies",
-          "tableTo": "messages",
           "columnsFrom": ["user_id", "account_id", "message_id"],
+          "tableTo": "messages",
           "columnsTo": ["user_id", "account_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -4190,15 +4190,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "rule_drafts_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "user_id": {
@@ -4297,37 +4297,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "rule_drafts_user_id_users_id_fk": {
           "name": "rule_drafts_user_id_users_id_fk",
           "tableFrom": "rule_drafts",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "rule_drafts_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "rule_drafts_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "rule_drafts",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "rule_drafts_own": {
           "name": "rule_drafts_own",
-          "nullsNotDistinct": false,
-          "columns": ["user_id", "id"]
+          "columns": ["user_id", "id"],
+          "nullsNotDistinct": false
         }
       },
       "policies": {
@@ -4396,29 +4396,29 @@
         "rule_filters_user_id_users_id_fk": {
           "name": "rule_filters_user_id_users_id_fk",
           "tableFrom": "rule_filters",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "rule_filters_user_id_rule_id_rules_user_id_id_fk": {
           "name": "rule_filters_user_id_rule_id_rules_user_id_id_fk",
           "tableFrom": "rule_filters",
-          "tableTo": "rules",
           "columnsFrom": ["user_id", "rule_id"],
+          "tableTo": "rules",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "rule_filters_user_id_account_id_mailboxes_user_id_id_fk": {
           "name": "rule_filters_user_id_account_id_mailboxes_user_id_id_fk",
           "tableFrom": "rule_filters",
-          "tableTo": "mailboxes",
           "columnsFrom": ["user_id", "account_id"],
+          "tableTo": "mailboxes",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -4582,38 +4582,38 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "rules_user_id_users_id_fk": {
           "name": "rules_user_id_users_id_fk",
           "tableFrom": "rules",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "rules_label": {
           "name": "rules_label",
           "tableFrom": "rules",
-          "tableTo": "labels",
           "columnsFrom": ["user_id", "label_id"],
+          "tableTo": "labels",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "rules_when_label": {
           "name": "rules_when_label",
           "tableFrom": "rules",
-          "tableTo": "labels",
           "columnsFrom": ["user_id", "when_label"],
+          "tableTo": "labels",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -4692,11 +4692,11 @@
         "sync_heads_user_id_users_id_fk": {
           "name": "sync_heads_user_id_users_id_fk",
           "tableFrom": "sync_heads",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4749,20 +4749,20 @@
         "upload_pieces_user_id_users_id_fk": {
           "name": "upload_pieces_user_id_users_id_fk",
           "tableFrom": "upload_pieces",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "upload_pieces_user_id_upload_id_uploads_user_id_id_fk": {
           "name": "upload_pieces_user_id_upload_id_uploads_user_id_id_fk",
           "tableFrom": "upload_pieces",
-          "tableTo": "uploads",
           "columnsFrom": ["user_id", "upload_id"],
+          "tableTo": "uploads",
           "columnsTo": ["user_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -4839,20 +4839,20 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "uploads_user_id_users_id_fk": {
           "name": "uploads_user_id_users_id_fk",
           "tableFrom": "uploads",
-          "tableTo": "users",
           "columnsFrom": ["user_id"],
+          "tableTo": "users",
           "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -4885,15 +4885,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "byDefault",
             "name": "users_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "byDefault"
           }
         },
         "owner": {
@@ -4922,10 +4922,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"users\".\"owner\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"users\".\"owner\"",
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -4938,6 +4938,7 @@
   },
   "enums": {},
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {
     "sift_app": {
@@ -4948,7 +4949,6 @@
     }
   },
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

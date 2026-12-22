@@ -5,6 +5,7 @@ import { addMailbox, mailboxSignatures, setSendAs } from '../src/store/accounts.
 import { laterInInbox } from '../src/store/messages.ts';
 import { connectGmail, fakeGoogle, firstAccount, openUserDb, raw } from './fixtures.ts';
 import { ACCOUNT, DAY, HOUR } from './helpers.ts';
+import { memoryEphemeral } from '../src/ephemeral/ephemeral.ts';
 import { parseAddressList } from '../src/triage/features.ts';
 import { type FakeGmail, type GmailMethod, type Mail, RATE_LIMITED } from './google.ts';
 import type { RawMessage } from '../src/gmail/api.ts';
@@ -399,6 +400,25 @@ describe('syncAccount', () => {
     expect(report.added.map((m) => m.messageId)).toEqual(['a', 'b']);
     expect((await firstAccount(db)).historyId).toBe(cursor);
     expect(await raw(db).all('SELECT id FROM messages ORDER BY id')).toEqual([{ id: 'a' }, { id: 'b' }]);
+  });
+
+  it('cut short among messages Gmail no longer has, reads none of them again and reaches the end', async () => {
+    const { api, gmail: box, arrive } = gmail();
+    const db = await synced(box);
+    for (const id of ['g1', 'g2', 'g3']) {
+      arrive(id);
+      box.delete(id, { quietly: true });
+    }
+    arrive('a');
+    const ephemeral = memoryEphemeral();
+    const reads = () => box.requests.flatMap((r) => (r.method === 'users.messages.get' ? [r.id] : []));
+    const started = reads().length;
+    const cutShort = () => (reads().length - started) * 1000;
+    expect(await syncAccount(db, api, await firstAccount(db), cutShort, 1500, ephemeral)).toMatchObject({ unfinished: true });
+    const report = await syncAccount(db, api, await firstAccount(db), () => 0, Infinity, ephemeral);
+    expect(report.added.map((m) => m.messageId)).toEqual(['a']);
+    expect(reads().slice(started)).toEqual(['g1', 'g2', 'g3', 'a']);
+    expect((await firstAccount(db)).historyId).toBe(box.cursor());
   });
 
   it('leaves the cursor alone when the search after an expired cursor fails', async () => {
