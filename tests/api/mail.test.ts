@@ -538,6 +538,14 @@ describe('a press that says what the mail is', () => {
     expect(await examplesOf(me)).toEqual([]);
   });
 
+  it('asks no more whether to leave mail in the inbox once it is archived', async () => {
+    const { me, id } = await placed('everything_else', 'keep');
+    const asked = async () => ((await me.call('GET', '/api/suggestions?kept=1')).body['items'] as { messageId: string }[]).map((s) => s.messageId);
+    expect(await asked()).toContain(id);
+    await archive(me, id);
+    expect(await asked()).not.toContain(id);
+  });
+
   it('records a label that archives on mail marked spam, which is still spam', async () => {
     const { box, me, id } = await placed('receipts');
     await me.call('POST', '/api/mail/change', { accountId: ME, messageIds: [id], change: 'spam' });
