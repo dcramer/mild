@@ -1,8 +1,11 @@
+import { once } from 'node:events';
+import { type IncomingMessage, createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { Sql } from '../src/store/sql.ts';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { reconcile, undo } from '../src/actions/executor.ts';
 import { RETRY_AFTER_MS, unsubscribe } from '../src/actions/unsubscribe.ts';
-import { isPublicAddress } from '../src/actions/public-address.ts';
+import { isPublicAddress, pinnedTo } from '../src/public-address.ts';
 import { messageDetail } from '../src/dashboard/queries/messages.ts';
 import { recordSync } from '../src/store/messages.ts';
 import { getAction, insertPendingAction } from '../src/store/actions.ts';
@@ -189,5 +192,18 @@ describe('isPublicAddress', () => {
       'example.com',
     ])
       expect(isPublicAddress(address), address).toBe(false);
+  });
+});
+
+describe('pinnedTo', () => {
+  it('connects Node to the address that was checked, whatever the name', async () => {
+    const server = createServer((_request, response) => response.end('here')).listen(0, '127.0.0.1');
+    onTestFinished(() => void server.close());
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+    const asked = request(`http://sender.example.com:${port}/`, { lookup: pinnedTo('127.0.0.1') }).end();
+    const [response] = (await once(asked, 'response')) as [IncomingMessage];
+    response.resume();
+    expect(response.statusCode).toBe(200);
   });
 });
