@@ -110,7 +110,7 @@ test.describe('The reader, from Inbox', () => {
     test(`opened from down the list it starts at its top, and its bar stays there as the conversation scrolls, ${where}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto('/inbox');
-      await page.getByRole('row').filter({ hasText: 'Your March bill' }).getByText('Your March bill').first().click();
+      await page.getByRole('row').filter({ hasText: 'Your March bill' }).getByText('Your March bill').filter({ visible: true }).click();
       const open = reader(page);
       const heading = readerHeading(page, 'Your March bill');
       await expect(heading).toBeVisible();

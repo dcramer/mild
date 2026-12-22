@@ -144,6 +144,7 @@ When David corrects you, fix the mistake and add its rule here. If the rule is a
 | What the person says about a message is done in Gmail when they say it, and never waits on a pass or a sync. Sync always gets further than the last time, whatever Gmail's history names | `tests/api/review.test.ts`, `tests/run.test.ts`, `tests/gmail-sync.test.ts` |
 | Refocusing a search keeps its results in view. A pending search shows neither a miss nor a different query’s results. Back restores the list as it was | `e2e/search.spec.ts`, `e2e/phone.spec.ts`, `e2e/inbox-ai.spec.ts` |
 | Once Mild has read a message, nothing reads it from Gmail again; Gmail is asked only to change mail, for mail never recorded, and for counts kept 5 minutes | `tests/read-once.test.ts` |
+| On a desktop the search stays at the top of every list, and over an open message with the reader's bar under it, in one place that never moves, as Gmail's does | `e2e/search.spec.ts`, `e2e/reader.spec.ts` |
 | A search must be obvious from the whole page, not only its box: results open over the dimmed list, and each marks the words it was found by | `e2e/search.spec.ts` |
 | Module boundaries (above) | `no-restricted-imports`, `.oxlintrc.json` |
 | What's stored encrypted is never drawn on the server: `Confidential` to the page, revealed only in the browser | The type checker; `e2e/page.spec.ts` (no decrypted seed value in any screen's HTML); `client-only` in `web/src/lib/reveal.ts`; lint on `src/plain.ts` and template literals. That a new field is `held` is judgment |

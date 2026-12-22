@@ -29,7 +29,8 @@ export const SEARCH_BAR =
  */
 export const SEARCH_STRIP =
   'md:sticky md:top-0 md:z-20 md:-mx-(--page-bleed) md:-mt-[calc(0.75rem+var(--safe-top))] md:bg-background md:px-(--page-bleed) md:pt-[calc(0.75rem+var(--safe-top))] md:transition-colors md:duration-(--motion-layer)';
-export const SEARCH_STRIP_LIT = 'md:z-40 md:bg-(--background-dimmed)';
+/** Over a dimmed page a press beside the search is on the page: it closes the search as one anywhere else on the page does. */
+export const SEARCH_STRIP_LIT = 'md:z-40 md:bg-(--background-dimmed) md:pointer-events-none md:*:pointer-events-auto';
 export const SEARCH_STRIP_TYPING = 'md:group-has-[[type=search]:focus]/list:z-40 md:group-has-[[type=search]:focus]/list:bg-(--background-dimmed)';
 
 /** A search's own line: `lead` in place of its icon (Back), the box, a press to clear it, and `hint`, its key, while it is empty. */
@@ -132,7 +133,7 @@ export function ReaderSearch({ search, onLeave }: { search: FieldSearch; onLeave
       <SearchScrim open={false} blocks onPress={back} />
       <div
         role="search"
-        className={cn(SEARCH_STRIP, SEARCH_STRIP_TYPING, 'md:mb-1')}
+        className={cn(SEARCH_STRIP, SEARCH_STRIP_TYPING, 'md:mb-1 md:group-has-[[type=search]:focus]/list:pointer-events-none md:*:pointer-events-auto')}
         onFocus={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) from.current = event.relatedTarget;
         }}
