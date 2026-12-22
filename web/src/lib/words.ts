@@ -347,7 +347,8 @@ export function happened(d: { carryOut: boolean; outcome: string | null; actionS
 }
 
 /** What an agent the person let in may do. */
-export const AGENT_ACCESS = [
+export const AGENT_DOES = [
   ['read', 'Look'],
   ['change', 'Look and change'],
 ] as const;
+export type AgentDoes = (typeof AGENT_DOES)[number][0];

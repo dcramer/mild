@@ -362,7 +362,7 @@ describe("nobody sees or changes another person's mail", () => {
     const db = await dbOf(ALPHA);
     await raw(db).run(`INSERT INTO uploads (id, about, size, pieces, created_at) VALUES ('up-alpha', 'x', 1, 1, 0)`);
     await raw(db).run(`INSERT INTO drafts (id, account_id, writing, changed_at) VALUES ('d1', ?, 'x', 0)`, ALPHA);
-    const { id: agentId } = await addAgent(db, { client: 'https://agent.example.com/client.json', name: 'Helper', access: 'read', resource: 'x' }, 0);
+    const { id: agentId } = await addAgent(db, { client: 'https://agent.example.com/client.json', name: 'Helper', scopes: ['read'], resource: 'x' }, 0);
     const state = async () =>
       JSON.stringify([
         await agents(db, 0),
@@ -515,7 +515,7 @@ describe("nobody sees or changes another person's mail", () => {
   });
 
   it('lists the agents each person let in to only them', async () => {
-    await addAgent(await dbOf(ALPHA), { client: 'https://agent.example.com/client.json', name: `Agent ${MARK[ALPHA]}`, access: 'read', resource: 'x' }, 2000);
+    await addAgent(await dbOf(ALPHA), { client: 'https://agent.example.com/client.json', name: `Agent ${MARK[ALPHA]}`, scopes: ['read'], resource: 'x' }, 2000);
     expect((await call('GET', '/api/agents', ALPHA_WORK)).text).toContain(MARK[ALPHA]);
     expect((await call('GET', '/api/agents', BRAVO)).body).toEqual({ agents: [] });
     // What one let in can reach is in tests/api/agents.test.ts. Asking and answering name nobody's data, and refuse one that is not who it says.
@@ -527,7 +527,7 @@ describe("nobody sees or changes another person's mail", () => {
       code_challenge_method: 'S256',
     };
     expect((await call('GET', `/api/agents/ask?${new URLSearchParams(ask).toString()}`, BRAVO)).status).toBe(409);
-    expect((await call('POST', '/api/agents/answer', BRAVO, { ask, access: 'read' })).status).toBe(409);
+    expect((await call('POST', '/api/agents/answer', BRAVO, { ask, scopes: ['read'] })).status).toBe(409);
   });
 
   it('lets each person change their own labels, and only their own', async () => {

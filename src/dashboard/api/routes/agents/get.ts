@@ -9,6 +9,6 @@ export default read({
   reply: Agents,
   run: async ({ db, now }) =>
     ok({
-      agents: (await agents(db, now())).map(({ id, name, client, access, added, used }) => ({ id, name, host: new URL(client).hostname, access, added, used })),
+      agents: (await agents(db, now())).map(({ id, name, client, scopes, added, used }) => ({ id, name, host: new URL(client).hostname, scopes, added, used })),
     }),
 });

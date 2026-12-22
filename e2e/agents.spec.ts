@@ -17,10 +17,10 @@ const ASK = new URLSearchParams({
 /** An agent at an address this machine cannot reach: what Mild says of it, and what it is told (tests/api/agents.test.ts has Mild's side). */
 async function asking(page: Page, agent: Partial<AskingAgent> = {}) {
   const told: unknown[] = [];
-  const said: AskingAgent = { name: 'Helper', host: 'agent.example.com', redirect: 'agent.example.com', local: false, wants: 'change', ...agent };
+  const said: AskingAgent = { name: 'Helper', host: 'agent.example.com', redirect: 'agent.example.com', local: false, scopes: ['read', 'change'], ...agent };
   await page.route('**/api/agents/ask?*', (route) => route.fulfill({ json: said }));
   await page.route('**/api/agents/answer', async (route) => {
-    told.push((route.request().postDataJSON() as { access: unknown }).access);
+    told.push((route.request().postDataJSON() as { scopes: unknown }).scopes);
     await route.fulfill({ json: { to: `${BACK}?state=s` } });
   });
   await page.route(`${BACK}*`, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Back</title><h1>Back at Helper</h1>' }));
@@ -36,7 +36,7 @@ test('an agent asking to connect may only look unless the person says more, and 
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
   await page.getByRole('button', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: 'Back at Helper' })).toBeVisible();
-  expect(told).toEqual(['read']);
+  expect(told).toEqual([['read']]);
 
   await page.goto(`/connect?${ASK}`);
   await page.getByRole('radio', { name: /^Look and change/ }).click();
@@ -45,7 +45,7 @@ test('an agent asking to connect may only look unless the person says more, and 
   await page.goto(`/connect?${ASK}`);
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('heading', { name: 'Back at Helper' })).toBeVisible();
-  expect(told).toEqual(['read', 'change', null]);
+  expect(told).toEqual([['read'], ['read', 'change'], null]);
 });
 
 test('someone signed out signs in first, and comes back to what the agent asked', async ({ page }) => {
@@ -55,7 +55,7 @@ test('someone signed out signs in first, and comes back to what the agent asked'
 });
 
 test('Settings has the address an agent connects by, and removes one let in', async ({ page, baseURL }) => {
-  let agents: Agents['agents'] = [{ id: 'a1', name: 'Helper', host: 'agent.example.com', access: 'change', added: 0, used: 0 }];
+  let agents: Agents['agents'] = [{ id: 'a1', name: 'Helper', host: 'agent.example.com', scopes: ['read', 'change'], added: 0, used: 0 }];
   await page.route(/\/api\/agents(\?|$)/, (route) => route.fulfill({ json: { agents } }));
   await page.route('**/api/agents/remove', async (route) => {
     agents = [];

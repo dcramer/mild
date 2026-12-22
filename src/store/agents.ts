@@ -3,8 +3,12 @@ import { DAY_MS } from '../time.ts';
 import { credentials } from './credentials.ts';
 import type { Sql } from './sql.ts';
 
-/** What an agent may do. `read`: look at everything Mild shows the person. `change`: that, and what they could change on the dashboard (docs/mcp.md). */
-export type AgentAccess = 'read' | 'change';
+/**
+ * Every scope there is. `read`: look at everything Mild shows the person. `change`: what they could change on the dashboard,
+ * less what is theirs alone (docs/mcp.md). Each tool names the one it needs (src/dashboard/agents/tools.ts).
+ */
+export const SCOPES = ['read', 'change'] as const;
+export type Scope = (typeof SCOPES)[number];
 
 /** Someone's agent, let in over MCP: kept with their sign-ins, so it is encrypted and goes when they do. Its tokens are never kept. */
 export interface Agent {
@@ -12,7 +16,8 @@ export interface Agent {
   /** Its client id: the address of the document that says who it is. */
   client: string;
   name: string;
-  access: AgentAccess;
+  /** What the person let it do. */
+  scopes: Scope[];
   /** The MCP address its tokens are for. */
   resource: string;
   added: number;
@@ -49,7 +54,7 @@ export async function keepAgent(db: Sql, { id, ...agent }: Agent): Promise<void>
 }
 
 /** Let one in, and drop those gone unused. */
-export async function addAgent(db: Sql, given: Pick<Agent, 'client' | 'name' | 'access' | 'resource'>, now: number): Promise<Agent> {
+export async function addAgent(db: Sql, given: Pick<Agent, 'client' | 'name' | 'scopes' | 'resource'>, now: number): Promise<Agent> {
   const store = await kept(db);
   for (const id of await store.keys()) if (!(await agent(db, id, now))) await store.remove(id);
   const added: Agent = { ...given, id: randomBytes(16).toString('hex'), added: now, used: now, turn: 0 };

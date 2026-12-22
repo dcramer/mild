@@ -9,6 +9,7 @@ import {
   originValidationResponse,
   verifyBearerToken,
 } from '@modelcontextprotocol/server';
+import { SCOPES } from '../../store/agents.ts';
 import { preferences } from '../../store/preferences.ts';
 import { identify, within } from '../../telemetry.ts';
 import type { Context } from '../api/route.ts';
@@ -16,8 +17,8 @@ import { type Answer, runRead, runWrite } from '../api/run.ts';
 import type { Controls } from '../controls.ts';
 import { replied } from '../http.ts';
 import { scopeFor } from '../scope.ts';
-import { SCOPES, resourceOf } from './oauth.ts';
-import { holderOf, scopeOf } from './tokens.ts';
+import { resourceOf } from './oauth.ts';
+import { holderOf } from './tokens.ts';
 import { toolsFor } from './tools.ts';
 
 interface Serving {
@@ -74,7 +75,7 @@ export async function answerMcp(request: Request, issuer: Parameters<typeof hold
     return {
       token,
       clientId: agent.client,
-      scopes: scopeOf(agent.access).split(' '),
+      scopes: agent.scopes,
       expiresAt: Math.floor(expires / 1000),
       resource: new URL(agent.resource),
     };
@@ -84,7 +85,7 @@ export async function answerMcp(request: Request, issuer: Parameters<typeof hold
     authInfo = await verifyBearerToken(request.headers.get('authorization'), { verifier: { verifyAccessToken }, expectedResource: resource });
   } catch (error) {
     if (!(error instanceof OAuthError)) throw error;
-    return bearerAuthChallengeResponse(error, { requiredScopes: SCOPES, resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(resource) });
+    return bearerAuthChallengeResponse(error, { requiredScopes: [...SCOPES], resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(resource) });
   }
   const { agent, person, email, db } = holder!;
   identify({ id: person.id, email });
@@ -107,11 +108,11 @@ export async function answerMcp(request: Request, issuer: Parameters<typeof hold
   const build = () => {
     const server = new McpServer(
       { name: 'mild', title: 'Mild', version: '1' },
-      // What an agent is offered is fixed by its access, so nothing is ever announced.
+      // What an agent is offered is fixed by its scopes, so nothing is ever announced.
       { instructions: `${INSTRUCTIONS}\n\n${mail ? MODE.on : MODE.off}`, capabilities: { tools: { listChanged: false } }, logger: quiet },
     );
-    for (const { name, description, input, ask, access, inbox, route } of toolsFor(agent.access)) {
-      const annotations = { readOnlyHint: access === 'read', openWorldHint: false };
+    for (const { name, description, input, ask, scope, inbox, route } of toolsFor(agent.scopes)) {
+      const annotations = { readOnlyHint: scope === 'read', openWorldHint: false };
       const tool = server.registerTool(name, { description, inputSchema: input, annotations }, async (given: Record<string, unknown>) => {
         const asked = ask ? ask(given) : given;
         // Named by its tool alone: what it was asked with, and its answer, are mail.

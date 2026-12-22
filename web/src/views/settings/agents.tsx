@@ -3,10 +3,10 @@ import { Trash2Icon } from 'lucide-react';
 import { useAction } from '@/components/action.ts';
 import { api } from '@/lib/api/endpoints.ts';
 import { useAgents } from '@/lib/api/reads.ts';
-import { AGENT_ACCESS } from '@/lib/words.ts';
+import { AGENT_DOES } from '@/lib/words.ts';
 import { Ago, Copyable, DeleteButton, SettingRow, SettingsGroup, Sheet } from '@/system';
 
-const does = Object.fromEntries(AGENT_ACCESS);
+const does = Object.fromEntries(AGENT_DOES);
 
 /** The agents the person let use Mild as them, and the address another connects by (docs/mcp.md). */
 export function Agents() {
@@ -22,7 +22,7 @@ export function Agents() {
             title={agent.name}
             note={
               <>
-                {does[agent.access]} · {agent.host} · Last used <Ago at={agent.used} />
+                {does[agent.scopes.includes('change') ? 'change' : 'read']} · {agent.host} · Last used <Ago at={agent.used} />
               </>
             }
           >

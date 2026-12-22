@@ -45,6 +45,8 @@ const document = (over: Record<string, unknown> = {}) => ({
 const serves = (body: unknown, init?: { status?: number; headers?: Record<string, string> }) =>
   fake.also(http.get(AGENT, () => (typeof body === 'string' ? new HttpResponse(body, init) : HttpResponse.json(body as object, init))));
 
+const GIVES = { read: ['read'], change: ['read', 'change'] };
+
 type App = Awaited<ReturnType<typeof start>>;
 const reach =
   (sift: App) =>
@@ -83,7 +85,7 @@ function agentOf(sift: App, { redirect = BACK, legacy = false }: { redirect?: st
   };
   /** Let in by the person in `browser`, and connected. */
   const letIn = async (browser: Browser, access: 'read' | 'change') => {
-    const answer = await browser.call('POST', '/api/agents/answer', { ask: await asks(), access });
+    const answer = await browser.call('POST', '/api/agents/answer', { ask: await asks(), scopes: GIVES[access] });
     expect(answer.status, JSON.stringify(answer.body)).toBe(200);
     await transport().finishAuth(new URL(String(answer.body['to'])).searchParams);
     return await connect();
@@ -117,7 +119,7 @@ const trade = async (sift: App, form: Record<string, string>) => {
   return { status: response.status, body: (await response.json()) as Record<string, string> };
 };
 const codeFor = async (browser: Browser, access: 'read' | 'change' = 'read') => {
-  const { body } = await browser.call('POST', '/api/agents/answer', { ask: ask(), access });
+  const { body } = await browser.call('POST', '/api/agents/answer', { ask: ask(), scopes: GIVES[access] });
   return new URL(String(body['to'])).searchParams.get('code')!;
 };
 const withCode = (code: string, over: Record<string, string> = {}) => ({
@@ -149,11 +151,11 @@ describe('an agent asking to be let in', () => {
     expect(asked).toMatchObject({ client_id: AGENT, redirect_uri: BACK, resource: MCP, scope: 'read change', code_challenge_method: 'S256' });
 
     const shown = await me.call('GET', `/api/agents/ask?${new URLSearchParams(asked).toString()}`);
-    expect(shown.body).toEqual({ name: 'Helper', host: 'agent.example.com', redirect: 'agent.example.com', local: false, wants: 'change' });
+    expect(shown.body).toEqual({ name: 'Helper', host: 'agent.example.com', redirect: 'agent.example.com', local: false, scopes: ['read', 'change'] });
 
     const client = await agent.letIn(me, 'read');
     expect(await use(client, 'get_status')).toMatchObject({ body: { accounts: [{ id: ME }], mail: false } });
-    expect((await me.call('GET', '/api/agents')).body).toMatchObject({ agents: [{ name: 'Helper', host: 'agent.example.com', access: 'read' }] });
+    expect((await me.call('GET', '/api/agents')).body).toMatchObject({ agents: [{ name: 'Helper', host: 'agent.example.com', scopes: ['read'] }] });
   });
 
   it('is answered the same by a client of the protocol before this one', async () => {
@@ -169,12 +171,16 @@ describe('an agent asking to be let in', () => {
 
   it('is offered no more than it asked for', async () => {
     const { me } = await settled();
-    expect((await who(me, { scope: 'read' })).body).toMatchObject({ wants: 'read' });
+    expect((await who(me, { scope: 'read' })).body).toMatchObject({ scopes: ['read'] });
+    expect(await me.call('POST', '/api/agents/answer', { ask: ask({ scope: 'read' }), scopes: ['read', 'change'] })).toMatchObject({
+      status: 409,
+      body: { error: 'Helper did not ask for that.' },
+    });
   });
 
   it('is told no when turned away, and gets no code', async () => {
     const { me } = await settled();
-    const { body } = await me.call('POST', '/api/agents/answer', { ask: ask({ state: 's' }), access: null });
+    const { body } = await me.call('POST', '/api/agents/answer', { ask: ask({ state: 's' }), scopes: null });
     expect(body['to']).toBe(`${BACK}?error=access_denied&state=s&iss=${encodeURIComponent(ORIGIN)}`);
     expect((await me.call('GET', '/api/agents')).body).toEqual({ agents: [] });
   });
@@ -183,7 +189,7 @@ describe('an agent asking to be let in', () => {
     const { me } = await settled();
     for (const redirect_uri of ['https://elsewhere.example.com/callback', `${BACK}/more`, 'http://agent.example.com/callback', 'http://127.0.0.1:1/other']) {
       expect((await who(me, { redirect_uri })).status, redirect_uri).toBe(409);
-      expect((await me.call('POST', '/api/agents/answer', { ask: ask({ redirect_uri }), access: 'read' })).status, redirect_uri).toBe(409);
+      expect((await me.call('POST', '/api/agents/answer', { ask: ask({ redirect_uri }), scopes: ['read'] })).status, redirect_uri).toBe(409);
     }
     expect((await who(me, { resource: 'https://elsewhere.example.com/api/mcp' })).status).toBe(409);
   });
@@ -215,8 +221,8 @@ describe('an agent asking to be let in', () => {
     const adding = await me.call('POST', '/api/keys/add/start', {});
     await me.call('POST', '/api/keys/add', { response: key.create(adding.body['options'] as Record<string, unknown>) });
     vi.setSystemTime(AT + 10 * MINUTE);
-    expect(await me.call('POST', '/api/agents/answer', { ask: ask(), access: 'read' })).toMatchObject({ status: 403, body: { key: 'fresh' } });
-    expect((await me.call('POST', '/api/agents/answer', { ask: ask(), access: null })).status).toBe(200);
+    expect(await me.call('POST', '/api/agents/answer', { ask: ask(), scopes: ['read'] })).toMatchObject({ status: 403, body: { key: 'fresh' } });
+    expect((await me.call('POST', '/api/agents/answer', { ask: ask(), scopes: null })).status).toBe(200);
   });
 });
 

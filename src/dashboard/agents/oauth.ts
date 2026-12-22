@@ -3,7 +3,7 @@ import { type AuthMetadataOptions, oauthMetadataResponse } from '@modelcontextpr
 import { z } from 'zod';
 import type { Ephemeral } from '../../ephemeral/ephemeral.ts';
 import { Refusal } from '../../refusal.ts';
-import type { AgentAccess } from '../../store/agents.ts';
+import { SCOPES, type Scope } from '../../store/agents.ts';
 import { readText } from '../http.ts';
 import { NOSNIFF } from '../policy.ts';
 import type { AgentAsk } from '../types.ts';
@@ -17,7 +17,6 @@ const RESOURCE_METADATA = '/.well-known/oauth-protected-resource';
 export const WELL_KNOWN = new Set([RESOURCE_METADATA, `${RESOURCE_METADATA}${MCP_PATH}`, '/.well-known/oauth-authorization-server']);
 
 export const resourceOf = (origin: string) => `${origin}${MCP_PATH}`;
-export const SCOPES = ['read', 'change'];
 
 /** How an agent finds out where to ask to be let in, by this address of Mild's own. */
 const metadata = (origin: string): AuthMetadataOptions => ({
@@ -30,12 +29,12 @@ const metadata = (origin: string): AuthMetadataOptions => ({
     grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
-    scopes_supported: SCOPES,
+    scopes_supported: [...SCOPES],
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
   },
   resourceServerUrl: new URL(resourceOf(origin)),
-  scopesSupported: SCOPES,
+  scopesSupported: [...SCOPES],
   resourceName: 'Mild',
 });
 
@@ -51,7 +50,7 @@ const codeKey = (code: string) => `agentcode:${createHash('sha256').update(code)
 const CODE_MS = 60_000;
 
 /** What the person allowed, waiting for the agent to come for it with the code. */
-type Allowed = { email: string; person: number; client: string; name: string; access: AgentAccess; resource: string; redirect: string; challenge: string };
+type Allowed = { email: string; person: number; client: string; name: string; scopes: Scope[]; resource: string; redirect: string; challenge: string };
 
 /** Who is asking, once everything about the ask holds. Anything wrong is said to the person, never to an address not yet known to be the client's. */
 export async function askedBy(ephemeral: Ephemeral, origin: string, ask: AgentAsk): Promise<{ client: AgentClient; host: string; local: boolean }> {
@@ -62,24 +61,28 @@ export async function askedBy(ephemeral: Ephemeral, origin: string, ask: AgentAs
   return { client, host, local };
 }
 
+/** The scopes an ask is for: all there are when it names none, and always to look, since nothing can be changed unseen. */
+export const askedFor = ({ scope }: AgentAsk): Scope[] => SCOPES.filter((s) => s === 'read' || scope === undefined || scope.split(' ').includes(s));
+
 /** Where the browser goes next, back to the agent: with a code for what was allowed, or with the refusal. */
 export async function answered(
   ephemeral: Ephemeral,
   origin: string,
   ask: AgentAsk,
   who: { email: string; person: number },
-  access: AgentAccess | null,
+  scopes: Scope[] | null,
 ): Promise<string> {
   const { client } = await askedBy(ephemeral, origin, ask);
+  if (scopes?.some((s) => !askedFor(ask).includes(s))) throw new Refusal(`${client.name} did not ask for that.`);
   const to = new URL(ask.redirect_uri);
-  if (access === null) to.searchParams.set('error', 'access_denied');
+  if (scopes === null) to.searchParams.set('error', 'access_denied');
   else {
     const code = randomBytes(32).toString('base64url');
     const allowed: Allowed = {
       ...who,
       client: client.id,
       name: client.name,
-      access,
+      scopes,
       resource: resourceOf(origin),
       redirect: ask.redirect_uri,
       challenge: ask.code_challenge,
@@ -132,7 +135,7 @@ export async function trade(request: Request, issuer: Parameters<typeof firstTok
   )
     return refuse(400, 'invalid_grant');
   if (data.resource !== undefined && data.resource.replace(/\/$/, '') !== allowed.resource) return refuse(400, 'invalid_target');
-  const { email, person, client, name, access, resource } = allowed;
-  const tokens = await firstTokens(issuer, { email, person }, { client, name, access, resource });
+  const { email, person, client, name, scopes, resource } = allowed;
+  const tokens = await firstTokens(issuer, { email, person }, { client, name, scopes, resource });
   return tokens ? said(200, tokens) : refuse(400, 'invalid_grant');
 }

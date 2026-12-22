@@ -11,9 +11,9 @@ export default write({
   /** Where the browser goes next, back to the agent. */
   reply: z.object({ to: z.string() }),
   touches: self,
-  fresh: (_ctx, { access }) => access !== null,
-  run: async ({ ephemeral, origin, person, signedInAs }, { ask, access }) => {
+  fresh: (_ctx, { scopes }) => scopes !== null,
+  run: async ({ ephemeral, origin, person, signedInAs }, { ask, scopes }) => {
     if (!ephemeral || !person || signedInAs === null) throw new Refusal('Agents need Google sign-in.');
-    return { to: await answered(ephemeral, origin, ask, { email: signedInAs, person: person.id }, access) };
+    return { to: await answered(ephemeral, origin, ask, { email: signedInAs, person: person.id }, scopes) };
   },
 });

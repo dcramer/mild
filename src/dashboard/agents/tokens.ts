@@ -1,5 +1,5 @@
 import { type Ephemeral, holding } from '../../ephemeral/ephemeral.ts';
-import { type Agent, type AgentAccess, addAgent, agent, keepAgent, removeAgent } from '../../store/agents.ts';
+import { type Agent, addAgent, agent, keepAgent, removeAgent } from '../../store/agents.ts';
 import type { People, Person } from '../../store/people.ts';
 import type { Sql } from '../../store/sql.ts';
 import { readClaims, signClaims } from '../session.ts';
@@ -31,15 +31,12 @@ interface Whose {
   person: number;
 }
 
-/** `change` can do all `read` can. */
-export const scopeOf = (access: AgentAccess) => (access === 'change' ? 'read change' : 'read');
-
-const issued = ({ secret, now }: Issuer, whose: Whose, { id, access, resource, turn }: Agent): Tokens => ({
+const issued = ({ secret, now }: Issuer, whose: Whose, { id, scopes, resource, turn }: Agent): Tokens => ({
   access_token: signClaims('agent', { e: whose.email, p: whose.person, g: id, r: resource, x: now() + ACCESS_MS }, secret),
   token_type: 'Bearer',
   expires_in: ACCESS_MS / 1000,
   refresh_token: signClaims('agent-refresh', { e: whose.email, p: whose.person, g: id, n: turn }, secret),
-  scope: scopeOf(access),
+  scope: scopes.join(' '),
 });
 
 /** The person `whose` still names, as for a session: once that mailbox has been removed, or is someone new's, it is no one. */
@@ -50,7 +47,7 @@ async function personOf({ people }: Issuer, { e, p }: Record<string, unknown>): 
 }
 
 /** Let an agent in: its first tokens. Null when whoever allowed it is gone. */
-export async function firstTokens(issuer: Issuer, whose: Whose, given: Pick<Agent, 'client' | 'name' | 'access' | 'resource'>): Promise<Tokens | null> {
+export async function firstTokens(issuer: Issuer, whose: Whose, given: Pick<Agent, 'client' | 'name' | 'scopes' | 'resource'>): Promise<Tokens | null> {
   const found = await personOf(issuer, { e: whose.email, p: whose.person });
   return found && issued(issuer, whose, await addAgent(found.db, given, issuer.now()));
 }

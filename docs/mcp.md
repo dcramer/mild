@@ -19,7 +19,7 @@ Never, whichever is chosen: send, draft or forward mail; turn Mild or Inbox on o
 
 ## The tools
 
-`src/dashboard/agents/tools.ts` lists them; each is one of the dashboard's routes. They follow Inbox, as the screens do:
+`src/dashboard/agents/tools.ts` lists them; each is one of the dashboard's routes, and names its `scope`: `read` (Look) or `change`. `SCOPES` in `src/store/agents.ts` is every scope there is, and an agent is offered only the tools whose scope it was given. They also follow Inbox, as the screens do:
 
 | | Inbox on | Inbox off |
 | --- | --- | --- |

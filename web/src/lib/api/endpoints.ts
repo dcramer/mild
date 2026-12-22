@@ -3,7 +3,6 @@ import { queryClientFor } from './query.ts';
 import { traceHeaders } from '../trace.ts';
 import type {
   AddressSuggestion,
-  AgentAccess,
   Agents,
   AskingAgent,
   DraftSave,
@@ -50,7 +49,6 @@ import type {
 } from '../../../../src/dashboard/types.ts';
 
 export type {
-  AgentAccess,
   Contact,
   ContactPage,
   InboxEstimate,
@@ -318,8 +316,8 @@ export const api = {
   agents: (signal: AbortSignal) => get<Agents>('/api/agents', {}, signal),
   /** Who is asking to be let in, from what its request says (`/connect`'s query). */
   agentAsking: (ask: Record<string, string>, signal: AbortSignal) => get<AskingAgent>('/api/agents/ask', ask, signal),
-  /** Let it in, or with no `access` turn it away: where the browser goes next, back to it. */
-  answerAgent: (ask: Record<string, string>, access: AgentAccess | null) => post<{ to: string }>('/api/agents/answer', { ask, access }),
+  /** Let it in, or with no `scopes` turn it away: where the browser goes next, back to it. */
+  answerAgent: (ask: Record<string, string>, scopes: AskingAgent['scopes'] | null) => post<{ to: string }>('/api/agents/answer', { ask, scopes }),
   removeAgent: (id: string) => post('/api/agents/remove', { id }),
 };
 

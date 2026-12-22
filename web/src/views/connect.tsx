@@ -1,11 +1,11 @@
 'use client';
 import { useState } from 'react';
 import { useAction } from '@/components/action.ts';
-import { type AgentAccess, api } from '@/lib/api/endpoints.ts';
+import { api } from '@/lib/api/endpoints.ts';
 import { useAgentAsking } from '@/lib/api/reads.ts';
 import { useHere } from '@/lib/params.ts';
 import { withKey } from '@/lib/security-key.ts';
-import { AGENT_ACCESS } from '@/lib/words.ts';
+import { AGENT_DOES, type AgentDoes } from '@/lib/words.ts';
 import { Button, ChoiceGroup, Entry, Failure, Loading } from '@/system';
 import { Gate } from '@/views/gate.tsx';
 
@@ -41,14 +41,14 @@ function Nobody() {
   );
 }
 
-const NOTES: Record<AgentAccess, string> = {
+const NOTES: Record<AgentDoes, string> = {
   read: 'Your mail, rules, labels and what Mild did.',
   change: 'It can also answer and archive mail, and change rules and labels. Mail it reads could trick it into a change you never asked for.',
 };
 
 function Asking({ query }: { query: string }) {
   const { data: agent, error } = useAgentAsking(query);
-  const [access, setAccess] = useState<AgentAccess>('read');
+  const [access, setAccess] = useState<AgentDoes>('read');
   const { busy, error: failed, run } = useAction();
   if (!agent)
     return (
@@ -63,9 +63,12 @@ function Asking({ query }: { query: string }) {
         )}
       </Entry>
     );
-  const answer = (given: AgentAccess | null) =>
+  const answer = (given: AgentDoes | null) =>
     run(async () => {
-      const { to } = await withKey(() => api.answerAgent(Object.fromEntries(new URLSearchParams(query)), given), `Connecting ${agent.name}`);
+      const { to } = await withKey(
+        () => api.answerAgent(Object.fromEntries(new URLSearchParams(query)), given && (given === 'change' ? ['read', 'change'] : ['read'])),
+        `Connecting ${agent.name}`,
+      );
       window.location.assign(to);
     });
   return (
@@ -76,8 +79,8 @@ function Asking({ query }: { query: string }) {
         {agent.local ? ', and says it is running on this computer. Mild can’t check that, so connect it only if you just started this yourself.' : '.'}
         {agent.local || agent.redirect === agent.host ? null : ` You go back to ${agent.redirect} next.`}
       </p>
-      {agent.wants === 'change' ? (
-        <ChoiceGroup label="What it can do" value={access} options={AGENT_ACCESS} notes={NOTES} disabled={busy} onChange={(next) => next && setAccess(next)} />
+      {agent.scopes.includes('change') ? (
+        <ChoiceGroup label="What it can do" value={access} options={AGENT_DOES} notes={NOTES} disabled={busy} onChange={(next) => next && setAccess(next)} />
       ) : (
         <p>It can look at your mail, rules, labels and what Mild did, and change nothing.</p>
       )}
