@@ -38,7 +38,7 @@ How the labels are used:
   archive (it leaves the inbox but stays in Gmail and in search), digest, or spam. A label may also mark its
   mail read, and may unsubscribe from the sender's mailing list.
 - Digest takes mail out of the inbox as archive does, and once a day puts one email in the inbox listing
-  it, with what looks worth a look on top. It is the safer choice for mail that is routine but where now and
+  it, with what may not belong on top. It is the safer choice for mail that is routine but where now and
   then one matters: notifications, alerts and reports from services (a failed build among passing ones, a
   payment that did not go through). Archive is for mail the owner never needs to see again.
 - A label can instead keep its mail in the inbox and tag it in Gmail: for a kind of mail the owner asks to
