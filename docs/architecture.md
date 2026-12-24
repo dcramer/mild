@@ -168,10 +168,11 @@ When no rule decides, one model call does. It is not an agent.
 - **It's shown up to six of the person's own answers** (about 1,200 tokens) chosen by how alike the mail is: same sender name, same kind of subject, same sender, same domain, then one of each label. Each is one line of facts, sender, subject and 300 characters.
 - **The email is marked untrusted.** It comes last, every body line starts with `| `, and header text is quoted. The worst an injected email can do is get the wrong label, which can be undone.
 - **Protections, whatever the model says:**
-  - Mail from someone the person has written to isn't archived or marked spam on the model's word, unless the person's own answers already move that sender's mail of that label (at least three messages and 80%).
+  - Mail from someone the person has written to isn't archived or marked spam on the model's word, unless the person's own answers already move that sender's mail of that label (at least three messages and 80%). An out-of-office reply isn't writing to someone, though spam is refused even for one.
+  - Only a Digest label gets more leeway there, since the digest shows a miss the next morning: its 80% is against the sender's mail the person kept, not everything else they moved, and having written to a no-reply address doesn't count. Mail Mild left in the inbox unsure counts as kept.
   - Nor is a reply in a thread the person wrote in, or mail whose conversation has someone they wrote to.
   - `unsure` or an unknown label goes to review.
-- **Its label is carried out only at 0.9 confidence or more** (`SURE`). Below that it waits for the person with the label as the suggestion.
+- **Its label is carried out only at 0.9 confidence or more** (`SURE`). Below that it waits for the person with the label as the suggestion. Leave in inbox is the exception: unsure of it, Mild leaves the mail there without asking, since a wrong guess hides nothing.
 
 ### Providers
 
@@ -290,7 +291,7 @@ Code: `src/actions/unsubscribe.ts`.
 A Digest label archives its mail as it arrives, and once a day Mild puts one message in the person's primary mailbox listing it, with the few their model thinks worth a look on top (`src/work/digest.ts`). It never sends.
 
 - **When:** at the person's digest hour (7:00 by default) in their time zone, plus five minutes. Only while Mild is on and there's mail to list.
-- **What:** one digest per label, covering all their mailboxes since the last one. Only Mild's own carried-out decisions; anything undone or answered since is left out. At most 150 listed.
+- **What:** one digest per label, covering all their mailboxes since the last one. Only Mild's own carried-out decisions; anything undone or answered since is left out. At most 150 lines, a sender's repeats of a subject sharing one. When there are more, the noisiest senders are cut first, so one message from a quiet sender is always listed, and shown to the model, up to 150 senders.
 - **Worth a look:** one model call, shown only sender, subject and time, never a body. Up to five picks with a short reason. A reason with a link or address is dropped. If the call fails, the digest goes without.
 - **Safe to run again:** the digest is recorded before the model or Gmail is asked, and a retry looks for its Message-ID before inserting.
 - **Never triaged.** With Inbox on it's mail like any other in Inbox's reader, drawn as Mild's own.

@@ -209,6 +209,14 @@ describe('runOnce', () => {
     expect(box.asked('users.messages.modify')).toEqual([]);
   });
 
+  it('refuses spam for anyone mail ever went to, an automatic reply too', async () => {
+    await addRule(db, { match: { from: ['news@example.com'] }, disposition: 'spam' }, 'user');
+    box.deliver({ from: ACCOUNT, to: 'news@example.com', labelIds: ['SENT'], headers: { 'Auto-Submitted': 'auto-replied' } }, { quietly: true });
+    await runOnce(await active(true), { ...options(), model: unsureModel });
+    expect((await decisions()).find((d) => d['message_id'] === 'news')).toMatchObject({ disposition: 'spam', outcome: 'skipped' });
+    expect(labelNames('news')).toContain('INBOX');
+  });
+
   it('says when the failure is an expired Google sign-in, which no retry fixes', async () => {
     await signedIn(db, ACCOUNT, 5000 - TESTING_SIGN_IN_MS);
     const token = fake.google.grant(ACCOUNT);

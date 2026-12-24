@@ -27,6 +27,9 @@ export function bulkSignals(headers: Record<string, string>): BulkSignals {
   };
 }
 
+/** Whether a mail program answered by itself (RFC 3834), as an out-of-office reply does. Not other mail a program sent, which a person may have pressed for. */
+export const isAutoReply = (headers: Record<string, string>): boolean => /^\s*auto-replied\b/i.test(headers['auto-submitted'] ?? '');
+
 /** The authserv-id Gmail writes its `Authentication-Results` under. */
 const GMAIL = 'mx.google.com';
 

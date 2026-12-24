@@ -11,7 +11,8 @@ import { listLabels, updateLabel } from '../src/store/labels.ts';
 import { connectGmail, fakeGoogle, openUserDb, raw, fauxModel } from './fixtures.ts';
 import { recordDecision } from '../src/store/decisions.ts';
 import { addRule, listRules } from '../src/store/rules.ts';
-import { contactOf, contacts, domainFacts, rememberCorrespondent, senderFacts } from '../src/store/senders.ts';
+import type { Label } from '../src/triage/types.ts';
+import { cachedCorrespondent, contactOf, contacts, domainFacts, rememberCorrespondent, senderFacts } from '../src/store/senders.ts';
 import { deriveFacts } from '../src/triage/facts.ts';
 import { SYSTEM_PROMPT, VERDICT_TOOL, buildPrompt } from '../src/triage/prompt.ts';
 import { type Evidence, type JudgeFailure, type Verdict, modelStage } from '../src/triage/stages/model.ts';
@@ -63,7 +64,7 @@ describe('model stage', () => {
 
   it("hides mail from someone the user has written to once the owner's own answers move that sender's mail of the label out", async () => {
     const moved = (answers: number, marketing: number) =>
-      evidence({ userHasWritten: true, ownerMoved: { answers, labels: [{ id: 'marketing', messages: marketing }] } });
+      evidence({ userHasWritten: true, ownerMoved: { answers, kept: 0, labels: [{ id: 'marketing', messages: marketing }] } });
     const sure = { label: 'marketing', reason: 'a wine sale', confidence: 0.95 };
     expect(await stage(sure, moved(12, 11)).decide(facts())).toMatchObject({
       disposition: 'archive',
@@ -74,7 +75,11 @@ describe('model stage', () => {
       disposition: 'archive',
     });
     // Too few answers, too many kept, or a label the owner never moved: still held.
-    for (const ev of [moved(2, 2), moved(10, 7), evidence({ userHasWritten: true, ownerMoved: { answers: 5, labels: [{ id: 'newsletter', messages: 5 }] } })])
+    for (const ev of [
+      moved(2, 2),
+      moved(10, 7),
+      evidence({ userHasWritten: true, ownerMoved: { answers: 5, kept: 0, labels: [{ id: 'newsletter', messages: 5 }] } }),
+    ])
       expect(await stage(sure, ev).decide(facts())).toMatchObject({
         disposition: 'review',
         reason: expect.stringContaining('you have written to this sender'),
@@ -86,6 +91,61 @@ describe('model stage', () => {
       disposition: 'review',
       reason: expect.stringContaining('you have written in this thread'),
     });
+  });
+
+  /** Marketing goes to a digest, Newsletters are archived with nothing to show them. */
+  const digesting = (verdict: Verdict, ev: Evidence) =>
+    modelStage({
+      gather: async () => ev,
+      judge: async () => verdict,
+      labels: SAMPLE_LABELS.map((l) => (l.id === 'marketing' ? { ...l, digest: true } : l)),
+    });
+
+  it('weighs a label with a digest against the mail of the sender the owner kept, however much else they moved', async () => {
+    const mixed = (kept: number, marketing = 3) =>
+      evidence({
+        userHasWritten: true,
+        ownerMoved: {
+          answers: 12 + marketing + kept,
+          kept,
+          labels: [
+            { id: 'newsletter', messages: 12 },
+            { id: 'marketing', messages: marketing },
+          ],
+        },
+      });
+    const sure = { label: 'marketing', reason: 'a wine sale', confidence: 0.95 };
+    expect(await digesting(sure, mixed(0)).decide(facts())).toMatchObject({ disposition: 'archive', digest: true });
+    // Twelve newsletters say nothing for the marketing of a sender whose mail is also kept.
+    for (const ev of [mixed(2), mixed(0, 2)]) expect(await digesting(sure, ev).decide(facts())).toMatchObject({ disposition: 'review', labelId: 'marketing' });
+    // With no digest to show a miss, everything else they said counts against it.
+    expect(await stage(sure, mixed(0)).decide(facts())).toMatchObject({ disposition: 'review' });
+  });
+
+  it('lets mail from an address nobody reads into a digest though the owner wrote to it, and never further', async () => {
+    const from = (address: string): Evidence => {
+      const ev = evidence({ userHasWritten: true });
+      return { ...ev, facts: { ...ev.facts, from: { address, domain: 'example.com' } } };
+    };
+    const sure = { label: 'marketing', reason: 'a sale', confidence: 0.95 };
+    for (const address of ['noreply@example.com', 'no-reply@example.com', 'do_not_reply@example.com', 'no-reply-inbox@example.com', 'NoReply+7@example.com'])
+      expect(await digesting(sure, from(address)).decide(facts())).toMatchObject({ disposition: 'archive', digest: true });
+    for (const address of ['notifications@example.com', 'support@example.com', 'reply+token@example.com', 'noreplyman@example.com'])
+      expect(await digesting(sure, from(address)).decide(facts())).toMatchObject({ disposition: 'review' });
+    // Archived with no digest, or spam: held as before. So is a reply in the owner's thread, and what the model is unsure of.
+    for (const label of ['newsletter', 'phishing'])
+      expect(await digesting({ ...sure, label }, from('noreply@example.com')).decide(facts())).toMatchObject({ disposition: 'review', labelId: label });
+    const thread = from('noreply@example.com');
+    expect(await digesting(sure, { ...thread, known: { ...thread.known, ownerInThread: true } }).decide(facts())).toMatchObject({ disposition: 'review' });
+    expect(await digesting({ ...sure, confidence: 0.89 }, thread).decide(facts())).toMatchObject({ disposition: 'review' });
+  });
+
+  it('leaves mail in the inbox without asking when it is unsure of that alone', async () => {
+    const labels: Label[] = [...SAMPLE_LABELS, { id: 'everything_else', name: 'Leave in inbox', description: '', disposition: 'keep' }];
+    const unsure = modelStage({ gather: async () => evidence(), judge: async () => ({ label: 'everything_else', reason: 'r', confidence: 0.75 }), labels });
+    const left = await unsure.decide(facts());
+    expect(left).toMatchObject({ disposition: 'keep', labelId: 'everything_else', confidence: 0.75, reason: 'Leave in inbox: r' });
+    expect(left).not.toHaveProperty('gmailLabel');
   });
 
   it('acts on its word only when sure, and otherwise asks with its label', async () => {
@@ -579,7 +639,35 @@ describe('standing', () => {
     await answer('c', 'keep', 'marketing');
     await answer('d', 'keep', 'everything_else');
     await mail(d, 'e', 'deals@example.com', 'marketing');
-    expect((await senderFacts(d, [ACCOUNT], 'deals@example.com')).moved).toEqual({ answers: 4, labels: [{ id: 'marketing', messages: 2 }] });
+    const moved = async () => (await senderFacts(d, [ACCOUNT], 'deals@example.com')).moved;
+    expect(await moved()).toEqual({ answers: 4, kept: 2, labels: [{ id: 'marketing', messages: 2 }] });
+
+    // Changing their mind about one counts once, as they last said.
+    await raw(d).run(`INSERT INTO decisions (account_id, message_id, decided_at, stage, disposition, subscription, reason)
+      SELECT account_id, message_id, 2, 'rules', 'keep', 'preserve', reason FROM decisions WHERE message_id = 'a' ORDER BY id LIMIT 1`);
+    await raw(d).run(
+      `INSERT INTO feedback (account_id, decision_id, verdict, disposition, label_id, via, created_at)
+      SELECT account_id, max(id), 'wrong', 'keep', 'everything_else', 'dashboard', 2 FROM decisions WHERE message_id = 'a' GROUP BY account_id`,
+    );
+    expect(await moved()).toEqual({ answers: 4, kept: 3, labels: [{ id: 'marketing', messages: 1 }] });
+  });
+
+  it('counts mail Mild left in the inbox unsure, and did not ask about, as kept', async () => {
+    const d = await db();
+    const left = async (id: string, confidence: number) => {
+      await recordSync(d, ACCOUNT, [facts({ messageId: id, from: { address: 'deals@example.com', domain: 'example.com' } })], '2');
+      await recordDecision(d, ACCOUNT, id, {
+        disposition: 'keep',
+        subscription: 'preserve',
+        labelId: 'everything_else',
+        stage: 'model',
+        confidence,
+        reason: 'r',
+      });
+    };
+    await left('unsure', 0.8);
+    await left('sure', 0.95);
+    expect((await senderFacts(d, [ACCOUNT], 'deals@example.com')).moved).toEqual({ answers: 1, kept: 1, labels: [] });
   });
 
   it('takes trust only from a rule of the owner: having written to someone makes them known, not trusted', async () => {
@@ -651,6 +739,52 @@ describe('gatherEvidence', () => {
     expect(first).toMatchObject({ body: 'hello', sender: { messagesSeen: 1, userHasWritten: false, ownerLabels: [] } });
     expect(gmail.asked('users.messages.list')).toHaveLength(1);
     expect(gmail.asked('users.threads.get')).toEqual([]);
+  });
+
+  it('does not take the owner’s automatic replies for writing to a sender, unless there are more than it looked at', async () => {
+    const db = await openUserDb(ACCOUNT);
+    const { api, mailbox, gmail } = connectGmail(fake.google);
+    const sources = { db, api, mailbox, now: () => 1000 };
+    const sent = (to: string, header?: string) =>
+      gmail.deliver({ from: ACCOUNT, to, labelIds: ['SENT'], ...(header ? { headers: { 'Auto-Submitted': header } } : {}) });
+    const wrote = async (address: string) => {
+      const f = facts({ messageId: `from-${address}`, from: { address, domain: 'example.com' } });
+      await recordSync(db, ACCOUNT, [f], '2');
+      return (await gatherEvidence(sources, f)).sender.userHasWritten;
+    };
+    sent('away@example.com', 'auto-replied');
+    sent('away@example.com', 'Auto-Replied; vacation');
+    expect(await wrote('away@example.com')).toBe(false);
+    // Older than the automatic reply, and written by hand.
+    sent('ada@example.com');
+    sent('ada@example.com', 'auto-replied');
+    expect(await wrote('ada@example.com')).toBe(true);
+    // Accepting a meeting is something they did, though a program wrote the mail.
+    sent('meeting@example.com', 'auto-generated');
+    expect(await wrote('meeting@example.com')).toBe(true);
+    for (let i = 0; i < 11; i++) sent('busy@example.com', 'auto-replied');
+    expect(await wrote('busy@example.com')).toBe(true);
+    // A read that fails is not an answer.
+    sent('flaky@example.com', 'auto-replied');
+    const f = facts({ messageId: 'gone', from: { address: 'flaky@example.com', domain: 'example.com' } });
+    await recordSync(db, ACCOUNT, [f], '2');
+    gmail.fail('users.messages.get', RATE_LIMITED, RATE_LIMITED);
+    expect((await gatherEvidence(sources, f)).sender.userHasWritten).toBeNull();
+  });
+
+  it('asks again about a sender the owner was said to have written to before automatic replies were left out', async () => {
+    const db = await openUserDb(ACCOUNT);
+    const { api, mailbox, gmail } = connectGmail(fake.google);
+    await rememberCorrespondent(db, ACCOUNT, 'news@example.com', true, 1000);
+    await raw(db).run('UPDATE correspondents SET by_hand = false');
+    gmail.deliver({ from: ACCOUNT, to: 'news@example.com', labelIds: ['SENT'], headers: { 'Auto-Submitted': 'auto-replied' } });
+    // What cannot ask Gmail still goes by it: a rule Mild made, and unsubscribing.
+    expect(await cachedCorrespondent(db, ACCOUNT, 'news@example.com', 1000)).toBe(true);
+    const f = facts();
+    await recordSync(db, ACCOUNT, [f], '2');
+    gmail.deliver({ id: f.messageId, from: 'news@example.com' });
+    expect((await gatherEvidence({ db, api, mailbox, now: () => 1000 }, f)).sender.userHasWritten).toBe(false);
+    expect(await cachedCorrespondent(db, ACCOUNT, 'news@example.com', 1000)).toBe(false);
   });
 
   it('checks the other senders of the earlier messages of its conversation still in the inbox', async () => {

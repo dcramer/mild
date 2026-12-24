@@ -1,11 +1,12 @@
 import type { Sql } from '../store/sql.ts';
+import { ownerHasWritten } from '../actions/correspondence.ts';
 import type { Mailbox } from '../actions/mailbox.ts';
 import type { GmailApi } from '../gmail/api.ts';
 import type { MessageContent } from '../gmail/body.ts';
 import { mailboxAliases } from '../store/accounts.ts';
 import { earlierSenders, recordFacts, recordedThread } from '../store/messages.ts';
 import { copied } from '../store/copies.ts';
-import { cachedCorrespondent, domainFacts, rememberCorrespondent, senderFacts } from '../store/senders.ts';
+import { domainFacts, senderFacts } from '../store/senders.ts';
 import { answersUnderName } from '../store/examples.ts';
 import { type ThreadFacts, deriveFacts, threadFacts } from '../triage/facts.ts';
 import type { Evidence } from '../triage/stages/model.ts';
@@ -16,7 +17,7 @@ export interface EvidenceSources {
   /** For the message body, read once (`readingOnce`), and a reply's thread when the record does not hold it. */
   api: Pick<GmailApi, 'getContent' | 'getThread'>;
   /** For "has the owner written to this sender". Only read from here. */
-  mailbox: Pick<Mailbox, 'hasSentTo'>;
+  mailbox: Pick<Mailbox, 'hasWrittenTo'>;
   now?: () => number;
 }
 
@@ -45,7 +46,7 @@ export async function gatherEvidence(sources: EvidenceSources, facts: MessageFac
   const known = deriveFacts(facts, { ...content?.facts, ...thread }, await mailboxAliases(db, facts.accountId));
   if (content || thread) await recordFacts(db, facts.accountId, facts.messageId, known);
 
-  const userHasWritten = await ownerHasWritten(sources, facts);
+  const userHasWritten = await writtenTo(sources, facts.accountId, facts.from.address);
   const conversation = await conversationWrittenTo(sources, facts);
   const now = (sources.now ?? Date.now)();
   const sender = await senderFacts(db, [facts.accountId], facts.from.address, now);
@@ -86,27 +87,17 @@ async function threadOf(sources: Pick<EvidenceSources, 'db' | 'api'>, facts: Mes
   return threadFacts(messages ?? [], facts.messageId);
 }
 
-/** Whether the owner has ever written to the sender: the cached answer, or one search of sent mail, remembered. Null if that failed. */
-async function ownerHasWritten(
-  sources: Pick<EvidenceSources, 'db' | 'mailbox' | 'now'>,
-  facts: MessageFacts,
-  address = facts.from.address,
-): Promise<boolean | null> {
-  const { db } = sources;
-  const now = (sources.now ?? Date.now)();
-  const cached = await cachedCorrespondent(db, facts.accountId, address, now);
-  if (cached !== undefined) return cached;
+/** `ownerHasWritten`, or null where Gmail could not say. */
+async function writtenTo(sources: Pick<EvidenceSources, 'db' | 'mailbox' | 'now'>, accountId: string, address: string): Promise<boolean | null> {
   try {
-    const written = await sources.mailbox.hasSentTo(address);
-    await rememberCorrespondent(db, facts.accountId, address, written, now);
-    return written;
+    return await ownerHasWritten(sources, accountId, address, (sources.now ?? Date.now)());
   } catch {
     return null;
   }
 }
 
 /**
- * `ownerHasWritten` for the other senders of the earlier messages of its conversation in the inbox: true for any, null when
+ * `writtenTo` for the other senders of the earlier messages of its conversation in the inbox: true for any, null when
  * one could not be checked, undefined when there are none. The owner's own addresses are theirs, not someone written to.
  */
 async function conversationWrittenTo(sources: Pick<EvidenceSources, 'db' | 'mailbox' | 'now'>, facts: MessageFacts): Promise<boolean | null | undefined> {
@@ -115,7 +106,7 @@ async function conversationWrittenTo(sources: Pick<EvidenceSources, 'db' | 'mail
   if (others.length === 0) return undefined;
   let unknown = false;
   for (const address of others) {
-    const written = await ownerHasWritten(sources, facts, address);
+    const written = await writtenTo(sources, facts.accountId, address);
     if (written) return true;
     if (written === null) unknown = true;
   }

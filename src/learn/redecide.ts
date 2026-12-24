@@ -9,7 +9,7 @@ import { countRuleHit, listRules } from '../store/rules.ts';
 import { cachedCorrespondent } from '../store/senders.ts';
 import { describeRule, rulesStage, settle } from '../triage/stages/rules.ts';
 import type { Rule } from '../triage/rule.ts';
-import { type Decision, type Disposition, type Label, type StageName, SURE, labelled } from '../triage/types.ts';
+import { type Decision, type Disposition, LEAVE_IN_INBOX, type Label, type StageName, SURE, labelled } from '../triage/types.ts';
 import { type Suggestion, pendingSuggestions } from '../store/suggestions.ts';
 import { plain } from '../plain.ts';
 
@@ -262,7 +262,8 @@ async function redecide(db: Sql, accountId: string, now: number, learnedGone: st
         // decision hid the mail: the sender was checked then.
         const outcome = labelled(label);
         const safe = known === false || (known === undefined && hides(base.disposition));
-        const unsure = base.stage === 'model' && (base.confidence ?? 0) < SURE;
+        const leave = label.id === LEAVE_IN_INBOX;
+        const unsure = base.stage === 'model' && (base.confidence ?? 0) < SURE && !leave;
         const held = unsure || (hides(outcome.disposition) && !safe);
         const derived: Decision = {
           ...(held
@@ -274,7 +275,8 @@ async function redecide(db: Sql, accountId: string, now: number, learnedGone: st
             ? `${label.name} is now ${WILL[outcome.disposition]}, but ${unsure ? 'Mild was not sure enough to act on it' : known ? 'you have written to this sender' : 'whether you have written to this sender is not known'}. Before: ${before}`
             : `${label.name} is now ${WILL[outcome.disposition]}. Before: ${before}`,
         };
-        const changed = !same(base, derived);
+        // What Leave in inbox does never changes, so nor does what was decided under it.
+        const changed = !leave && !same(base, derived);
         if (fromRule || changed) next = changed ? derived : { ...derived, reason: base.reason };
         runId = base.runId;
       } else if (base?.labelId) {
