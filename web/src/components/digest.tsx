@@ -180,9 +180,12 @@ function SourceRows({ source, repository, onOpen }: { source: Source; repository
       </Td>
     </>
   );
-  const under = (m: Listed) => (
+  const under = (m: Listed, times: number) => (
     <OnPhone>
-      <span className="w-full truncate pl-5">{lineOf(m, named)}</span>
+      <span className="flex w-full min-w-0 gap-1.5 pl-5">
+        <span className="truncate">{lineOf(m, named)}</span>
+        {times > 1 ? <span className="shrink-0 tabular-nums">×{count(times)}</span> : null}
+      </span>
     </OnPhone>
   );
   const at = (m: Listed) => (
@@ -196,11 +199,12 @@ function SourceRows({ source, repository, onOpen }: { source: Source; repository
         <SourceCell
           title={title}
           address={repository ? null : reveal(newest.from.address)}
+          by={source.by ? reveal(source.by) : null}
           messages={source.count}
           open={folds ? shown : null}
           aside={at(newest)}
         >
-          {shown ? null : under(newest)}
+          {shown ? null : under(newest, 1)}
         </SourceCell>
         {shown ? (
           <>
@@ -215,7 +219,7 @@ function SourceRows({ source, repository, onOpen }: { source: Source; repository
         ? conversations.map((c) => (
             <Tr key={messageKey(c[0])} onOpen={() => onOpen(c[0])} holds={c.map(messageKey)}>
               <PeopleCell people={c.map((m) => ({ address: reveal(m.from.address), name: m.from.name ? reveal(m.from.name) : null }))} aside={at(c[0])}>
-                {under(c[0])}
+                {under(c[0], c.length)}
               </PeopleCell>
               {cells(c[0], c.length, false)}
             </Tr>

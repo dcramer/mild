@@ -820,16 +820,39 @@ test.describe('Inbox', () => {
       expect((await sent).postDataJSON()).toMatchObject({ label: 'notification' });
     });
 
-    test('opens from the link in its email', async ({ page }) => {
-      const digest = await digested(page);
-      await page.route('**/api/digest?*', (route) => route.fulfill({ json: { labelId: 'notification', messageId: digest } }));
-      await page.goto('/?digest=1');
+    /** Opens the digest as the link in its email does. */
+    async function followed(page: Page) {
+      const messageId = await digested(page);
+      const { threads } = await (await page.request.get('/api/mail/threads?q=widgets')).json();
+      const { threadId } = threads.find((t: { messageIds: string[] }) => t.messageIds.includes(messageId));
+      await page.route('**/api/digest?*', (route) => route.fulfill({ json: { labelId: 'notification', messageId, threadId } }));
+      return () => page.goto('/?digest=1');
+    }
+
+    test('opens from the link in its email, as mail of the inbox', async ({ page }) => {
+      await (
+        await followed(page)
+      )();
       await expect(doubted(page, 2)).toBeVisible();
       await param(page, 'digest').toBeNull();
+      await expect(page.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
+    });
+
+    test('is corrected on a phone without opening the message', async ({ page }) => {
+      const follow = await followed(page);
+      await page.setViewportSize(PHONE);
+      await follow();
+      const order = page.getByRole('row').filter({ hasText: 'Your order has shipped' });
+      await choose(order, 'Receipts');
+      await expect(doubted(page, 1)).toBeVisible();
+      await toast(page, 'Your order has shipped').getByRole('button', { name: 'Undo' }).click();
+      await order.getByRole('button', { name: 'Agree: Notifications' }).click();
+      await expect(doubted(page, 1)).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'This week in widgets', level: 1 })).toBeVisible();
     });
 
     test('that Mild holds no copy of opens from its link as its label’s mail', async ({ page }) => {
-      await page.route('**/api/digest?*', (route) => route.fulfill({ json: { labelId: 'notification', messageId: null } }));
+      await page.route('**/api/digest?*', (route) => route.fulfill({ json: { labelId: 'notification', messageId: null, threadId: null } }));
       await page.goto('/?digest=1');
       await path(page).toBe('/activity');
       await param(page, 'label').toBe('notification');

@@ -4,7 +4,7 @@ import { recordSync } from '../src/store/messages.ts';
 import { recordDecision, settleDecision } from '../src/store/decisions.ts';
 import { updateLabel } from '../src/store/labels.ts';
 import { setActive } from '../src/store/preferences.ts';
-import { addRule, listRules } from '../src/store/rules.ts';
+import { addRule, listRules, removeRule } from '../src/store/rules.ts';
 import type { Sql } from '../src/store/sql.ts';
 import type { Store } from '../src/store/store.ts';
 import type { Doubter } from '../src/prompts/digest.ts';
@@ -13,8 +13,8 @@ import { syncAccount, syncWants } from '../src/work/sync.ts';
 import { setMail } from '../src/store/preferences.ts';
 import { digestItems, digestShown } from '../src/store/digests.ts';
 import { placing } from '../src/store/doubts.ts';
-import { exampleKeysOf } from '../src/store/content.ts';
-import { examples, feedback } from '../src/store/query.ts';
+import { digestName, exampleKeysOf, sealJson, sealPart } from '../src/store/content.ts';
+import { examples, feedback, mailBodies } from '../src/store/query.ts';
 import { plain } from '../src/plain.ts';
 import { connectGmail, fakeGoogle, onePerson, raw } from './fixtures.ts';
 import { ACCOUNT, UNSURE, email, facts, HOUR, runOptions } from './helpers.ts';
@@ -384,7 +384,7 @@ describe('a daily digest', () => {
 
 describe('what may not belong in a digest', () => {
   /** What the person said of a decision of Mild's: a label, and what is done with the mail. */
-  const say = async (decision: number, labelId: string, disposition: 'keep' | 'archive', { accountId = ACCOUNT, messageId = '', at = T } = {}) => {
+  const say = async (decision: number, labelId: string, disposition: 'keep' | 'archive' | 'spam', { accountId = ACCOUNT, messageId = '', at = T } = {}) => {
     await db.insert(feedback).values({ accountId, decisionId: decision, verdict: 'right', disposition, labelId, via: 'dashboard', createdAt: at });
     if (messageId)
       await db
@@ -395,12 +395,14 @@ describe('what may not belong in a digest', () => {
   /** A digest's worth, as `sendDigests` reads it. */
   const now = async () => {
     const items = await digestItems(db, 'notification', SEVEN - 24 * HOUR, SEVEN);
-    const { doubts, unsure, sure } = await placing(db, 'notification', items);
+    const { doubts, unsure, sure } = await placing(db, 'notification', items, SEVEN);
+    const of = (decision: number) => items.find((i) => i.decisionId === decision)!.messageId;
     return {
-      doubts: doubts.map((d) => [d.id, d.because, ...(d.labelId ? [d.labelId] : [])]),
+      doubts: doubts.map((d) => [of(d.decision), d.because, ...(d.labelId ? [d.labelId] : [])]),
       unsure: unsure.map((u) => u.item.messageId),
       owner: unsure.map((u) => u.owner),
-      sure: [...sure],
+      sure: [...sure].map(of),
+      otherwise: unsure.flatMap((u) => (u.otherwise ? [of(u.otherwise.decision)] : [])),
     };
   };
   /** A label whose senders come back: `KNOWN_AFTER` of its mail, from four of them. */
@@ -410,10 +412,15 @@ describe('what may not belong in a digest', () => {
 
   it('is never what a rule of the person’s placed, and may be what the model read or a rule Mild made did', async () => {
     const learned = await addRule(db, { match: { from: ['learned@example.com'] }, labelId: 'notification' }, 'learned');
-    await archived('ruled');
+    const theirs = (await listRules(db)).find((r) => r.id !== learned)!.id;
+    const removed = await addRule(db, { match: { from: ['removed@example.com'] }, labelId: 'notification' }, 'user');
+    await archived('ruled', { ruleId: theirs });
     await archived('learned', { from: 'learned@example.com', ruleId: learned });
-    await archived('worded', { from: 'worded@example.com', guessed: true, ruleId: (await listRules(db))[0]!.id });
-    expect(await now()).toMatchObject({ doubts: [], sure: ['ruled'], unsure: ['learned', 'worded'] });
+    await archived('worded', { from: 'worded@example.com', guessed: true, ruleId: theirs });
+    // One they took away may be one that was wrong.
+    await archived('removed', { from: 'removed@example.com', ruleId: removed });
+    await removeRule(db, removed);
+    expect(await now()).toMatchObject({ doubts: [], sure: ['ruled'], unsure: ['learned', 'worded', 'removed'] });
   });
 
   it('is mail from a sender whose last they kept, in the inbox or from Gmail, or said was something else', async () => {
@@ -438,6 +445,52 @@ describe('what may not belong in a digest', () => {
     await say((await archived('b0', { guessed: true }, DAY_BEFORE)).decided, 'everything_else', 'keep');
     for (let i = 1; i <= 4; i++) await archived(`b${i}`, { guessed: true });
     expect(await now()).toMatchObject({ doubts: [], unsure: ['b1', 'b2', 'b3', 'b4'], owner: Array(4).fill('kept their last one in the inbox') });
+
+    // Told nothing, the digest still raises their newest.
+    expect((await now()).otherwise).toHaveLength(1);
+    doubt = async () => ({ failed: 'timeout' });
+    clock = SEVEN + 5 * 60_000;
+    await runWork(store, DIGEST, options(), clock + 60_000);
+    expect(delivered()[0]!.subject).toMatch(/, 1 to check$/);
+  });
+
+  it('is not vouched for by one of the sender’s they marked spam, which keeps its label in Gmail', async () => {
+    const from = { guessed: true, from: 'promo@example.com', subject: 'Deploy 41 finished' };
+    await say((await archived('p0', from, DAY_BEFORE)).decided, 'notification', 'spam', { messageId: 'p0' });
+    await archived('p1', from);
+    expect(await now()).toMatchObject({ doubts: [], sure: [], unsure: ['p1'] });
+  });
+
+  it('is asked of the model once more when the first asking was cut off, and only once', async () => {
+    await archived('g1', { guessed: true });
+    clock = SEVEN + 5 * 60_000;
+    doubt = async () => {
+      throw new Error('cut off');
+    };
+    await runWork(store, DIGEST, options(), clock + 60_000);
+    expect(delivered()).toEqual([]);
+    doubt = async () => ({ picks: [{ item: 1, why: 'Asks for a payment.' }] });
+    await runWork(store, DIGEST, options(), clock + 60_000);
+    expect(delivered()[0]!.text).toContain('Asks for a payment.');
+    expect(await raw(db).get('SELECT error FROM digests')).toEqual({ error: null });
+
+    await archived('g2', { guessed: true, from: 'other@example.com' }, clock + HOUR);
+    clock += 24 * HOUR;
+    asked = 0;
+    doubt = async () => {
+      throw new Error('cut off');
+    };
+    for (let i = 0; i < 3; i++) await runWork(store, DIGEST, options(), clock + 60_000);
+    expect(asked).toBe(2);
+    expect(delivered()).toHaveLength(2);
+  });
+
+  it('is told apart from mail of another mailbox with the same id', async () => {
+    await say((await archived('k0', { guessed: true, from: 'kept@example.com' }, DAY_BEFORE)).decided, 'everything_else', 'keep');
+    const { decided } = await archived('same', { guessed: true, from: 'kept@example.com' });
+    await archived('same', { guessed: true, from: 'other@example.com', account: WORK });
+    const items = await digestItems(db, 'notification', SEVEN - 24 * HOUR, SEVEN);
+    expect((await placing(db, 'notification', items, SEVEN)).doubts.map((d) => d.decision)).toEqual([decided]);
   });
 
   it('is a sender’s first mail under a label whose senders come back, and only the first', async () => {
@@ -456,8 +509,7 @@ describe('what may not belong in a digest', () => {
     expect(await now()).toMatchObject({ doubts: [['n1', 'first']], unsure: ['n2', 's'] });
 
     for (let i = 0; i < 40; i++) await archived(`once${i}`, { guessed: true, from: `once${i}@example.com` }, DAY_BEFORE);
-    // Recorded after the digest's own, so not before it: a digest is held to what came first.
-    expect((await now()).doubts).toEqual([['n1', 'first']]);
+    expect((await now()).doubts).toEqual([]);
   });
 
   it('asks nothing about mail like one of the sender’s they agreed about, and still asks about any other', async () => {
@@ -486,7 +538,25 @@ describe('what may not belong in a digest', () => {
       senders: [{ count: 1, conversations: [[{ messageId: 'b1', subject: 'Run 1 passed' }]] }],
       repositories: [],
     });
+    // The first lines are the message's own, where Inbox keeps them, not those of one with its id in another mailbox.
+    for (const [accountId, text] of [
+      [ACCOUNT, 'Hello, this is new.'],
+      [WORK, 'Not this.'],
+    ] as const) {
+      if (accountId === WORK) await recordSync(db, WORK, [facts({ accountId: WORK, messageId: 'n1', subject: 'Other' })], '3', T);
+      const preview = sealPart(db, accountId, 'n1', 'preview', text);
+      await db.insert(mailBodies).values({ accountId, messageId: 'n1', bodyText: sealPart(db, accountId, 'n1', 'text', text)!, preview, fetchedAt: T });
+    }
+    expect((await shown()).doubtful[0]!.mail.map((m) => m.preview)).toEqual([null, 'Hello, this is new.']);
     expect((await shown((a) => a === ACCOUNT)).doubtful[0]!.mail.map((m) => m.messageId)).toEqual(['n1']);
+
+    // One from before there were doubts, whose picks were worth a look, doubts nothing.
+    const [{ id, highlights } = { id: 0, highlights: '' }] = await raw(db).all<{ id: number; highlights: string }>(
+      'SELECT id, highlights FROM digests ORDER BY id DESC LIMIT 1',
+    );
+    await raw(db).run('UPDATE digests SET highlights = ? WHERE id = ?', sealJson(db, digestName(db, id), [{ id: 'n1', why: 'The only one.' }]), id);
+    expect((await shown()).doubtful).toEqual([]);
+    await raw(db).run('UPDATE digests SET highlights = ? WHERE id = ?', highlights, id);
 
     // Agreed, it belongs with the rest.
     await say(decided, 'notification', 'archive');

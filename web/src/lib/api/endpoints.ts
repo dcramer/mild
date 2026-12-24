@@ -160,7 +160,7 @@ export const api = {
    */
   message: (id: string, signal: AbortSignal, account = '') => get<MessageDetail>('/api/message', account ? { id, account } : { id }, signal),
   /** Where the digest its email's link names is, to open it. */
-  digest: (id: string, signal: AbortSignal) => get<{ labelId: string; messageId: string | null }>('/api/digest', { id }, signal),
+  digest: (id: string, signal: AbortSignal) => get<{ labelId: string; messageId: string | null; threadId: string | null }>('/api/digest', { id }, signal),
   /** Messages by Gmail's id, read ahead of a press that opens one; one the person cannot read is left out. */
   messagesAhead: (ids: readonly string[], signal: AbortSignal) => get<MessagesAhead>('/api/messages', { ids: ids.join(',') }, signal),
   /** One of a message's files, fetched from Gmail through Mild, to save. */

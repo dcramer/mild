@@ -290,6 +290,11 @@ test("a screen's HTML is the same for everyone, so the service worker can keep i
 test.describe('signed out', () => {
   test.use({ signedOut: true });
 
+  test('a digest’s link is where signing in goes back to', async ({ page }) => {
+    await page.goto('/?digest=12');
+    await expect(page.getByRole('link', { name: 'Sign in with Google' })).toHaveAttribute('href', `/auth/login?to=${encodeURIComponent('/?digest=12')}`);
+  });
+
   test('the sign-in page draws the rope over its line', async ({ page }) => {
     await page.goto('/');
     const line = page.getByRole('heading', { name: 'Your inbox, without the pesky salespeople.', level: 1 });

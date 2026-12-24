@@ -68,6 +68,7 @@ describe('what the model is asked about a digest', () => {
           { item: 5, why: 'From billing.example.net' },
           { item: 6, why: 'x'.repeat(141) },
           { item: 7, why: 'Version 2.1 is out' },
+          { item: 8, why: 'Verify at 198.51.100.1/login' },
         ],
       },
       8,
@@ -79,6 +80,7 @@ describe('what the model is asked about a digest', () => {
       { item: 5, why: '' },
       { item: 6, why: '' },
       { item: 7, why: 'Version 2.1 is out' },
+      { item: 8, why: '' },
     ]);
     expect(readDoubts({ picks: [] }, 8)).toEqual([]);
     expect(readDoubts({}, 8)).toBeNull();

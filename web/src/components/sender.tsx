@@ -374,6 +374,7 @@ const SOURCE_CELL = 'max-w-0 md:w-[36%] md:min-w-52';
 export function SourceCell({
   title,
   address,
+  by,
   messages,
   open,
   aside,
@@ -381,6 +382,8 @@ export function SourceCell({
 }: {
   title: string;
   address: string | null;
+  /** Who wrote about the repository, where its name alone does not say. */
+  by: string | null;
   messages: number;
   open: boolean | null;
   aside: ReactNode;
@@ -398,6 +401,11 @@ export function SourceCell({
           )}
           <span className="name min-w-0 truncate">{address === null ? title : <SenderLink address={address}>{title}</SenderLink>}</span>
           {messages > 1 ? <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{count(messages)}</span> : null}
+          {by === null ? null : (
+            <span className="min-w-0 truncate text-sm text-muted-foreground">
+              <SenderLink address={by} />
+            </span>
+          )}
         </span>
         {aside}
       </span>

@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, decisions, eq, examples, feedback, inArray, labels, lt, messages, rules, sql } from './query.ts';
+import { and, asc, count, decisions, eq, examples, feedback, inArray, labels, lt, messages, notInArray, rules, sql } from './query.ts';
 import type { Sql } from './sql.ts';
 import { exampleKeys, openEnvelope } from './content.ts';
 import { ofMessage } from './decisions.ts';
@@ -17,30 +17,34 @@ const KNOWN_AFTER = 20;
 const MOSTLY_ONCE = 0.5;
 
 /** Mail the record cannot say belongs or not, for the model: why Mild placed it, and what the person did with the sender's last. */
-export interface Unsure {
+interface Unsure {
   item: DigestItem;
   placed: string;
   owner?: string;
+  /** What the record says of it, for when the model cannot: on the newest of a sender's too many to raise. */
+  otherwise?: Highlight;
 }
 
 export interface Placing {
   /** What may not belong, from the record alone. */
   doubts: Highlight[];
   unsure: Unsure[];
-  /** Messages placed by the person's own rule, or like one of the sender's they agreed about, with nothing said against. */
-  sure: Set<string>;
+  /** Decisions of the person's own rule, or on mail like one of the sender's they agreed about, with nothing said against. */
+  sure: Set<number>;
 }
 
-type Answer = 'agreed' | 'kept' | 'moved';
-// Moved back to the inbox in Gmail, mail keeps its label: what was done with it says they wanted it there.
-const answerOf = (disposition: string, same: boolean): Answer => (disposition === 'keep' ? 'kept' : same ? 'agreed' : 'moved');
+type Answer = 'agreed' | 'kept' | 'moved' | 'spam';
+// What was done with it comes first: moved back to the inbox or marked spam in Gmail, mail keeps its label.
+const answerOf = (disposition: string, same: boolean): Answer =>
+  disposition === 'keep' ? 'kept' : !same ? 'moved' : disposition === 'spam' ? 'spam' : 'agreed';
 
 /**
- * How well each message of a label's digest is known to belong there. A rule of the person's says so; a rule of Mild's own,
- * and one met by the model's reading (a condition in words, or a label it waits for), do not.
+ * How well each message of a label's digest, which ends at `until`, is known to belong there. A rule of the person's says
+ * so; a rule of Mild's own, one met by the model's reading (a condition in words, or a label it waits for), and one
+ * removed since do not.
  */
-export async function placing(db: Sql, labelId: string, items: readonly DigestItem[]): Promise<Placing> {
-  const sure = new Set<string>();
+export async function placing(db: Sql, labelId: string, items: readonly DigestItem[], until: number): Promise<Placing> {
+  const sure = new Set<number>();
   if (items.length === 0) return { doubts: [], unsure: [], sure };
   const placed = new Map(
     (
@@ -48,7 +52,7 @@ export async function placing(db: Sql, labelId: string, items: readonly DigestIt
         .select({
           id: decisions.id,
           sender: messages.senderHash,
-          byRule: sql<boolean>`${decisions.stage} = 'rules' AND coalesce(${rules.source}, 'user') <> 'learned'`,
+          byRule: sql<boolean>`${decisions.stage} = 'rules' AND coalesce(${rules.source}, 'learned') <> 'learned'`,
         })
         .from(decisions)
         .innerJoin(messages, ofMessage)
@@ -64,7 +68,7 @@ export async function placing(db: Sql, labelId: string, items: readonly DigestIt
   const guessed = items
     .filter((i) => {
       if (!placed.get(i.decisionId)!.byRule) return true;
-      sure.add(i.messageId);
+      sure.add(i.decisionId);
       return false;
     })
     .map((item) => ({ item, sender: placed.get(item.decisionId)!.sender }))
@@ -73,31 +77,46 @@ export async function placing(db: Sql, labelId: string, items: readonly DigestIt
 
   const senders = [...new Set(guessed.map((g) => g.sender))];
   const said = await answersAbout(db, labelId, senders);
-  const before = await placedBefore(db, labelId, Math.min(...items.map((i) => i.decisionId)));
+  const before = await placedBefore(
+    db,
+    labelId,
+    items.map((i) => i.decisionId),
+    until,
+  );
   const perSender = Map.groupBy(guessed, (g) => g.sender);
 
   const doubts: Highlight[] = [];
-  const asked: { item: DigestItem; owner?: string }[] = [];
+  const asked: Omit<Unsure, 'placed'>[] = [];
   const met = new Set<string>();
   for (const { item, sender } of guessed) {
     const answers = said.get(sender) ?? [];
     const last = answers.at(-1);
     const first = !met.has(sender) && !before.senders.has(sender);
     met.add(sender);
-    if (answers.some((a) => a.messageId === item.messageId && a.answer === 'agreed')) sure.add(item.messageId);
-    else if (last && last.answer !== 'agreed') {
-      if (perSender.get(sender)!.length <= FEW)
-        doubts.push({ id: item.messageId, why: '', because: last.answer, ...(last.answer === 'moved' && last.labelId ? { labelId: last.labelId } : {}) });
+    if (answers.some((a) => a.decisionId === item.decisionId && a.answer === 'agreed')) sure.add(item.decisionId);
+    else if (last?.answer === 'kept' || last?.answer === 'moved') {
+      const raised: Highlight = {
+        decision: item.decisionId,
+        why: '',
+        because: last.answer,
+        ...(last.answer === 'moved' && last.labelId ? { labelId: last.labelId } : {}),
+      };
+      const theirs = perSender.get(sender)!;
+      if (theirs.length <= FEW) doubts.push(raised);
       else
-        asked.push({ item, owner: last.answer === 'kept' ? 'kept their last one in the inbox' : `said their last one was ${last.label ?? 'something else'}` });
-    } else if (!last && first && before.known) doubts.push({ id: item.messageId, why: '', because: 'first' });
+        asked.push({
+          item,
+          owner: last.answer === 'kept' ? 'kept their last one in the inbox' : `said their last one was ${last.label ?? 'something else'}`,
+          ...(theirs.reduce((a, b) => (b.item.receivedAt > a.item.receivedAt ? b : a)).item === item ? { otherwise: raised } : {}),
+        });
+    } else if (!last && first && before.known) doubts.push({ decision: item.decisionId, why: '', because: 'first' });
     else {
       const { subjectHash } = exampleKeys(db, {
         from: { address: item.from.address, domain: item.from.address.split('@')[1] ?? '' },
         subject: item.subject,
       });
       const like = subjectHash !== null && answers.some((a) => a.subjectHash === subjectHash);
-      if (like && answers.every((a) => a.answer === 'agreed')) sure.add(item.messageId);
+      if (like && answers.every((a) => a.answer === 'agreed')) sure.add(item.decisionId);
       else asked.push({ item });
     }
   }
@@ -115,6 +134,7 @@ async function answersAbout(db: Sql, labelId: string, senders: readonly string[]
       sender: messages.senderHash,
       accountId: messages.accountId,
       messageId: messages.id,
+      decisionId: feedback.decisionId,
       labelId: feedback.labelId,
       label: labels.name,
       disposition: feedback.disposition,
@@ -134,13 +154,22 @@ async function answersAbout(db: Sql, labelId: string, senders: readonly string[]
   );
 }
 
-/** The senders whose mail Mild gave the label before the digest's first, and whether the label is one whose senders come back. */
-async function placedBefore(db: Sql, labelId: string, decisionId: number): Promise<{ senders: Set<string>; known: boolean }> {
+/** The senders whose mail went in the label's digests before this one, `own`, and whether the label is one whose senders come back. */
+async function placedBefore(db: Sql, labelId: string, own: readonly number[], until: number): Promise<{ senders: Set<string>; known: boolean }> {
   const rows = await db
-    .select({ sender: messages.senderHash, mail: countDistinct(messages.id) })
+    .select({ sender: messages.senderHash, mail: count() })
     .from(decisions)
     .innerJoin(messages, ofMessage)
-    .where(and(eq(decisions.labelId, labelId), eq(decisions.byUser, false), lt(decisions.id, decisionId)))
+    .where(
+      and(
+        eq(decisions.labelId, labelId),
+        eq(decisions.digest, true),
+        eq(decisions.outcome, 'done'),
+        eq(decisions.byUser, false),
+        lt(decisions.decidedAt, until),
+        notInArray(decisions.id, [...own]),
+      ),
+    )
     .groupBy(messages.senderHash);
   const mail = rows.reduce((n, r) => n + r.mail, 0);
   const once = rows.filter((r) => r.mail === 1).length;

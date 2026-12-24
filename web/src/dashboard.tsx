@@ -39,6 +39,7 @@ import { panelOpened } from '@/lib/telemetry.ts';
 import { BarSlot, Loading, LoadingBar, Masthead, Notice, PageFoot, Rail, TabBar, rowHolding, useGoing, useNow, useToast } from '@/system';
 import type * as ReaderModule from '@/views/reader/index.tsx';
 import { Gate } from '@/views/gate.tsx';
+import { failure } from '@/lib/api/client.ts';
 import { useManage, useUsage, useDigestPlace } from '@/lib/api/reads.ts';
 import { usePlan } from '@/lib/prices.ts';
 import { useBadge } from '@/lib/badge.ts';
@@ -143,9 +144,10 @@ export function Dashboard({ addressed = false, children }: { addressed?: boolean
 
 function Signed({ addressed, children }: { addressed: boolean; children: ReactNode }) {
   const [settings] = useParam('settings');
+  const [digest] = useParam('digest');
   useEffect(() => void (settings === '1' && panelOpened('Settings')), [settings]);
   return (
-    <Gate addressed={addressed} opening={<Opening />}>
+    <Gate addressed={addressed} opening={<Opening />} {...(digest ? { back: `/?digest=${encodeURIComponent(digest)}` } : {})}>
       {(signedInAs) => (
         <>
           <SetUp signedInAs={signedInAs} onSettings={openSettings}>
@@ -215,9 +217,9 @@ function useDigestLink(inbox: boolean | null) {
   const { data, error } = useDigestPlace(digest);
   useEffect(() => {
     if (!digest || inbox === null || (inbox && path === '/')) return;
-    if (inbox && data?.messageId) setParams({ digest: '', message: data.messageId });
+    if (inbox && data?.messageId) setParams({ digest: '', message: data.messageId, thread: data.threadId ?? '' });
     else if (data) router.replace(`/activity?label=${encodeURIComponent(data.labelId)}`);
-    else if (error) setParams({ digest: '' });
+    else if (error && failure(error) === 'refused') setParams({ digest: '' });
   }, [digest, inbox, path, data, error, router]);
 }
 

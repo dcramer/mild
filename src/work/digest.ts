@@ -4,6 +4,7 @@ import { newestOfEach } from '../digest/layout.ts';
 import { toRfc822, writeDigest } from '../digest/mail.ts';
 import { knownZone, scheduledBefore } from '../digest/schedule.ts';
 import {
+  ASKING,
   type DigestItem,
   type DigestRecord,
   type Highlight,
@@ -19,7 +20,7 @@ import {
   recordHighlights,
   startDigest,
 } from '../store/digests.ts';
-import { type Unsure, placing } from '../store/doubts.ts';
+import { type Placing, placing } from '../store/doubts.ts';
 import { preferences } from '../store/preferences.ts';
 import type { Sql } from '../store/sql.ts';
 import { invokeAgent, reportError } from '../telemetry.ts';
@@ -99,8 +100,8 @@ export async function sendDigests(deps: DigestDeps): Promise<number> {
     if (items.length === 0) continue;
     // A label's first digest reaches back a day, or to the first of its mail if that is older.
     const from = since ?? Math.min(scheduledBefore(until - 1, hour, zone), ...items.map((i) => i.archivedAt - 1));
-    const { doubts, unsure, sure } = await placing(db, labelId, items);
-    const asks = deps.doubt && unsure.length > 0;
+    const placed = await placing(db, labelId, items, until);
+    const asks = deps.doubt && placed.unsure.length > 0;
     const record = await startDigest(db, {
       labelId,
       accountId: deps.primary,
@@ -108,23 +109,25 @@ export async function sendDigests(deps: DigestDeps): Promise<number> {
       until,
       count: items.length,
       model: asks ? deps.doubt!.model : null,
-      doubts,
+      doubts: asks ? placed.doubts : [...placed.doubts, ...unasked(placed)],
       now: now(),
     });
-    const highlights = asks ? await ask(db, record, unsure, deps.doubt!.ask, zone) : doubts;
-    if (await finish(deps, { ...record, highlights }, zone, { items, sure })) sent++;
+    if (await finish(deps, asks ? { ...record, highlights: await ask(db, record, placed, deps.doubt!.ask, zone) } : record, zone, { items, placed })) sent++;
   }
   return sent;
 }
+
+/** What the record says of the mail left to the model, where the model says nothing. */
+const unasked = ({ unsure }: Placing) => unsure.flatMap((u) => u.otherwise ?? []);
 
 /**
  * What the record doubts, with what the model does of the rest it is `unsure` of, recorded on the digest. A failure is
  * recorded and reported, and the digest goes with the record's alone.
  */
-async function ask(db: Sql, record: DigestRecord, unsure: readonly Unsure[], doubt: Doubter, zone: string): Promise<Highlight[]> {
+async function ask(db: Sql, record: DigestRecord, placed: Placing, doubt: Doubter, zone: string): Promise<Highlight[]> {
   const label = await labelOfDigest(db, record.labelId);
   const clock = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  const shown = newestOfEach(unsure.map(({ item, ...known }) => ({ ...item, ...known })));
+  const shown = newestOfEach(placed.unsure.map(({ item, ...known }) => ({ ...item, ...known })));
   const answer = await invokeAgent('digest', [db.person, record.id], { 'sift.digest': record.id }, () =>
     doubt({
       label: { name: label.name, description: label.description },
@@ -140,12 +143,13 @@ async function ask(db: Sql, record: DigestRecord, unsure: readonly Unsure[], dou
   );
   const usage = answer.usage ? { usage: answer.usage } : {};
   if ('failed' in answer) {
-    await recordHighlights(db, record.id, { error: answer.failed, ...usage });
+    const highlights = [...placed.doubts, ...unasked(placed)];
+    await recordHighlights(db, record.id, { highlights, error: answer.failed, ...usage });
     reportError(new Error(`Checking a digest failed: ${answer.failed}`));
-    return record.highlights;
+    return highlights;
   }
-  const highlights = [...record.highlights, ...answer.picks.map((p) => ({ id: shown[p.item - 1]!.messageId, why: p.why }))];
-  await recordHighlights(db, record.id, { highlights, ...usage });
+  const highlights = [...placed.doubts, ...answer.picks.map((p) => ({ decision: shown[p.item - 1]!.decisionId, why: p.why }))];
+  await recordHighlights(db, record.id, { highlights, error: null, ...usage });
   return highlights;
 }
 
@@ -153,12 +157,7 @@ async function ask(db: Sql, record: DigestRecord, unsure: readonly Unsure[], dou
  * Put a written digest into its mailbox. One whose mail has all been answered or put back since is dropped, unless an
  * earlier try landed in Gmail: dropped, it would no longer be known as Mild's own, and sync would read it as new mail.
  */
-async function finish(
-  deps: DigestDeps,
-  record: DigestRecord,
-  zone: string,
-  known?: { items: readonly DigestItem[]; sure: ReadonlySet<string> },
-): Promise<boolean> {
+async function finish(deps: DigestDeps, record: DigestRecord, zone: string, known?: { items: readonly DigestItem[]; placed: Placing }): Promise<boolean> {
   const { db } = deps;
   const now = deps.now ?? Date.now;
   const items = known?.items ?? (await digestItems(db, record.labelId, record.since, record.until));
@@ -172,22 +171,32 @@ async function finish(
     return true;
   }
   const label = await labelOfDigest(db, record.labelId);
-  const { sure } = known ?? (await placing(db, record.labelId, items));
+  const placed = known?.placed ?? (await placing(db, record.labelId, items, record.until));
+  let { highlights } = record;
+  // Cut off while the model was asked: once more, and only once, or a call that always ends the step would be paid for every minute.
+  if (!known && record.error === ASKING) {
+    await recordHighlights(db, record.id, { highlights: [...placed.doubts, ...unasked(placed)], error: 'cut off twice' });
+    highlights = deps.doubt ? await ask(db, record, placed, deps.doubt.ask, zone) : [...placed.doubts, ...unasked(placed)];
+  }
+  const doubts = await doubtsOf(db, highlights);
   const mail = writeDigest({
     id: record.id,
     label: { id: label.id, name: label.name, gmailLabel: label.gmailLabel },
     mailbox: record.accountId,
     since: record.since,
     until: record.until,
-    entries: items.map((i) => ({
-      mailbox: i.accountId,
-      id: i.messageId,
-      from: i.from,
-      subject: i.subject,
-      receivedAt: i.receivedAt,
-      sure: sure.has(i.messageId),
-    })),
-    doubts: await doubtsOf(db, record.highlights),
+    entries: items.map((i) => {
+      const doubt = doubts.get(i.decisionId);
+      return {
+        accountId: i.accountId,
+        id: i.messageId,
+        from: i.from,
+        subject: i.subject,
+        receivedAt: i.receivedAt,
+        sure: placed.sure.has(i.decisionId),
+        ...(doubt ? { doubt } : {}),
+      };
+    }),
     timeZone: zone,
     ...(deps.dashboard ? { dashboard: deps.dashboard } : {}),
   });

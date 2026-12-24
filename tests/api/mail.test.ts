@@ -278,7 +278,7 @@ describe('reading mail', () => {
     expect((await me.call('GET', `/api/message?id=${digest.id}&account=${WORK}`)).status).toBe(404);
 
     // The link in its email names it by Mild's own id, given before Gmail gave it one: the first of theirs.
-    expect((await me.call('GET', '/api/digest?id=1')).body).toEqual({ labelId: 'receipts', messageId: digest.id });
+    expect((await me.call('GET', '/api/digest?id=1')).body).toEqual({ labelId: 'receipts', messageId: digest.id, threadId: digest.threadId });
     expect((await me.call('GET', '/api/digest?id=999')).status).toBe(404);
   });
 
