@@ -93,7 +93,7 @@ export const outcomeName = (key: string) => OUTCOMES[key] ?? key;
 export const EXPLAIN: Record<ActionKey, string> = {
   keep: 'It stays in the inbox, with its label.',
   archive: 'It leaves the inbox and stays findable under its label.',
-  digest: 'It leaves the inbox, and once a day one email lists it, with anything worth a look on top.',
+  digest: 'It leaves the inbox, and once a day one email lists it, with what may not belong on top.',
   spam: 'It goes to spam. Never for anyone you have written to.',
   block: 'It goes to spam, and so does everything that sender sends afterwards, without being judged again. Only when the message proves who sent it.',
 };
