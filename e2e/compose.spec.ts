@@ -575,6 +575,8 @@ test.describe('with Inbox on', () => {
   test('a press outside slides the composer away once, without it coming back while Back is followed', async ({ page }) => {
     await page.goto('/inbox');
     await expect(inboxRows(page).first()).toBeVisible();
+    // Beside the rail's links: a press on one, though the panel is over it, goes to its section (e2e/sections.spec.ts).
+    const link = await boxOf(sections(page).getByRole('link', { name: 'Archive' }));
     await compose(page).click();
     const writing = composer(page, 'New message');
     await expect(recipients(writing, 'To').input).toBeFocused();
@@ -586,10 +588,9 @@ test.describe('with Inbox on', () => {
         else if (composer.closing) composer.reopened = true;
       }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-open'] });
     `);
-    await page.mouse.click(20, 300);
+    await page.mouse.click(link.x / 2, link.y + link.height / 2);
     await expect(writing).toHaveCount(0);
     await param(page, 'compose').toBeNull();
-    // The press landed on nothing under the panel.
     await path(page).toBe('/inbox');
     await param(page, 'message').toBeNull();
     expect(await page.evaluate('composer')).toEqual({ closing: true, reopened: false });
