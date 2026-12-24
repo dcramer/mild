@@ -2,7 +2,7 @@ import type { Facts } from '../facts.ts';
 import type { Standing } from '../standing.ts';
 import { type RuleHit, describeRule, ruleOutcome } from './rules.ts';
 import type { Shot } from '../fewshot.ts';
-import { type Decision, type Label, type MessageFacts, type Stage, type Unfinished, type Usage, SURE, labelled } from '../types.ts';
+import { type Decision, LEAVE_IN_INBOX, type Label, type MessageFacts, type Stage, type Unfinished, type Usage, SURE, labelled } from '../types.ts';
 
 /** Everything the model is shown about one message. Gathered by deterministic code, never by the model. */
 export interface Evidence {
@@ -19,8 +19,8 @@ export interface Evidence {
     standing?: { standing: Standing; why: string };
     /** What the owner said their earlier mail was, by an answer or a rule, by label id, most first. Never a model's guess. */
     ownerLabels?: { id: string; messages: number }[];
-    /** How many of their earlier messages the owner answered for, and of those, how many under each label they moved out of the inbox. */
-    ownerMoved?: { answers: number; labels: { id: string; messages: number }[] };
+    /** How many of their earlier messages the owner answered for, and of those, how many they kept and how many under each label they moved out of the inbox. */
+    ownerMoved?: { answers: number; kept: number; labels: { id: string; messages: number }[] };
     /** What the owner answered for their earlier mail under this message's sender name, by label id, most first. */
     underName?: { id: string; messages: number }[];
     firstSeenAt?: number | null;
@@ -46,11 +46,20 @@ export const UNSURE = 'unsure';
 const MOVED_AFTER = 3;
 const MOVED_SHARE = 0.8;
 
-/** How many of this sender's messages the owner moved out of the inbox under `labelId`, when that is what they do with its mail; else 0. */
-function ownerMoves(moved: Evidence['sender']['ownerMoved'], labelId: string): number {
+/**
+ * How many of this sender's messages the owner moved out of the inbox under `labelId`, when that is what they do with its
+ * mail; else 0. For a label with a digest, which shows a miss the next morning, that is weighed only against the mail they
+ * kept; for one that hides mail with nothing to show it, against everything else they said too.
+ */
+function ownerMoves(moved: Evidence['sender']['ownerMoved'], labelId: string, digest: boolean): number {
   const n = moved?.labels.find((l) => l.id === labelId)?.messages ?? 0;
-  return n >= MOVED_AFTER && n >= MOVED_SHARE * (moved?.answers ?? 0) ? n : 0;
+  const of = digest ? n + (moved?.kept ?? 0) : (moved?.answers ?? 0);
+  return n >= MOVED_AFTER && n >= MOVED_SHARE * of ? n : 0;
 }
+
+/** An address that says nobody reads what is sent to it. Not `notifications@` or `support@`, which people do write to. */
+const NO_REPLY = /^(?:no|do[-_.]?not)[-_.]?reply(?:[-_.+]|$)/i;
+const nobodyReads = (address: string) => NO_REPLY.test(address.slice(0, address.lastIndexOf('@')));
 
 export interface Verdict {
   /** A label's id, or `unsure`. */
@@ -169,9 +178,11 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
       const outcome = labelled(label);
       const hides = outcome.disposition === 'archive' || outcome.disposition === 'spam';
       // Mail from someone the user has written to is not hidden on a model's word alone (unknown counts as yes),
-      // only where the owner's own answers already move this sender's mail of this label out of the inbox.
-      const written = hides && evidence.sender.userHasWritten !== false;
-      const moves = written ? ownerMoves(evidence.sender.ownerMoved, label.id) : 0;
+      // only where the owner's own answers already move this sender's mail of this label out of the inbox. Having written
+      // to an address nobody reads says nothing, but only a digest, where the mail is seen anyway, goes by that.
+      const digest = outcome.digest ?? false;
+      const written = hides && evidence.sender.userHasWritten !== false && !(digest && nobodyReads(evidence.facts.from.address));
+      const moves = written ? ownerMoves(evidence.sender.ownerMoved, label.id, digest) : 0;
       if (written && moves === 0) {
         const why = evidence.sender.userHasWritten === null ? 'could not check whether you have written to this sender' : 'you have written to this sender';
         return {
@@ -208,7 +219,8 @@ export function modelStage(deps: ModelStageDeps): Stage<Decision | Unfinished> {
         };
       }
 
-      if ((verdict.confidence ?? 0) < SURE)
+      // Unsure, it asks, except about leaving the mail where it is: a wrong guess there hides nothing.
+      if ((verdict.confidence ?? 0) < SURE && label.id !== LEAVE_IN_INBOX)
         return {
           ...base,
           disposition: 'review',

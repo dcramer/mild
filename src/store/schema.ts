@@ -610,6 +610,8 @@ export const correspondents = pgTable(
     addressHash: text('address_hash').notNull(), // keyed hashes, as in `messages`
     domainHash: text('domain_hash').notNull(),
     userHasWritten: boolean('user_has_written').notNull(),
+    /** The check left out automatic replies. A yes from before it did stands until Gmail can be asked again. */
+    byHand: boolean('by_hand').notNull().default(false),
     checkedAt: time('checked_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.accountId, t.addressHash] }), index('correspondents_domain').on(t.accountId, t.domainHash), mailbox(t), own()],

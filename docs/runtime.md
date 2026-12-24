@@ -122,7 +122,7 @@ Each message is read from Gmail at most once of each kind ([AGENTS.md](../AGENTS
 | Whole message | 60 | the model needs the text; every new message with Inbox on |
 | Thread labels | 40 | a reply the model judges, before Inbox has copied the mailbox |
 | A change | 25 | each change Mild makes |
-| Has the owner written to them | 5 | once per sender, cached |
+| Has the owner written to them | 5, and 20 for each sent message looked at, 10 at most (one, unless it was an automatic reply) | once per sender, cached; weekly while the answer is no |
 | History | 2 a page | each look |
 
 **Quota.** 300 messages a day is about 24,000 units (32,000 with Inbox on), 0.3% of the daily allowance. Only copying a mailbox for Inbox uses the whole quota.

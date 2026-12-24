@@ -39,8 +39,47 @@ export interface DigestMail {
   text: string;
 }
 
-/** Past this, the rest are one link to the label in Gmail: a digest is read on a phone. */
+/** Lines past this are one link to the label in Gmail: a digest is read on a phone. */
 export const LISTED = 150;
+
+type Listable = Pick<DigestEntry, 'subject' | 'receivedAt'> & { from: { address: string } };
+
+/** A sender's messages with the same subject share a line. */
+const lineOf = (entry: Listable) => `${entry.from.address.toLowerCase()}\n${entry.subject.trim()}`;
+
+/** A subject without its numbers, so a build's hundred runs are one kind of mail. */
+const kindOf = (subject: string) =>
+  subject
+    .trim()
+    .toLowerCase()
+    .replace(/\S*\d\S*/g, '#');
+
+/**
+ * The newest message of each line a digest has room for, newest first. When there are more, senders take turns, each
+ * giving its newest of every kind of subject before a second of any: the noisiest is cut, never the one message from
+ * someone who seldom writes. Past `LISTED` senders the oldest go.
+ */
+export function listed<T extends Listable>(entries: readonly T[]): T[] {
+  const newest = entries.toSorted((a, b) => b.receivedAt - a.receivedAt);
+  const lines = new Map<string, T>();
+  for (const entry of newest) if (!lines.has(lineOf(entry))) lines.set(lineOf(entry), entry);
+  if (lines.size <= LISTED) return [...lines.values()];
+  const senders = new Map<string, { first: T[]; more: T[]; kinds: Set<string> }>();
+  for (const entry of lines.values()) {
+    const key = entry.from.address.toLowerCase();
+    const sender = senders.get(key) ?? { first: [], more: [], kinds: new Set() };
+    senders.set(key, sender);
+    const kind = kindOf(entry.subject);
+    (sender.kinds.has(kind) ? sender.more : sender.first).push(entry);
+    sender.kinds.add(kind);
+  }
+  const turns = [...senders.values()].flatMap(({ first, more }) => [...first, ...more].map((entry, turn) => ({ entry, turn })));
+  return turns
+    .toSorted((a, b) => a.turn - b.turn || b.entry.receivedAt - a.entry.receivedAt)
+    .slice(0, LISTED)
+    .map(({ entry }) => entry)
+    .toSorted((a, b) => b.receivedAt - a.receivedAt);
+}
 
 /** A day across a clock change is 25 hours. */
 const ONE_DAY = 25 * 3_600_000;
@@ -108,7 +147,12 @@ export function writeDigest(digest: Digest): DigestMail {
     return entry ? [{ entry, why: h.why.trim() }] : [];
   });
   const picked = new Set(highlights.map((h) => h.entry.id));
-  const groups = bySender(entries.slice(0, LISTED).filter((e) => !picked.has(e.id)));
+  const room = new Set(listed(entries).map(lineOf));
+  // A sender's count is all of their mail, also what there was no room to list.
+  const groups = bySender(entries.filter((e) => !picked.has(e.id))).flatMap((group) => {
+    const lines = group.lines.filter((line) => room.has(lineOf(line.newest)));
+    return lines.length > 0 ? [{ ...group, lines }] : [];
+  });
 
   // A window longer than a day (the first digest, or days Mild was off) names every day it holds, and each message its day.
   const oneDay = digest.until - digest.since <= ONE_DAY;
@@ -124,7 +168,7 @@ export function writeDigest(digest: Digest): DigestMail {
       : senders.length <= 3
         ? senders.join(', ')
         : `${senders.slice(0, 3).join(', ')} and ${plural(senders.length - 3, 'other')}`;
-  const more = Math.max(0, entries.length - LISTED);
+  const more = entries.filter((e) => !picked.has(e.id) && !room.has(lineOf(e))).length;
   const stayedOut = entries.length === 1 ? 'This one stayed out of your inbox.' : `These ${entries.length.toLocaleString('en-US')} stayed out of your inbox.`;
   const inMild = digest.dashboard && `${digest.dashboard}/activity?${new URLSearchParams({ label: digest.label.id }).toString()}`;
   // Held to the subject's last word, so a phone never leaves the count on a line alone.

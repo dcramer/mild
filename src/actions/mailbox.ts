@@ -8,8 +8,13 @@ export interface Mailbox {
   modifyLabels(messageId: string, change: { add: string[]; remove: string[] }): Promise<string[]>;
   /** Returns the id of the label, creating it if needed. */
   ensureLabel(name: string): Promise<string>;
-  /** True if the account owner has ever sent mail to this address. */
+  /** True if any mail has ever gone from the account to this address, an automatic reply among it. */
   hasSentTo(address: string): Promise<boolean>;
+  /**
+   * True if the account owner has ever written to this address themselves: not where all that went to it are automatic
+   * replies. `recorded` says which of the sent messages Mild already holds are, so they are not read again.
+   */
+  hasWrittenTo(address: string, recorded: (ids: readonly string[]) => Promise<ReadonlyMap<string, boolean>>): Promise<boolean>;
   /** Returns the provider's filter id. Callers must run `validateFilter` first. */
   createFilter(filter: FilterProposal): Promise<string>;
   /** Resolves when the filter is already gone, too. */

@@ -307,6 +307,22 @@ describe('a daily digest', () => {
     expect(asked).toBe(2);
   });
 
+  it('shows the model the message a noisy day would push out', async () => {
+    boxOf().deliver({ id: 'due', from: 'Fund <notices@fund.example.org>', to: ACCOUNT, subject: 'A payment is due', at: clock - HOUR });
+    await addRule(db, { match: { from: ['notices@fund.example.org'] }, labelId: 'notification' }, 'user');
+    await arrive(ACCOUNT, ...Array.from({ length: 160 }, (_, i): [string, string] => [`b${i}`, `Run ${i} passed`]));
+    let subjects: string[] = [];
+    highlight = async (input) => {
+      subjects = input.lines.map((l) => l.subject);
+      return { picks: [{ item: subjects.indexOf('A payment is due') + 1, why: 'Money is owed.' }] };
+    };
+    clock = SEVEN + 5 * 60_000;
+    await runWork(store, DIGEST, options(), clock + 60_000);
+    expect(subjects).toHaveLength(150);
+    expect(delivered()[0]!.text).toMatch(/WORTH A LOOK\n\nFund: A payment is due\n {2}Money is owed\./);
+    expect(delivered()[0]!.text).toContain('Builds (160)');
+  });
+
   it('is never taken for mail when it arrives', async () => {
     await arrive(ACCOUNT, ['b1', 'Run 1 passed']);
     clock = SEVEN + 5 * 60_000;

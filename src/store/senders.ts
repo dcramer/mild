@@ -14,6 +14,7 @@ import {
   max,
   messages,
   min,
+  notExists,
   or,
   rules,
   sql,
@@ -28,28 +29,38 @@ import { listRules } from './rules.ts';
 import { plain } from '../plain.ts';
 import type { CONTACTS } from './states.ts';
 import { isCurrent, ofMessage } from './decisions.ts';
+import { LEAVE_IN_INBOX, SURE } from '../triage/types.ts';
 import { DAY_MS } from '../time.ts';
 
 const CORRESPONDENT_TTL_MS = 7 * DAY_MS;
 
-/** The cached answer to "has the owner written to this address", or undefined if unknown or stale. A yes never goes stale. */
-export async function cachedCorrespondent(db: Sql, accountId: string, address: string, now: number = Date.now()): Promise<boolean | undefined> {
+/**
+ * The cached answer to "has the owner written to this address", or undefined if unknown or stale. A yes never goes stale,
+ * but one that may rest on automatic replies alone is unknown to a caller that will `ask` Gmail again.
+ */
+export async function cachedCorrespondent(
+  db: Sql,
+  accountId: string,
+  address: string,
+  now: number = Date.now(),
+  { ask = false }: { ask?: boolean } = {},
+): Promise<boolean | undefined> {
   const [row] = await db
-    .select({ userHasWritten: correspondents.userHasWritten, checkedAt: correspondents.checkedAt })
+    .select({ userHasWritten: correspondents.userHasWritten, byHand: correspondents.byHand, checkedAt: correspondents.checkedAt })
     .from(correspondents)
     .where(and(eq(correspondents.accountId, accountId), eq(correspondents.addressHash, hashOf(db, address))));
   if (!row) return undefined;
-  if (row.userHasWritten) return true;
+  if (row.userHasWritten) return ask && !row.byHand ? undefined : true;
   return now - row.checkedAt < CORRESPONDENT_TTL_MS ? false : undefined;
 }
 
 export async function rememberCorrespondent(db: Sql, accountId: string, address: string, userHasWritten: boolean, now: number = Date.now()): Promise<void> {
   await db
     .insert(correspondents)
-    .values({ accountId, ...hashCorrespondent(db, address), userHasWritten, checkedAt: now })
+    .values({ accountId, ...hashCorrespondent(db, address), userHasWritten, byHand: true, checkedAt: now })
     .onConflictDoUpdate({
       target: [correspondents.userId, correspondents.accountId, correspondents.addressHash],
-      set: { userHasWritten: sql`excluded.user_has_written`, checkedAt: sql`excluded.checked_at` },
+      set: { userHasWritten: sql`excluded.user_has_written`, byHand: true, checkedAt: sql`excluded.checked_at` },
     });
 }
 
@@ -111,8 +122,11 @@ export interface SenderFacts {
    * model's guess: what the model is shown of a sender's history, so an early guess is not handed back to it as fact.
    */
   answered: { id: string; messages: number }[];
-  /** How many of their messages the owner answered for, and of those, how many under each label they moved out of the inbox. */
-  moved: { answers: number; labels: { id: string; messages: number }[] };
+  /**
+   * How many of their messages the owner answered for, by their last answer to each, and of those, how many they kept in
+   * the inbox and how many under each label they moved out of it. Mail Mild left there unsure, without asking, counts as kept.
+   */
+  moved: { answers: number; kept: number; labels: { id: string; messages: number }[] };
   /** Share of the mail the owner labelled that got the commonest label. Null with fewer than three labelled. */
   consistency: number | null;
   /** The owner's answers about their mail: Mild right, Mild wrong. */
@@ -169,24 +183,50 @@ async function facts(db: Sql, accounts: readonly string[], who: { address: strin
     )
     .groupBy(theirs)
     .orderBy(desc(count()), asc(theirs));
-  // The owner's answers for this sender's messages, where each said the mail should go.
-  const theirAnswers = and(inArray(feedback.accountId, [...accounts]), eq(column, hash));
-  const [all] = await db
-    .select({ messages: countDistinct(messages.id) })
+  // What the owner last said of each of this sender's messages: an earlier answer they changed does not count.
+  const last = db
+    .select({ decisionId: max(feedback.decisionId).as('last_answered') })
     .from(feedback)
     .innerJoin(decisions, eq(decisions.id, feedback.decisionId))
     .innerJoin(messages, ofMessage)
-    .where(theirAnswers);
+    .where(and(inArray(feedback.accountId, [...accounts]), eq(column, hash)))
+    .groupBy(messages.accountId, messages.id)
+    .as('last');
+  const said = await db
+    .select({ labelId: feedback.labelId, disposition: feedback.disposition, messages: count() })
+    .from(feedback)
+    .innerJoin(last, eq(last.decisionId, feedback.decisionId))
+    .groupBy(feedback.labelId, feedback.disposition);
+  // Mail Mild left in the inbox unsure of it, and did not ask about: left out, a sender whose mail is mixed would look like
+  // one whose mail the owner always moves.
+  const [unasked] = (await db
+    .select({ messages: count() })
+    .from(decisions)
+    .innerJoin(messages, ofMessage)
+    .where(
+      and(
+        inArray(decisions.accountId, [...accounts]),
+        eq(column, hash),
+        eq(decisions.labelId, LEAVE_IN_INBOX),
+        eq(decisions.stage, 'model'),
+        eq(decisions.disposition, 'keep'),
+        sql`coalesce(${decisions.confidence}, 0) < ${SURE}`,
+        isCurrent(db),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(feedback)
+            .where(eq(feedback.decisionId, decisions.id)),
+        ),
+      ),
+    )) as [{ messages: number }];
+  const sum = (rows: typeof said) => rows.reduce((n, r) => n + r.messages, 0);
+  const out = new Map<string, number>();
+  for (const r of said) if (r.labelId && r.disposition !== 'keep') out.set(r.labelId, (out.get(r.labelId) ?? 0) + r.messages);
   const moved = {
-    answers: all?.messages ?? 0,
-    labels: (await db
-      .select({ id: feedback.labelId, messages: countDistinct(messages.id) })
-      .from(feedback)
-      .innerJoin(decisions, eq(decisions.id, feedback.decisionId))
-      .innerJoin(messages, ofMessage)
-      .where(and(theirAnswers, isNotNull(feedback.labelId), inArray(feedback.disposition, ['archive', 'spam'])))
-      .groupBy(feedback.labelId)
-      .orderBy(desc(countDistinct(messages.id)), asc(feedback.labelId))) as SenderFacts['labels'],
+    answers: sum(said) + unasked.messages,
+    kept: sum(said.filter((r) => r.disposition === 'keep')) + unasked.messages,
+    labels: [...out].map(([id, n]) => ({ id, messages: n })).toSorted((x, y) => y.messages - x.messages || x.id.localeCompare(y.id)),
   };
   const [answers] = (await db
     .select({

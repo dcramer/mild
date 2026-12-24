@@ -2,8 +2,12 @@ import { gmail } from '@googleapis/gmail';
 import type { OAuth2Client } from 'google-auth-library';
 import { validateFilter } from '../actions/filters.ts';
 import type { Mailbox } from '../actions/mailbox.ts';
+import { isAutoReply } from '../triage/features.ts';
 import { BEFORE_MILD, calls, isConflict, isNotFound, labelKey } from './call.ts';
 import type { Pace } from './quota.ts';
+
+/** How many sent messages `hasWrittenTo` looks at, 20 units each: someone they write to is settled by the first, almost always. */
+const SENT_LOOKED_AT = 10;
 
 /** Gmail implementation of the Mailbox port. Deliberately has no forward, trash or delete. Calls are paced as `createGmailApi`'s are. */
 export function createGmailMailbox(auth: OAuth2Client, pace: Pace): Mailbox {
@@ -31,6 +35,14 @@ export function createGmailMailbox(auth: OAuth2Client, pace: Pace): Mailbox {
       label.name = name;
     }
     return new Map(labels.flatMap((l) => (l.name && l.id ? [[labelKey(l.name), l.id] as const] : [])));
+  };
+
+  /** What went to `address`, newest first. */
+  const sentTo = async (address: string, maxResults: number) => {
+    // The address goes into a search query, so refuse anything that could change the query's meaning.
+    if (!/^[^\s"'(){}<>:,]+@[^\s"'(){}<>:,]+$/.test(address)) throw new Error('address cannot be searched safely');
+    const data = await call('users.messages.list', 5, () => client.users.messages.list({ userId, q: `in:sent to:${address}`, maxResults }));
+    return { ids: (data.messages ?? []).flatMap((m) => (m.id ? [m.id] : [])), more: data.nextPageToken !== undefined && data.nextPageToken !== null };
   };
 
   return {
@@ -74,10 +86,22 @@ export function createGmailMailbox(auth: OAuth2Client, pace: Pace): Mailbox {
     },
 
     async hasSentTo(address) {
-      // The address goes into a search query, so refuse anything that could change the query's meaning.
-      if (!/^[^\s"'(){}<>:,]+@[^\s"'(){}<>:,]+$/.test(address)) throw new Error('address cannot be searched safely');
-      const data = await call('users.messages.list', 5, () => client.users.messages.list({ userId, q: `in:sent to:${address}`, maxResults: 1 }));
-      return (data.messages ?? []).length > 0;
+      return (await sentTo(address, 1)).ids.length > 0;
+    },
+
+    async hasWrittenTo(address, recorded) {
+      const { ids, more } = await sentTo(address, SENT_LOOKED_AT);
+      const known = ids.length > 0 ? await recorded(ids) : new Map<string, boolean>();
+      if (ids.some((id) => known.get(id) === false)) return true;
+      for (const id of ids.filter((i) => !known.has(i))) {
+        const data = await call('users.messages.get', 20, () =>
+          client.users.messages.get({ userId, id, format: 'metadata', metadataHeaders: ['Auto-Submitted'] }),
+        );
+        const header = data.payload?.headers?.find((h) => h.name?.toLowerCase() === 'auto-submitted')?.value;
+        if (!isAutoReply({ 'auto-submitted': header ?? '' })) return true;
+      }
+      // Past what was looked at there may be something they wrote.
+      return more;
     },
 
     async createFilter(filter) {

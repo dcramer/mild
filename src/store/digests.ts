@@ -106,7 +106,7 @@ type HeldItem = Omit<DigestItem, 'from' | 'subject'> & { from: { address: Confid
 
 /** `digestItems` with what came from mail held, for the page. */
 async function heldItems(db: Sql, labelId: string, since: number, until: number): Promise<HeldItem[]> {
-  const rows = await inWindow(db, labelId, since, until).orderBy(desc(messages.receivedAt));
+  const rows = await inWindow(db, labelId, since, until).orderBy(desc(messages.receivedAt), desc(messages.id));
   return rows.map((r) => {
     const { fromAddress, fromName, subject } = openEnvelope(db, r.accountId, r.messageId, r);
     return {

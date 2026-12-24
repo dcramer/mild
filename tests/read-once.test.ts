@@ -151,6 +151,24 @@ describe('applying a rule to mail already there', () => {
 });
 
 describe('with Inbox on, a message is read once, whole', () => {
+  it('and an automatic reply the record holds is known for one without reading it again', async () => {
+    gmail.gmail.deliver({
+      ...mail('away', 'Me <me@example.org>', { hoursAgo: 30, labels: ['SENT'] }),
+      to: 'news@example.com',
+      headers: { 'Auto-Submitted': 'auto-replied' },
+    });
+    await setMail(db, true, { now: NOW, window: 'year' });
+    await copyMail({ db, api: gmail.api, now: () => NOW }, ACCOUNT);
+    gmail.gmail.deliver(mail('news', 'News <news@example.com>'));
+    await runOnce(
+      db,
+      options(async () => ({ label: 'personal', reason: 'r', confidence: 0.95 })),
+    );
+    expect(await raw(db).get('SELECT user_has_written, by_hand FROM correspondents')).toEqual({ user_has_written: false, by_hand: true });
+    expect(again(gmail.gmail)).toEqual([]);
+    expect(reads(gmail.gmail)).not.toContain('meta:away');
+  });
+
   it('as it arrives, for the model and for Inbox alike, and its conversation is shown from the record', async () => {
     gmail.gmail.deliver(mail('asked', 'Me <me@example.org>', { hoursAgo: 30, labels: ['SENT'] }));
     gmail.gmail.deliver(mail('answer', 'Ada <ada@example.org>', { hoursAgo: 20, thread: 't-asked' }), { quietly: true });

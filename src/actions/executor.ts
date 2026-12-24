@@ -14,8 +14,8 @@ import {
   standingAlongside,
 } from '../store/actions.ts';
 import { earlierInInbox, recordGone, recordLabels } from '../store/messages.ts';
-import { cachedCorrespondent, rememberCorrespondent } from '../store/senders.ts';
 import { rememberLabelName } from '../store/accounts.ts';
+import { ownerHasWritten } from './correspondence.ts';
 import type { Mailbox } from './mailbox.ts';
 import { Refusal } from '../refusal.ts';
 import { reportError, traced } from '../telemetry.ts';
@@ -186,7 +186,7 @@ export async function archiveEarlier(deps: ActionDeps, accountId: string, messag
   let archived = 0;
   for (const earlier of await earlierInInbox(deps.db, accountId, messageId)) {
     try {
-      if (await hasWritten(deps, accountId, earlier.fromAddress)) continue;
+      if (await ownerHasWritten(deps, accountId, earlier.fromAddress, clock(deps))) continue;
       const current = await labelsNow(deps, accountId, earlier.id);
       if (!current?.includes('INBOX')) continue;
       const outcome = await applyChange(deps, { accountId, messageId: earlier.id, type: 'archive', alongside: actionId }, current, {
@@ -200,14 +200,6 @@ export async function archiveEarlier(deps: ActionDeps, accountId: string, messag
     }
   }
   return archived;
-}
-
-async function hasWritten(deps: ActionDeps, accountId: string, address: string): Promise<boolean> {
-  const cached = await cachedCorrespondent(deps.db, accountId, address, clock(deps));
-  if (cached !== undefined) return cached;
-  const written = await deps.mailbox.hasSentTo(address);
-  await rememberCorrespondent(deps.db, accountId, address, written, clock(deps));
-  return written;
 }
 
 /** What the person can do to mail in their inbox from Inbox, and the change in Gmail each is. */
@@ -232,7 +224,7 @@ export async function press(deps: ActionDeps, accountId: string, messageId: stri
   return await applyChange(deps, { accountId, messageId, type: what }, current, { add: [...add], remove: [...remove] });
 }
 
-/** Spam is the costliest mistake, so every doubt refuses: unknown sender, failed lookup, or any prior correspondence. */
+/** Spam is the costliest mistake, so every doubt refuses: unknown sender, failed lookup, or any mail sent to them, even an automatic reply. */
 async function spamRefusal(deps: ActionDeps, accountId: string, messageId: string): Promise<string | null> {
   const [row] = await deps.db
     .select({ headers: messages.headers })

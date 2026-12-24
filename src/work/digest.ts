@@ -1,6 +1,6 @@
 import { putDigest } from '../actions/digest.ts';
 import type { Mailbox } from '../actions/mailbox.ts';
-import { LISTED, toRfc822, writeDigest } from '../digest/mail.ts';
+import { listed, toRfc822, writeDigest } from '../digest/mail.ts';
 import { knownZone, scheduledBefore } from '../digest/schedule.ts';
 import {
   type DigestItem,
@@ -115,7 +115,7 @@ export async function sendDigests(deps: DigestDeps): Promise<number> {
 async function pick(db: Sql, record: DigestRecord, items: readonly DigestItem[], highlight: Highlighter, zone: string): Promise<Highlight[]> {
   const label = await labelOfDigest(db, record.labelId);
   const clock = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  const shown = items.slice(0, LISTED);
+  const shown = listed(items);
   const answer = await invokeAgent('digest', [db.person, record.id], { 'sift.digest': record.id }, () =>
     highlight({
       label: { name: label.name, description: label.description },

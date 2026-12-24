@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Digest, type DigestEntry, LISTED, toRfc822, writeDigest } from '../src/digest/mail.ts';
+import { type Digest, type DigestEntry, LISTED, listed, toRfc822, writeDigest } from '../src/digest/mail.ts';
 import { HOUR } from './helpers.ts';
 
 const until = Date.UTC(2026, 10, 18, 15, 0);
@@ -125,6 +125,33 @@ describe('writeDigest', () => {
     expect(text).not.toContain(`Run ${LISTED}\n`);
     expect(text).toContain('12 more in Gmail');
     expect(text).toContain('https://mail.google.com/mail/u/me%40example.org/#label/mild%2Fnotifications');
+  });
+
+  it('cuts the noisiest sender first, never the one message from a quiet one or the odd one out', () => {
+    const quiet = Array.from({ length: 20 }, (_, i) => entry(`q${i}`, 23, 'Your statement', { address: `billing@s${i}.example.com` }));
+    const noisy = Array.from({ length: LISTED + 40 }, (_, i) => entry(`n${i}`, i / 100, `Run ${i} passed`));
+    const odd = entry('odd', 22, 'Your payment is overdue');
+    const entries = [...noisy, ...quiet, odd];
+    const shown = listed(entries);
+    expect(shown).toHaveLength(LISTED);
+    expect(shown.filter((e) => e.id.startsWith('q'))).toHaveLength(20);
+    expect(shown).toContain(odd);
+    expect(shown.map((e) => e.receivedAt)).toEqual(shown.map((e) => e.receivedAt).toSorted((a, b) => b - a));
+
+    const { text } = writeDigest(digest({ entries }));
+    expect(text).toContain('Your payment is overdue');
+    expect(text).toContain('billing@s19.example.com (1)');
+    // Its count is all it sent, not what there was room for.
+    expect(text).toContain(`Builds (${LISTED + 41})`);
+    expect(text).toContain('61 more in Gmail');
+  });
+
+  it('gives a subject that repeats one line, however often it came', () => {
+    const same = Array.from({ length: 300 }, (_, i) => entry(`s${i}`, i / 100, 'Deployed'));
+    const { text } = writeDigest(digest({ entries: [...same, entry('late', 23, 'Deploy failed')] }));
+    expect(text).toContain('Deployed\u00a0×300');
+    expect(text).toContain('Deploy failed');
+    expect(text).not.toContain('more in Gmail');
   });
 
   it('links back to Mild only when it knows its address', () => {

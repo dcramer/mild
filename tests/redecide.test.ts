@@ -24,7 +24,7 @@ vi.mock('../src/store/senders.ts', async (actual) => {
   const real = await actual<typeof Senders>();
   return {
     ...real,
-    cachedCorrespondent: async (on: Sql, ...rest: [string, string, number?]) => {
+    cachedCorrespondent: async (on: Sql, ...rest: [string, string, number?, { ask?: boolean }?]) => {
       const run = meanwhile;
       meanwhile = null;
       await run?.(on);
@@ -338,6 +338,19 @@ describe("when a label's outcome changes", () => {
       label_id: 'marketing',
       reason: 'Marketing is now archived, but Mild was not sure enough to act on it. Before: Marketing: a sale',
     });
+  });
+
+  it('leaves in the inbox, unasked, what the model was unsure belonged there', async () => {
+    const left = await decided('ada@example.org', { disposition: 'keep', labelId: 'everything_else', confidence: 0.75, reason: 'Leave in inbox: a note' });
+    await updateLabel(db, 'marketing', { disposition: 'spam' });
+    expect((await redecideWaiting(db, ACCOUNT)).recorded).toBe(0);
+    // A rule that decided it, once gone, gives it back as it was.
+    const rule = await addRule(db, { match: { from: ['ada@example.org'] }, labelId: 'marketing' }, 'user');
+    await redecideWaiting(db, ACCOUNT);
+    expect(await current(left)).toMatchObject({ label_id: 'marketing', rule_id: rule });
+    await removeRule(db, rule);
+    await redecideWaiting(db, ACCOUNT);
+    expect(await current(left)).toMatchObject({ disposition: 'keep', label_id: 'everything_else', reason: 'Leave in inbox: a note' });
   });
 
   it('leaves mail Mild could not place alone', async () => {
