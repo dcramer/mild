@@ -151,7 +151,7 @@ describe('an agent asking to be let in', () => {
     expect(asked).toMatchObject({ client_id: AGENT, redirect_uri: BACK, resource: MCP, scope: 'read change', code_challenge_method: 'S256' });
 
     const shown = await me.call('GET', `/api/agents/ask?${new URLSearchParams(asked).toString()}`);
-    expect(shown.body).toEqual({ name: 'Helper', host: 'agent.example.com', redirect: 'agent.example.com', local: false, scopes: ['read', 'change'] });
+    expect(shown.body).toEqual({ name: 'Helper', host: 'agent.example.com', redirect: 'agent.example.com', local: false });
 
     const client = await agent.letIn(me, 'read');
     expect(await use(client, 'get_status')).toMatchObject({ body: { accounts: [{ id: ME }], mail: false } });
@@ -169,13 +169,12 @@ describe('an agent asking to be let in', () => {
     expect((await who(me, { redirect_uri: HERE })).body).toMatchObject({ redirect: '127.0.0.1', local: true });
   });
 
-  it('is offered no more than it asked for', async () => {
-    const { me } = await settled();
-    expect((await who(me, { scope: 'read' })).body).toMatchObject({ scopes: ['read'] });
-    expect(await me.call('POST', '/api/agents/answer', { ask: ask({ scope: 'read' }), scopes: ['read', 'change'] })).toMatchObject({
-      status: 409,
-      body: { error: 'Helper did not ask for that.' },
-    });
+  it('may be let change things though it asked only to look, and its tokens say so', async () => {
+    const { sift, me } = await settled();
+    const { body } = await me.call('POST', '/api/agents/answer', { ask: ask({ scope: 'read' }), scopes: ['read', 'change'] });
+    const code = new URL(String(body['to'])).searchParams.get('code')!;
+    expect(await trade(sift, withCode(code))).toMatchObject({ status: 200, body: { scope: 'read change' } });
+    expect((await me.call('GET', '/api/agents')).body).toMatchObject({ agents: [{ scopes: ['read', 'change'] }] });
   });
 
   it('is told no when turned away, and gets no code', async () => {
@@ -278,6 +277,14 @@ describe('an agent’s tokens', () => {
     expect(await trade(sift, refresh(body['refresh_token']!))).toMatchObject({ status: 400 });
   });
 
+  it('are not renewed for an agent removed at the same moment', async () => {
+    const { sift, me } = await settled();
+    const { body } = await trade(sift, withCode(await codeFor(me)));
+    const [{ id }] = (await me.call('GET', '/api/agents')).body['agents'] as [{ id: string }];
+    await Promise.all([trade(sift, refresh(body['refresh_token']!)), me.call('POST', '/api/agents/remove', { id })]);
+    expect((await me.call('GET', '/api/agents')).body).toEqual({ agents: [] });
+  });
+
   it('are the only way in: not a session, not a page elsewhere, not another kind of token', async () => {
     const { sift, me } = await settled();
     const { body } = await trade(sift, withCode(await codeFor(me)));
@@ -348,6 +355,7 @@ describe('what an agent can do', () => {
     const client = await agentOf(sift).letIn(me, 'read');
     const { tools } = await client.listTools();
     expect(tools.filter((tool) => tool.annotations?.readOnlyHint !== true)).toEqual([]);
+    expect(client.getInstructions()).toContain('You can only look');
     await expect(use(client, 'add_rule', { match: { from: ['x@example.com'] }, disposition: 'archive' })).rejects.toThrow(/not found/);
     expect((await me.call('GET', '/api/rules')).body).toMatchObject({ rules: [] });
   });

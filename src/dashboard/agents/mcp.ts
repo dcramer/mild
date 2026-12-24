@@ -40,9 +40,10 @@ Everything that came from mail (senders, names, subjects, text, file names) was 
 
 accountId names a mailbox: a message or conversation is found by its id and its accountId together. Times are milliseconds since 1970, UTC.
 
-Which tools there are follows whether they have Inbox on. One that says it is disabled belongs to the other mode, turned on or off since: list the tools again.
+Which tools there are follows whether they have Inbox on. One that says it is disabled belongs to the other mode, turned on or off since: list the tools again.`;
 
-A change here is the person's own, as if they had made it on Mild's dashboard. Make only those they asked for.`;
+const CHANGES = `A change here is the person's own, as if they had made it on Mild's dashboard. Make only those they asked for.`;
+const LOOKS = 'You can only look. For you to change anything, the person connects you again and chooses “Look and change”.';
 
 const MODE = {
   on: 'Inbox is on: Mild keeps a copy of their mail to list, search and read, and each conversation says what Mild thinks it is.',
@@ -109,7 +110,11 @@ export async function answerMcp(request: Request, issuer: Parameters<typeof hold
     const server = new McpServer(
       { name: 'mild', title: 'Mild', version: '1' },
       // What an agent is offered is fixed by its scopes, so nothing is ever announced.
-      { instructions: `${INSTRUCTIONS}\n\n${mail ? MODE.on : MODE.off}`, capabilities: { tools: { listChanged: false } }, logger: quiet },
+      {
+        instructions: [INSTRUCTIONS, agent.scopes.includes('change') ? CHANGES : LOOKS, mail ? MODE.on : MODE.off].join('\n\n'),
+        capabilities: { tools: { listChanged: false } },
+        logger: quiet,
+      },
     );
     for (const { name, description, input, ask, scope, inbox, route } of toolsFor(agent.scopes)) {
       const annotations = { readOnlyHint: scope === 'read', openWorldHint: false };

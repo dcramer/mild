@@ -1,5 +1,5 @@
-import { type Ephemeral, holding } from '../../ephemeral/ephemeral.ts';
-import { type Agent, addAgent, agent, keepAgent, removeAgent } from '../../store/agents.ts';
+import type { Ephemeral } from '../../ephemeral/ephemeral.ts';
+import { type Agent, addAgent, agent, holdingAgent, keepAgent, removeAgent } from '../../store/agents.ts';
 import type { People, Person } from '../../store/people.ts';
 import type { Sql } from '../../store/sql.ts';
 import { readClaims, signClaims } from '../session.ts';
@@ -62,18 +62,17 @@ export async function refreshed(issuer: Issuer, token: string, client: string): 
   if (!found) return null;
   const { db, whose } = found;
   const id = String(claims['g']);
-  return await holding(issuer.ephemeral, `agent:${id}`, async () => {
-    const now = issuer.now();
-    const known = await agent(db, id, now);
+  const now = issuer.now();
+  return await holdingAgent(db, id, now, async (tx, known) => {
     if (!known || known.client !== client) return null;
     const { n } = claims;
     if (n === known.turn - 1 && now - known.used < GRACE_MS) return issued(issuer, whose, known);
     if (n !== known.turn) {
-      await removeAgent(db, id);
+      await removeAgent(tx, id);
       return null;
     }
     const next = { ...known, turn: known.turn + 1, used: now };
-    await keepAgent(db, next);
+    await keepAgent(tx, next);
     return issued(issuer, whose, next);
   });
 }

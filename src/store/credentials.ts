@@ -8,6 +8,8 @@ type CredentialKind = (typeof CREDENTIAL_KINDS)[number];
 /** One kind of sign-in in a person's database, decrypted on the way out and encrypted on the way in. */
 export interface Credentials {
   read(key: string): Promise<string | null>;
+  /** The same, held until the transaction `db` is in ends, so nothing else writes or removes it meanwhile. */
+  hold(key: string): Promise<string | null>;
   write(key: string, text: string): Promise<void>;
   remove(key: string): Promise<void>;
   keys(): Promise<string[]>;
@@ -25,14 +27,15 @@ async function nameFor(db: Sql): Promise<(kind: CredentialKind, key: string) => 
 export async function credentials(db: Sql, kind: CredentialKind): Promise<Credentials> {
   const { keys } = db;
   const name = await nameFor(db);
+  const at = (key: string) =>
+    db
+      .select({ value: credentialRows.value })
+      .from(credentialRows)
+      .where(and(eq(credentialRows.kind, kind), eq(credentialRows.key, key)));
+  const opened = (key: string, [row]: { value: string }[]) => (row ? openSecret(name(kind, key), row.value, keys) : null);
   return {
-    read: async (key) => {
-      const [row] = await db
-        .select({ value: credentialRows.value })
-        .from(credentialRows)
-        .where(and(eq(credentialRows.kind, kind), eq(credentialRows.key, key)));
-      return row ? openSecret(name(kind, key), row.value, keys) : null;
-    },
+    read: async (key) => opened(key, await at(key)),
+    hold: async (key) => opened(key, await at(key).for('update')),
     write: async (key, text) => {
       await db
         .insert(credentialRows)

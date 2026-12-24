@@ -17,7 +17,7 @@ const ASK = new URLSearchParams({
 /** An agent at an address this machine cannot reach: what Mild says of it, and what it is told (tests/api/agents.test.ts has Mild's side). */
 async function asking(page: Page, agent: Partial<AskingAgent> = {}) {
   const told: unknown[] = [];
-  const said: AskingAgent = { name: 'Helper', host: 'agent.example.com', redirect: 'agent.example.com', local: false, scopes: ['read', 'change'], ...agent };
+  const said: AskingAgent = { name: 'Helper', host: 'agent.example.com', redirect: 'agent.example.com', local: false, ...agent };
   await page.route('**/api/agents/ask?*', (route) => route.fulfill({ json: said }));
   await page.route('**/api/agents/answer', async (route) => {
     told.push((route.request().postDataJSON() as { scopes: unknown }).scopes);

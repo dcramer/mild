@@ -11,7 +11,6 @@ export const AgentAsk = z.object({
   code_challenge: z.string().regex(/^[\w-]{43}$/),
   code_challenge_method: z.literal('S256'),
   state: z.string().max(1000).optional(),
-  scope: z.string().max(200).optional(),
   resource: z.string().max(500).optional(),
 });
 export type AgentAsk = z.infer<typeof AgentAsk>;
@@ -24,7 +23,6 @@ export const AskingAgent = z.object({
   /** Where the browser goes back to, and whether that is this computer, where any program could be the one asking. */
   redirect: z.string(),
   local: z.boolean(),
-  scopes,
 });
 export type AskingAgent = z.infer<typeof AskingAgent>;
 
