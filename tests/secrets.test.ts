@@ -396,7 +396,7 @@ describe('mail', () => {
       doubts: [],
       now: 0,
     });
-    await recordHighlights(db, digest.id, { highlights: [{ id: 'm1', why: 'Example news, late' }] });
+    await recordHighlights(db, digest.id, { highlights: [{ decision: 1, why: 'Example news, late' }] });
     const stored = await raw(db).all(
       'SELECT r.match, r.except_matches, r.conditions, r.name, f.written, d.reason, a.payload, l.goal, l.labels, l.note, rd.goal, dg.highlights FROM rules r, rule_filters f, decisions d, actions a, label_proposals l, rule_drafts rd, digests dg',
     );
@@ -427,7 +427,7 @@ describe('mail', () => {
     });
     const [{ goal }] = (await raw(b).all('SELECT goal FROM rule_drafts')) as [{ goal: string }];
     expect(openJson(b, ruleDraftName(b, 'alpha@example.org', 'goal'), goal)).toBe('Archive news@example.com');
-    expect((await openDigests(b))[0]?.highlights).toEqual([{ id: 'm1', why: 'Example news, late' }]);
+    expect((await openDigests(b))[0]?.highlights).toEqual([{ decision: 1, why: 'Example news, late' }]);
     const [{ words, answer }] = (await raw(b).all('SELECT words, answer FROM mail_asks')) as [{ words: string; answer: string }];
     expect(openJson(b, askName(b, 'alpha@example.org', 'words'), words)).toBe('Example news this week');
     expect(openJson(b, askName(b, 'alpha@example.org', 'answer'), answer)).toEqual({ filter: { from: ['news@example.com'] } });

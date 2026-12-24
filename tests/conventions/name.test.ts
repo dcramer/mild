@@ -36,9 +36,16 @@ describe('the name', () => {
       since: 0,
       until: 3_600_000,
       entries: [
-        { mailbox: 'me@example.org', id: 'a1', from: { name: 'Builds', address: 'builds@example.org' }, subject: 'Run passed', receivedAt: 60_000, sure: true },
+        {
+          accountId: 'me@example.org',
+          id: 'a1',
+          from: { name: 'Builds', address: 'builds@example.org' },
+          subject: 'Run passed',
+          receivedAt: 60_000,
+          sure: true,
+          doubt: { why: '' },
+        },
       ],
-      doubts: new Map([['a1', { why: '' }]]),
       timeZone: 'UTC',
       dashboard: 'https://mild.example.com',
     });

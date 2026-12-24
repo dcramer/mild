@@ -244,9 +244,9 @@ export function Tr({
             return;
           }
           // React passes up presses in what a row renders elsewhere, such as a dialog it opened; those are not on the row.
-          // Nor is a press on a link in it, which goes where the link does.
+          // Nor is a press on a link or a button in it, which does what that does.
           const target = event.target as Element;
-          if (event.currentTarget.contains(target) && !event.currentTarget.contains(target.closest('a'))) onOpen();
+          if (event.currentTarget.contains(target) && !event.currentTarget.contains(target.closest('a, button'))) onOpen();
         }}
         onFocus={() => setActive(true)}
         onBlur={(event) => {

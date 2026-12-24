@@ -1,5 +1,7 @@
 /** What a digest is laid out by: one message's sender, subject and time. */
 export interface Listed {
+  /** The mailbox it is in. */
+  accountId: string;
   from: { name?: string; address: string };
   subject: string;
   receivedAt: number;
@@ -20,8 +22,10 @@ export interface Doubt {
 /** Mail from one place, a repository or a sender, newest first. */
 export interface Source<T> {
   title: string;
+  /** Who wrote about a repository, where that is not the code host: its name in a subject is anyone's to write. */
+  by: string | null;
   count: number;
-  /** Mail with the same subject, replies too, is one conversation. */
+  /** Mail of a mailbox with the same subject, replies too, is one conversation. */
   conversations: T[][];
 }
 
@@ -36,10 +40,16 @@ export interface Layout<T> {
 const REPLY = /^(?:\s*(?:re|fwd?)\s*:)+\s*/i;
 const REPOSITORY = /^\[([\w.-]+\/[\w.-]+)\]\s*/;
 
-export const subjectOf = (mail: Pick<Listed, 'subject'>) => mail.subject.trim() || '(no subject)';
+/** The address GitHub writes from, under the name of whoever did something. */
+const CODE_HOST = 'notifications@github.com';
+
+/** On one line: a header can carry line breaks, which would let mail add lines of its own to the digest. */
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
+export const subjectOf = (mail: Pick<Listed, 'subject'>) => flat(mail.subject) || '(no subject)';
+export const nameOf = (mail: Pick<Listed, 'from'>) => flat(mail.from.name ?? '') || mail.from.address;
 const repositoryOf = (mail: Listed) => REPOSITORY.exec(mail.subject.replace(REPLY, ''))?.[1];
 /** What a line under its source says: the subject without its "Re:" and the repository the source already names. */
-export const lineOf = (mail: Pick<Listed, 'subject'>) => mail.subject.replace(REPLY, '').replace(REPOSITORY, '').trim() || '(no subject)';
+export const lineOf = (mail: Pick<Listed, 'subject'>) => flat(mail.subject.replace(REPLY, '').replace(REPOSITORY, '')) || '(no subject)';
 
 function groups<T>(items: readonly T[], key: (item: T) => string): T[][] {
   const found = new Map<string, T[]>();
@@ -60,10 +70,17 @@ function headingOf({ because, label }: Doubt): { order: number; title: string } 
 }
 
 function sourceOf<T extends Listed>(mail: T[]): Source<T> {
-  const names = new Set(mail.map((m) => m.from.name?.trim() || m.from.address));
+  const names = new Set(mail.map(nameOf));
+  const { address } = mail[0]!.from;
+  const repository = repositoryOf(mail[0]!);
   // An address that writes under many names (a tracker, under whoever commented) is none of them.
-  const title = repositoryOf(mail[0]!) ?? (names.size === 1 ? [...names][0]! : mail[0]!.from.address);
-  return { title, count: mail.length, conversations: groups(mail, (m) => lineOf(m).toLowerCase()) };
+  const title = repository ?? (names.size === 1 ? [...names][0]! : address);
+  return {
+    title,
+    by: repository && address.toLowerCase() !== CODE_HOST ? address : null,
+    count: mail.length,
+    conversations: groups(mail, (m) => `${m.accountId} ${lineOf(m).toLowerCase()}`),
+  };
 }
 
 export function layout<T extends Listed>(mail: readonly T[], doubtOf: (message: T) => Doubt | undefined): Layout<T> {

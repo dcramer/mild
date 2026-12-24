@@ -1,13 +1,13 @@
-import { type Doubt, LISTED, type Layout, type Listed, type Source, inTurns, layout, lineOf, oddFirst, subjectOf } from './layout.ts';
+import { type Doubt, LISTED, type Layout, type Listed, type Source, inTurns, layout, lineOf, nameOf, oddFirst, subjectOf } from './layout.ts';
 
 /** One message in a digest, as its headers say. A digest never holds a message's body. */
 export interface DigestEntry extends Listed {
-  /** The mailbox it is in: its Gmail link opens there. */
-  mailbox: string;
   /** Gmail's id. */
   id: string;
   /** A rule of the person's, or their answer about mail like it, says it belongs: it can be counted under its source rather than listed. */
   sure: boolean;
+  /** Why it may not belong under the label, where it may not. */
+  doubt?: Doubt;
 }
 
 /** One label's mail that Mild took out of the inbox since the last digest. */
@@ -21,8 +21,6 @@ export interface Digest {
   /** When the digest was due: the day it is for. */
   until: number;
   entries: DigestEntry[];
-  /** What may not belong under the label, by Gmail's id. */
-  doubts: ReadonlyMap<string, Doubt>;
   /** The person's, so times read as their clock does. */
   timeZone: string;
   /** Mild's dashboard, for links back to it. */
@@ -58,37 +56,47 @@ const plural = (n: number, word: string) => `${number(n)} ${word}${n === 1 ? '' 
 const gmail = (mailbox: string, fragment: string) => `https://mail.google.com/mail/u/${encodeURIComponent(mailbox)}/#${fragment}`;
 
 /** Gmail opens a message by its id under any view; the view is where Back goes. */
-const messageLink = (entry: DigestEntry) => gmail(entry.mailbox, `all/${encodeURIComponent(entry.id)}`);
+const messageLink = (entry: DigestEntry) => gmail(entry.accountId, `all/${encodeURIComponent(entry.id)}`);
 
-const labelLink = (digest: Digest) => gmail(digest.mailbox, `label/${encodeURIComponent(digest.label.gmailLabel).replace(/%20/g, '+')}`);
+const labelLink = (digest: Digest, mailbox = digest.mailbox) => gmail(mailbox, `label/${encodeURIComponent(digest.label.gmailLabel).replace(/%20/g, '+')}`);
 
-/** A source's mail in this digest, as a search in Gmail, which takes a time in seconds. */
-function sourceLink({ title, conversations }: Source<DigestEntry>, repository: boolean): string {
-  const mail = conversations.flat();
+/** Some of a source's mail, all in one mailbox, as a search in Gmail, which takes a time in seconds. */
+function searchLink(mail: readonly DigestEntry[], repository: string | null): string {
   const times = mail.map((m) => Math.floor(m.receivedAt / 1000));
   const words = [
     `from:(${mail[0]!.from.address})`,
-    ...(repository ? [`subject:"${title}"`] : []),
+    ...(repository ? [`subject:"${repository}"`] : []),
     `after:${Math.min(...times) - 1}`,
     `before:${Math.max(...times) + 1}`,
   ];
-  return gmail(mail[0]!.mailbox, `search/${encodeURIComponent(words.join(' '))}`);
+  return gmail(mail[0]!.accountId, `search/${encodeURIComponent(words.join(' '))}`);
 }
 
-const sender = (entry: DigestEntry) => entry.from.name?.trim() || entry.from.address;
-
-/** A source as the email lists it: the conversations it has a line for, and how many it does not. */
-interface Shown {
-  title: string;
+/** Mail there is no line for, by the mailbox it is in: a Gmail link opens one. */
+interface More {
   count: number;
-  newest: DigestEntry;
-  lines: DigestEntry[][];
-  more: number;
+  /** The mailbox, where it is not the digest's own. */
+  elsewhere: string | null;
   link: string;
 }
 
+function moreOf(mail: readonly DigestEntry[], own: string, link: (mail: DigestEntry[]) => string): More[] {
+  return [...Map.groupBy(mail, (m) => m.accountId)].map(([mailbox, of]) => ({ count: of.length, elsewhere: mailbox === own ? null : mailbox, link: link(of) }));
+}
+
+/** A source as the email lists it: the conversations it has a line for, and the mail it does not. */
+interface Shown {
+  title: string;
+  by: string | null;
+  repository: string | null;
+  count: number;
+  newest: DigestEntry;
+  lines: DigestEntry[][];
+  more: More[];
+}
+
 /** Which conversations each source shows, at most `room` in all: every one not surely the label's, and a few of the rest. */
-function fit({ senders, repositories }: Layout<DigestEntry>, room: number): { senders: Shown[]; repositories: Shown[]; left: number } {
+function fit({ senders, repositories }: Layout<DigestEntry>, room: number, mailbox: string): { senders: Shown[]; repositories: Shown[]; left: DigestEntry[] } {
   const wanted = (source: Source<DigestEntry>, few: number) => {
     const unsure = source.conversations.filter((c) => c.some((m) => !m.sure));
     const lines = [
@@ -103,8 +111,8 @@ function fit({ senders, repositories }: Layout<DigestEntry>, room: number): { se
     return lines.length === most + 1 ? lines : lines.slice(0, most);
   };
   const all = [
-    ...senders.map((source) => ({ source, repository: false, lines: wanted(source, SENDER_LINES) })),
-    ...repositories.map((source) => ({ source, repository: true, lines: wanted(source, REPOSITORY_LINES) })),
+    ...senders.map((source) => ({ source, repository: null, lines: wanted(source, SENDER_LINES) })),
+    ...repositories.map((source) => ({ source, repository: source.title, lines: wanted(source, REPOSITORY_LINES) })),
   ];
   const kept = inTurns(
     all.map((s) => s.lines),
@@ -117,18 +125,18 @@ function fit({ senders, repositories }: Layout<DigestEntry>, room: number): { se
       {
         repository,
         title: source.title,
+        by: source.by,
         count: source.count,
         newest: source.conversations[0]![0]!,
         lines: fits,
-        more: source.conversations.length - fits.length,
-        link: sourceLink(source, repository),
+        more: moreOf(source.conversations.filter((c) => !fits.includes(c)).flat(), mailbox, (mail) => searchLink(mail, repository)),
       },
     ];
   });
   return {
-    senders: shown.filter((s) => !s.repository),
-    repositories: shown.filter((s) => s.repository),
-    left: all.filter(({ lines }) => !lines.some((line) => kept.has(line))).reduce((n, { source }) => n + source.count, 0),
+    senders: shown.filter((s) => s.repository === null),
+    repositories: shown.filter((s) => s.repository !== null),
+    left: all.filter(({ lines }) => !lines.some((line) => kept.has(line))).flatMap(({ source }) => source.conversations.flat()),
   };
 }
 
@@ -138,10 +146,11 @@ export function writeDigest(digest: Digest): DigestMail {
   const day = new Intl.DateTimeFormat('en-US', { ...zone, weekday: 'long', month: 'long', day: 'numeric' });
   const dates = new Intl.DateTimeFormat('en-US', { ...zone, month: 'short', day: 'numeric' });
 
-  const laid = layout(digest.entries, (e) => digest.doubts.get(e.id));
+  const laid = layout(digest.entries, (e) => e.doubt);
   const doubtful = laid.doubtful.flatMap((d) => d.mail.map((m) => m.message));
   const rest = digest.entries.length - doubtful.length;
-  const { senders, repositories, left } = fit(laid, LISTED - doubtful.length);
+  const { senders, repositories, left } = fit(laid, LISTED - doubtful.length, digest.mailbox);
+  const beyond = moreOf(left, digest.mailbox, ([first]) => labelLink(digest, first!.accountId));
 
   // A window longer than a day (the first digest, or days Mild was off) names every day it holds, and each message its day.
   const oneDay = digest.until - digest.since <= ONE_DAY;
@@ -165,7 +174,8 @@ export function writeDigest(digest: Digest): DigestMail {
   const learns = `${digest.dashboard ? 'Or move' : 'Move'} one to your inbox here, and Mild learns from it.`;
   const inMild = digest.dashboard && `${digest.dashboard}/?digest=${digest.id}`;
   // Held to the subject's last word, so a phone never leaves the count on a line alone.
-  const times = (count: number) => (count > 1 ? `\u00a0×${number(count)}` : '');
+  const times = (count: number) => `\u00a0×${number(count)}`;
+  const where = ({ count, elsewhere }: More) => `${number(count)} more${elsewhere ? ` in ${elsewhere}` : ''}`;
 
   const link = (href: string, words: string, color: string) => `<a href="${escape(href)}" style="color:${color};text-decoration:none;">${escape(words)}</a>`;
   const headed = (words: string, above: number) =>
@@ -180,11 +190,18 @@ export function writeDigest(digest: Digest): DigestMail {
         `</tr></table></td>`,
     );
   const named = (title: string) => `<strong style="font-weight:700;color:${INK};">${escape(title)}</strong>`;
+  /** Its one line stands for all of it, so its count is said once. */
+  const alone = (s: Shown) => s.lines[0]!.length === s.count;
   const source = (s: Shown) =>
     timed(
-      `${named(s.title)}${s.count > 1 ? `\u00a0${number(s.count)}` : ''}` +
-        s.lines.map((c) => `<br>${link(messageLink(c[0]!), lineOf(c[0]!), MUTED)}${s.count > c.length ? times(c.length) : ''}`).join('') +
-        (s.more > 0 ? ` <a href="${escape(s.link)}" style="color:${MUTED};white-space:nowrap;">+${number(s.more)}\u00a0more</a>` : ''),
+      `${named(s.title)}${s.count > 1 ? `\u00a0${alone(s) ? link(searchLink(s.lines[0]!, s.repository), number(s.count), MUTED) : number(s.count)}` : ''}${s.by ? ` ${escape(s.by)}` : ''}` +
+        s.lines
+          .map(
+            (c) =>
+              `<br>${link(messageLink(c[0]!), lineOf(c[0]!), MUTED)}${c.length > 1 && !alone(s) ? link(searchLink(c, s.repository), times(c.length), MUTED) : ''}`,
+          )
+          .join('') +
+        s.more.map((m) => ` <a href="${escape(m.link)}" style="color:${MUTED};">+${escape(where(m).replace(' ', '\u00a0'))}</a>`).join(''),
       s.newest,
       9,
       '14px/1.45',
@@ -200,7 +217,7 @@ export function writeDigest(digest: Digest): DigestMail {
             over(title, i === 0 ? 10 : 24),
             ...mail.map(({ message, why }) =>
               timed(
-                `${named(sender(message))}<br>${link(messageLink(message), subjectOf(message), INK)}${why ? `<br>${escape(why)}` : ''}`,
+                `${named(nameOf(message))}<br>${link(messageLink(message), subjectOf(message), INK)}${why ? `<br>${escape(why)}` : ''}`,
                 message,
                 12,
                 '15px/1.45',
@@ -220,13 +237,11 @@ export function writeDigest(digest: Digest): DigestMail {
       : [row(`<td style="padding:16px 0 0;"></td>`)]),
     ...senders.map(source),
     ...(repositories.length > 0 ? [over('Repositories', 28), ...repositories.map(source)] : []),
-    ...(left > 0
-      ? [
-          row(
-            `<td style="font:400 14px/1.45 ${FONT};padding:16px 0 0;"><a href="${escape(labelLink(digest))}" style="color:${MUTED};">${number(left)} more in Gmail</a></td>`,
-          ),
-        ]
-      : []),
+    ...beyond.map((m) =>
+      row(
+        `<td style="font:400 14px/1.45 ${FONT};padding:16px 0 0;"><a href="${escape(m.link)}" style="color:${MUTED};">${escape(where({ ...m, elsewhere: m.elsewhere ?? 'Gmail' }))}</a></td>`,
+      ),
+    ),
     row(
       `<td style="font:400 13px/1.6 ${FONT};color:${MUTED};padding:40px 0 0;">` +
         [
@@ -242,9 +257,13 @@ export function writeDigest(digest: Digest): DigestMail {
 
   const sourceText = (s: Shown) => [
     '',
-    `${s.title}${s.count > 1 ? ` (${number(s.count)})` : ''}`,
-    ...s.lines.flatMap((c) => [`  ${timeOf(c[0]!)}  ${lineOf(c[0]!)}${s.count > c.length ? times(c.length) : ''}`, `  ${messageLink(c[0]!)}`]),
-    ...(s.more > 0 ? [`  ${number(s.more)} more: ${s.link}`] : []),
+    `${s.title}${s.count > 1 ? ` (${number(s.count)})` : ''}${s.by ? ` ${s.by}` : ''}`,
+    ...s.lines.flatMap((c) => [
+      `  ${timeOf(c[0]!)}  ${lineOf(c[0]!)}${c.length > 1 && !alone(s) ? times(c.length) : ''}`,
+      `  ${messageLink(c[0]!)}`,
+      ...(c.length > 1 ? [`  All ${number(c.length)}: ${searchLink(c, s.repository)}`] : []),
+    ]),
+    ...s.more.map((m) => `  ${where(m)}: ${m.link}`),
   ];
   const text = [
     digest.label.name,
@@ -259,7 +278,7 @@ export function writeDigest(digest: Digest): DigestMail {
             title,
             ...mail.flatMap(({ message, why }) => [
               '',
-              `  ${sender(message)}: ${subjectOf(message)}`,
+              `  ${nameOf(message)}: ${subjectOf(message)}`,
               ...(why ? [`  ${why}`] : []),
               `  ${messageLink(message)}`,
             ]),
@@ -272,7 +291,7 @@ export function writeDigest(digest: Digest): DigestMail {
       : []),
     ...senders.flatMap(sourceText),
     ...(repositories.length > 0 ? ['', '', 'REPOSITORIES', ...repositories.flatMap(sourceText)] : []),
-    ...(left > 0 ? ['', `${number(left)} more in Gmail: ${labelLink(digest)}`] : []),
+    ...beyond.flatMap((m) => ['', `${where({ ...m, elsewhere: m.elsewhere ?? 'Gmail' })}: ${m.link}`]),
     '',
     '',
     ...(inMild && doubtful.length === 0 ? [`Open in Mild: ${inMild}`] : []),

@@ -66,7 +66,7 @@ export function buildDoubtPrompt(input: DoubtInput): string {
 }
 
 /** A link, an address, or a domain: what the digest must never print under Mild's name on a model's word. */
-const LINKISH = /:\/\/|www\.|@|\b[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}\b/i;
+const LINKISH = /:\/\/|www\.|@|\b\d{1,3}(\.\d{1,3}){3}\b|\b[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}\b/i;
 
 /**
  * The picks in the tool's arguments, each an email of the `count` listed, once. A reason that names a link or a domain,

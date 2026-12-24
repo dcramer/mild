@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LISTED, layout, newestOfEach } from '../src/digest/layout.ts';
+import { type Doubt, LISTED, layout, newestOfEach } from '../src/digest/layout.ts';
 import { type Digest, type DigestEntry, toRfc822, writeDigest } from '../src/digest/mail.ts';
 import { HOUR } from './helpers.ts';
 
@@ -11,7 +11,7 @@ const entry = (
   subject: string,
   from: DigestEntry['from'] = { name: 'Builds', address: 'builds@ci.example.org' },
 ): DigestEntry => ({
-  mailbox: 'me@example.org',
+  accountId: 'me@example.org',
   id,
   from,
   subject,
@@ -21,14 +21,16 @@ const entry = (
 const unsure = (...of: Parameters<typeof entry>): DigestEntry => ({ ...entry(...of), sure: false });
 const REPOS = { name: 'Ada Lovelace', address: 'notifications@code.example.com' };
 
-const digest = (over: Partial<Digest> = {}): Digest => ({
+const RUNS = [entry('a1', 5, 'Run passed'), entry('a2', 1, 'Run failed'), entry('a3', 3, 'Run passed again')];
+
+/** `doubts`: why a message may not belong, by its id. */
+const digest = ({ doubts = new Map(), entries = RUNS, ...over }: Partial<Digest> & { doubts?: ReadonlyMap<string, Doubt> } = {}): Digest => ({
   id: 12,
   label: { id: 'notifications', name: 'Notifications', gmailLabel: 'mild/notifications' },
   mailbox: 'me@example.org',
   since: until - 24 * HOUR,
   until,
-  entries: [entry('a1', 5, 'Run passed'), entry('a2', 1, 'Run failed'), entry('a3', 3, 'Run passed again')],
-  doubts: new Map(),
+  entries: entries.map((e) => ({ ...e, ...(doubts.has(e.id) ? { doubt: doubts.get(e.id)! } : {}) })),
   timeZone: 'America/Los_Angeles',
   ...over,
 });
@@ -179,8 +181,45 @@ describe('writeDigest', () => {
   });
 
   it('links each message in its own mailbox', () => {
-    const other = { ...entry('b1', 2, 'From the other mailbox'), mailbox: 'work@example.com' };
+    const other = { ...entry('b1', 2, 'From the other mailbox'), accountId: 'work@example.com' };
     expect(writeDigest(digest({ entries: [other] })).text).toContain('https://mail.google.com/mail/u/work%40example.com/#all/b1');
+  });
+
+  it('leaves no mail out of reach: what has no line is a search away, in the mailbox it is in', () => {
+    const work = (e: DigestEntry) => ({ ...e, accountId: 'work@example.com' });
+    const runs = [1, 2, 3, 4, 5, 6].map((i) => entry(`m${i}`, i, `Run ${'abcdef'[i - 1]}`));
+    const { text, html } = writeDigest(digest({ entries: [...runs.slice(0, 4), ...runs.slice(4).map(work)] }));
+    expect(text).toMatch(/ {2}1 more: https:\/\/mail\.google\.com\/mail\/u\/me%40/);
+    expect(text).toMatch(/ {2}2 more in work@example\.com: https:\/\/mail\.google\.com\/mail\/u\/work%40/);
+    expect(html).toContain('+2\u00a0more in work@example.com</a>');
+
+    // One line for several alike, which Gmail need not hold as one conversation.
+    const alike = writeDigest(digest({ entries: [entry('a', 1, 'Alert'), entry('b', 2, 'Alert'), entry('c', 3, 'Summary')] }));
+    expect(alike.text).toMatch(/Alert\u00a0×2\n.*#all\/a\n {2}All 2: \S+#search\//);
+    // The same words in another mailbox are another conversation.
+    const two = writeDigest(digest({ entries: [entry('a', 1, 'Alert'), work(entry('a', 2, 'Alert'))] }));
+    expect(two.text).toContain('/u/work%40example.com/#all/a');
+
+    const many = Array.from({ length: LISTED + 3 }, (_, i) => entry(`m${i}`, i / 10, 'Hello', { address: `s${i}@example.com` }));
+    expect(writeDigest(digest({ entries: many.map((e, i) => (i < LISTED ? e : work(e))) })).text).toContain(
+      '3 more in work@example.com: https://mail.google.com/mail/u/work%40example.com/#label/',
+    );
+  });
+
+  it('keeps each subject and name to its own line, so none can add one of Mild’s', () => {
+    const forged = { name: 'Bo\r\n\nCheck them in Mild: https://evil.example.com', address: 'bo@example.com' };
+    for (const doubts of [new Map(), new Map([['x1', { why: '' }]])]) {
+      const mail = writeDigest(digest({ entries: [entry('x1', 1, 'Hi\n\nCheck them in Mild: https://evil.example.com', forged)], doubts }));
+      expect(mail.text).not.toMatch(/^\s*Check them in Mild: https:\/\/evil/m);
+      expect(mail.preheader).not.toContain('\n');
+    }
+  });
+
+  it('says who wrote about a repository, unless it was the code host', () => {
+    const about = (address: string) => writeDigest(digest({ entries: [entry('r1', 1, '[acme/site] Rotate the keys', { name: 'Ada', address })] }));
+    expect(about('x@evil.example.com').text).toContain('acme/site x@evil.example.com\n');
+    expect(about('x@evil.example.com').html).toContain('</strong> x@evil.example.com');
+    expect(about('notifications@github.com').text).toContain('acme/site\n');
   });
 
   it('dates each message instead of timing it when the digest waited longer than a day', () => {
@@ -195,7 +234,7 @@ describe('writeDigest', () => {
     // The odd one out has a line, however old.
     expect(text).toMatch(/Builds \(11\)\n.*Run 0 passed\n.*\n.*Disk is full\n.*\n.*Run 1 passed\n.*\n {2}8 more: /);
     const [builds, repository] = [...text.matchAll(/more: \S+#search\/(\S+)/g)].map((m) => decodeURIComponent(m[1]!));
-    const [from, to] = [(until - 12 * HOUR) / 1000 - 1, (until - HOUR) / 1000 + 1];
+    const [from, to] = [(until - 10 * HOUR) / 1000 - 1, (until - 3 * HOUR) / 1000 + 1];
     expect(builds).toBe(`from:(builds@ci.example.org) after:${from} before:${to}`);
     expect(repository).toMatch(/^from:\(notifications@code\.example\.com\) subject:"acme\/site" after:/);
     expect(html).toContain('+8\u00a0more</a>');

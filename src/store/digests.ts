@@ -13,9 +13,9 @@ import { isCurrent, ofMessage } from './decisions.ts';
 const DIGEST_ID = /^<digest\.[\w-]+@sift\.invalid>$/;
 const newDigestId = () => `<digest.${crypto.randomUUID()}@sift.invalid>`;
 
-/** A message that may not belong in its digest, by its Gmail id: what the record says of its sender (`because`), or the model's reason, in a line. */
+/** A message that may not belong in its digest, by the decision that put it there: what the record says of its sender (`because`), or the model's reason, in a line. */
 export interface Highlight extends Omit<Doubt, 'label'> {
-  id: string;
+  decision: number;
   /** The label the person gave the sender's last, for `moved`. */
   labelId?: string;
 }
@@ -136,7 +136,12 @@ export interface DigestRecord {
   messageId: string;
   /** What may not belong: from the record as it is written down, and the model's added once it has answered. */
   highlights: Highlight[];
+  /** Why the model has not said, or could not; null where it has, or was not to be asked. */
+  error: string | null;
 }
+
+/** A digest's model call from before it is made until it is answered, so one cut off part-way is known. */
+export const ASKING = 'cut off';
 
 const RECORD = {
   id: digests.id,
@@ -146,6 +151,7 @@ const RECORD = {
   until: digests.until,
   messageId: digests.messageId,
   highlights: digests.highlights,
+  error: digests.error,
 };
 
 const fromRow = (db: Sql, { highlights, ...r }: Omit<DigestRecord, 'highlights'> & { highlights: string | null }): DigestRecord => ({
@@ -164,7 +170,7 @@ export async function startDigest(
   return await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(digests)
-      .values({ ...digest, messageId: newDigestId(), createdAt: digest.now })
+      .values({ ...digest, error: digest.model === null ? null : ASKING, messageId: newDigestId(), createdAt: digest.now })
       .returning(RECORD);
     // Sealed under the digest's id, which it has only now.
     if (doubts.length > 0) await recordHighlights(tx, row!.id, { highlights: doubts });
@@ -172,13 +178,18 @@ export async function startDigest(
   });
 }
 
-/** All that may not belong, the model's with the record's, or why the model could not say, and what that cost. */
-export async function recordHighlights(db: Sql, id: number, outcome: ({ highlights: Highlight[] } | { error: string }) & { usage?: Usage }): Promise<void> {
+/** All that may not belong, the model's with the record's, or why the model could not say (`error`), and what that cost. */
+export async function recordHighlights(
+  db: Sql,
+  id: number,
+  { highlights, error, usage }: { highlights?: Highlight[]; error?: string | null; usage?: Usage },
+): Promise<void> {
   await db
     .update(digests)
     .set({
-      ...('highlights' in outcome ? { highlights: sealJson(db, digestName(db, id), outcome.highlights) } : { error: outcome.error }),
-      ...costOf(outcome.usage),
+      ...(highlights ? { highlights: sealJson(db, digestName(db, id), highlights) } : {}),
+      ...(error === undefined ? {} : { error }),
+      ...costOf(usage),
     })
     .where(eq(digests.id, id));
 }
@@ -219,8 +230,8 @@ export async function labelOfDigest(db: Sql, labelId: string): Promise<DigestLab
   return { ...row!, gmailLabel: row!.gmailLabel! };
 }
 
-/** What may not belong, by the message, with the label it was said to be by its name now. */
-export async function doubtsOf(db: Sql, highlights: readonly Highlight[]): Promise<Map<string, Doubt>> {
+/** What may not belong, by the decision, with the label it was said to be by its name now. */
+export async function doubtsOf(db: Sql, highlights: readonly Highlight[]): Promise<Map<number, Doubt>> {
   const ids = [...new Set(highlights.flatMap((h) => h.labelId ?? []))];
   const names = new Map(
     ids.length === 0
@@ -228,9 +239,9 @@ export async function doubtsOf(db: Sql, highlights: readonly Highlight[]): Promi
       : (await db.select({ id: labels.id, name: labels.name }).from(labels).where(inArray(labels.id, ids))).map((l) => [l.id, l.name] as const),
   );
   return new Map(
-    highlights.map(({ id, labelId, ...doubt }) => {
+    highlights.map(({ decision, labelId, ...doubt }) => {
       const label = labelId === undefined ? undefined : names.get(labelId);
-      return [id, { ...doubt, ...(label ? { label } : {}) }] as const;
+      return [decision, { ...doubt, ...(label ? { label } : {}) }] as const;
     }),
   );
 }
@@ -245,6 +256,7 @@ type HeldMessage = Omit<HeldItem, 'decisionId'>;
 /** Mail from one place, as `Source` (src/digest/layout.ts), with what came from mail held. */
 interface HeldSource {
   title: Confidential;
+  by: Confidential | null;
   count: number;
   conversations: HeldMessage[][];
 }
@@ -272,19 +284,24 @@ export async function digestShown(db: Sql, accountId: string, gmailId: string, s
   if (!row) return null;
   const { labelId, since, until, highlights } = fromRow(db, row);
   const items = (await digestItems(db, labelId, since, until)).filter((i) => sees(i.accountId));
-  const agreed = await answered(db, items, highlights);
+  const doubted = new Set(highlights.map((h) => h.decision));
+  const agreed = await answered(
+    db,
+    items.map((i) => i.decisionId).filter((id) => doubted.has(id)),
+  );
   const doubts = await doubtsOf(
     db,
-    highlights.filter((h) => !agreed.has(h.id)),
+    highlights.filter((h) => !agreed.has(h.decision)),
   );
-  const { doubtful, senders, repositories } = layout(items, (i) => doubts.get(i.messageId));
+  const { doubtful, senders, repositories } = layout(items, (i) => doubts.get(i.decisionId));
   const previews = await previewsOf(
     db,
     doubtful.flatMap((d) => d.mail.map((m) => m.message)),
   );
   const message = ({ decisionId: _, from, subject, ...m }: DigestItem): HeldMessage => ({ ...m, from: held(from), subject: held(subject) });
-  const source = ({ title, count, conversations }: Source<DigestItem>): HeldSource => ({
+  const source = ({ title, by, count, conversations }: Source<DigestItem>): HeldSource => ({
     title: held(title),
+    by: held(by),
     count,
     conversations: conversations.map((c) => c.map(message)),
   });
@@ -297,7 +314,7 @@ export async function digestShown(db: Sql, accountId: string, gmailId: string, s
         ...message(m),
         decisionId: m.decisionId,
         why: held(why),
-        preview: held(previews.get(m.messageId) ?? null),
+        preview: held(previews.get(m.decisionId) ?? null),
       })),
     })),
     senders: senders.map(source),
@@ -305,40 +322,38 @@ export async function digestShown(db: Sql, accountId: string, gmailId: string, s
   };
 }
 
-/** Of the doubtful, those the person has answered for since: only an agreement leaves a message in its digest. */
-async function answered(db: Sql, items: readonly DigestItem[], doubts: readonly Highlight[]): Promise<Set<string>> {
-  const doubted = new Set(doubts.map((d) => d.id));
-  const ids = items.filter((i) => doubted.has(i.messageId)).map((i) => i.decisionId);
-  if (ids.length === 0) return new Set();
-  const rows = await db.select({ id: feedback.decisionId }).from(feedback).where(inArray(feedback.decisionId, ids));
-  const theirs = new Set(rows.map((r) => r.id));
-  return new Set(items.filter((i) => theirs.has(i.decisionId)).map((i) => i.messageId));
+/** Of these decisions, those the person has answered for since: only an agreement leaves a message in its digest. */
+async function answered(db: Sql, doubted: readonly number[]): Promise<Set<number>> {
+  if (doubted.length === 0) return new Set();
+  const rows = await db
+    .select({ id: feedback.decisionId })
+    .from(feedback)
+    .where(inArray(feedback.decisionId, [...doubted]));
+  return new Set(rows.map((r) => r.id));
 }
 
-/** The start of each message's text, where Inbox keeps it. */
-async function previewsOf(db: Sql, items: readonly DigestItem[]): Promise<Map<string, string>> {
+/** The start of each message's text, where Inbox keeps it, by the decision. */
+async function previewsOf(db: Sql, items: readonly DigestItem[]): Promise<Map<number, string>> {
   if (items.length === 0) return new Map();
-  const wanted = new Set(items.map((i) => `${i.accountId}/${i.messageId}`));
   const rows = await db
-    .select({ accountId: mailBodies.accountId, messageId: mailBodies.messageId, preview: mailBodies.preview })
-    .from(mailBodies)
+    .select({ decisionId: decisions.id, accountId: mailBodies.accountId, messageId: mailBodies.messageId, preview: mailBodies.preview })
+    .from(decisions)
+    .innerJoin(mailBodies, and(eq(mailBodies.accountId, decisions.accountId), eq(mailBodies.messageId, decisions.messageId)))
     .where(
       inArray(
-        mailBodies.messageId,
-        items.map((i) => i.messageId),
+        decisions.id,
+        items.map((i) => i.decisionId),
       ),
     );
   return new Map(
-    rows
-      .filter((r) => r.preview !== null && wanted.has(`${r.accountId}/${r.messageId}`))
-      .map((r) => [r.messageId, previewOf(plain(openPart(db, r.accountId, r.messageId, 'preview', r.preview))!)] as const),
+    rows.flatMap((r) => (r.preview === null ? [] : [[r.decisionId, previewOf(plain(openPart(db, r.accountId, r.messageId, 'preview', r.preview))!)] as const])),
   );
 }
 
 /** Where a digest is, for the link in its email, which was written before Gmail gave it an id: null until Mild holds it as mail. */
-export async function digestPlace(db: Sql, id: number): Promise<{ labelId: string; messageId: string | null } | null> {
+export async function digestPlace(db: Sql, id: number): Promise<{ labelId: string; messageId: string | null; threadId: string | null } | null> {
   const [row] = await db
-    .select({ labelId: digests.labelId, messageId: messages.id })
+    .select({ labelId: digests.labelId, messageId: messages.id, threadId: messages.threadId })
     .from(digests)
     .leftJoin(messages, and(eq(messages.accountId, digests.accountId), eq(messages.id, digests.gmailId)))
     .where(eq(digests.id, id));
