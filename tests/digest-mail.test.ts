@@ -147,6 +147,8 @@ describe('writeDigest', () => {
   });
 
   it('gives a subject that repeats one line, however often it came', () => {
+    const blank = [entry('x1', 1, ''), entry('x2', 2, '(no subject)')];
+    expect(listed(blank)).toEqual([blank[0]]);
     const same = Array.from({ length: 300 }, (_, i) => entry(`s${i}`, i / 100, 'Deployed'));
     const { text } = writeDigest(digest({ entries: [...same, entry('late', 23, 'Deploy failed')] }));
     expect(text).toContain('Deployed\u00a0×300');

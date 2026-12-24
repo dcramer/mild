@@ -151,7 +151,8 @@ describe('applying a rule to mail already there', () => {
 });
 
 describe('with Inbox on, a message is read once, whole', () => {
-  it('and an automatic reply the record holds is known for one without reading it again', async () => {
+  it('and mail the owner sent, written or an automatic reply, is known from the record without reading it again', async () => {
+    gmail.gmail.deliver({ ...mail('wrote', 'Me <me@example.org>', { hoursAgo: 31, labels: ['SENT'] }), to: 'ada@example.org' });
     gmail.gmail.deliver({
       ...mail('away', 'Me <me@example.org>', { hoursAgo: 30, labels: ['SENT'] }),
       to: 'news@example.com',
@@ -160,13 +161,18 @@ describe('with Inbox on, a message is read once, whole', () => {
     await setMail(db, true, { now: NOW, window: 'year' });
     await copyMail({ db, api: gmail.api, now: () => NOW }, ACCOUNT);
     gmail.gmail.deliver(mail('news', 'News <news@example.com>'));
+    gmail.gmail.deliver(mail('ada', 'Ada <ada@example.org>'));
+    const written = new Map<string, boolean | null>();
     await runOnce(
       db,
-      options(async () => ({ label: 'personal', reason: 'r', confidence: 0.95 })),
+      options(async ({ evidence }) => {
+        written.set(evidence.facts.messageId, evidence.sender.userHasWritten);
+        return { label: 'personal', reason: 'r', confidence: 0.95 };
+      }),
     );
-    expect(await raw(db).get('SELECT user_has_written, by_hand FROM correspondents')).toEqual({ user_has_written: false, by_hand: true });
+    expect(Object.fromEntries(written)).toEqual({ news: false, ada: true });
     expect(again(gmail.gmail)).toEqual([]);
-    expect(reads(gmail.gmail)).not.toContain('meta:away');
+    expect(reads(gmail.gmail).filter((read) => read.startsWith('meta:'))).toEqual([]);
   });
 
   it('as it arrives, for the model and for Inbox alike, and its conversation is shown from the record', async () => {
