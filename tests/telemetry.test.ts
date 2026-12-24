@@ -10,8 +10,8 @@ import { proposeLabels } from '../src/learn/labels.ts';
 import { draftRule } from '../src/learn/rules.ts';
 import { createRuleDrafter } from '../src/model/draft-rule.ts';
 import { createJudge } from '../src/model/judge.ts';
-import { createHighlighter } from '../src/model/digest.ts';
-import { HIGHLIGHT_TOOL } from '../src/prompts/digest.ts';
+import { createDoubter } from '../src/model/digest.ts';
+import { DOUBT_TOOL } from '../src/prompts/digest.ts';
 import { createProposer } from '../src/model/propose.ts';
 import { connectAccount } from '../src/store/accounts.ts';
 import { hashOf, traceIds } from '../src/store/content.ts';
@@ -228,12 +228,12 @@ describe('each conversation with the model', () => {
 
   it('is a digest’s picks, shown mail, so none of what it was asked or answered', async () => {
     const { db } = await keyedPerson();
-    const { models, model } = scripted(toolReply(HIGHLIGHT_TOOL, { picks: [{ item: 1, why: REASON }] }));
-    const highlight = createHighlighter(models, model, 'low');
+    const { models, model } = scripted(toolReply(DOUBT_TOOL, { picks: [{ item: 1, why: REASON }] }));
+    const highlight = createDoubter(models, model, 'low');
     const answer = await invokeAgent('digest', [db.person, 4], { 'sift.digest': 4 }, () =>
       highlight({
         label: { name: 'Bills', description: 'Invoices.' },
-        lines: [{ fromName: 'Acme Billing', fromAddress: SENDER, subject: SUBJECT, received: 'Wed 6:00 AM' }],
+        lines: [{ fromName: 'Acme Billing', fromAddress: SENDER, subject: SUBJECT, received: 'Wed 6:00 AM', placed: 'A bill.' }],
       }),
     );
     expect(answer).toMatchObject({ picks: [{ item: 1, why: REASON }] });
@@ -242,7 +242,7 @@ describe('each conversation with the model', () => {
     const id = `digest-${db.person}-4`;
     expect(attributes('invoke_agent digest')).toMatchObject({ 'gen_ai.agent.name': 'digest', 'gen_ai.conversation.id': id, 'sift.digest': 4 });
     expect(spans.filter((s) => s.attributes['gen_ai.conversation.id']?.value === id).map((s) => s.name)).toEqual(
-      expect.arrayContaining(['invoke_agent digest', `chat ${model.id}`, `execute_tool ${HIGHLIGHT_TOOL}`]),
+      expect.arrayContaining(['invoke_agent digest', `chat ${model.id}`, `execute_tool ${DOUBT_TOOL}`]),
     );
     for (const content of [SUBJECT, SENDER, REASON, 'Acme Billing']) expect(text).not.toContain(content);
   });

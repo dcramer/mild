@@ -39,7 +39,7 @@ import { panelOpened } from '@/lib/telemetry.ts';
 import { BarSlot, Loading, LoadingBar, Masthead, Notice, PageFoot, Rail, TabBar, rowHolding, useGoing, useNow, useToast } from '@/system';
 import type * as ReaderModule from '@/views/reader/index.tsx';
 import { Gate } from '@/views/gate.tsx';
-import { useManage, useUsage } from '@/lib/api/reads.ts';
+import { useManage, useUsage, useDigestPlace } from '@/lib/api/reads.ts';
 import { usePlan } from '@/lib/prices.ts';
 import { useBadge } from '@/lib/badge.ts';
 
@@ -202,6 +202,23 @@ function useStartsOn(inbox: boolean | null) {
       router.replace(`/inbox${query.size > 0 ? `?${query}` : ''}`);
     } else if (start) setParams({ start: '' });
   }, [inbox, start, path, router]);
+}
+
+/**
+ * A digest's own link (`?digest=`), in the email written before Gmail gave it an id: opens it where Inbox has it, and
+ * otherwise lists its label's mail. Waits for `useStartsOn`, which moves `/` to Inbox with the rest of its address.
+ */
+function useDigestLink(inbox: boolean | null) {
+  const router = useRouter();
+  const path = usePathname();
+  const [digest] = useParam('digest');
+  const { data, error } = useDigestPlace(digest);
+  useEffect(() => {
+    if (!digest || inbox === null || (inbox && path === '/')) return;
+    if (inbox && data?.messageId) setParams({ digest: '', message: data.messageId });
+    else if (data) router.replace(`/activity?label=${encodeURIComponent(data.labelId)}`);
+    else if (error) setParams({ digest: '' });
+  }, [digest, inbox, path, data, error, router]);
 }
 
 /** The copy, and the outbox, which sends what a closed tab left once the copy has read the device. */
@@ -414,6 +431,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
     : undefined;
   const choice = { mailboxes, value: mailbox, onChange: chooseMailbox };
   useStartsOn(manage.data ? manage.data.mail : null);
+  useDigestLink(manage.data ? manage.data.mail : null);
   useCopy(manage.data?.mail === true);
   // Writing mail is offered only with Inbox on.
   const composer = manage.data?.mail ? openComposer : null;

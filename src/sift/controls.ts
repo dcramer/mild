@@ -30,7 +30,7 @@ import { pacer } from '../gmail/quota.ts';
 import { chatgptPending, checkChatGPT, finishChatGPT, forgetChatGPT, startChatGPT } from './chatgpt.ts';
 import type { SignIns } from '../model/credentials.ts';
 import { createJudge } from '../model/judge.ts';
-import { createHighlighter } from '../model/digest.ts';
+import { createDoubter } from '../model/digest.ts';
 import { createProposer } from '../model/propose.ts';
 import { createRuleDrafter } from '../model/draft-rule.ts';
 import { createMailAsker } from '../model/ask.ts';
@@ -103,7 +103,7 @@ export async function openModelTier(config: Config, ephemeral: Ephemeral, db: Sq
     opened && {
       spec: opened.spec,
       judge: createJudge(opened.models, opened.model, opened.reasoning),
-      highlight: createHighlighter(opened.models, opened.model, opened.reasoning),
+      doubt: createDoubter(opened.models, opened.model, opened.reasoning),
     }
   );
 }

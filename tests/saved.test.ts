@@ -68,7 +68,16 @@ describe('attention saved', () => {
   it('takes the digest it put back off its label, on Activity and in the masthead alike', async () => {
     const db = await mailbox(['a', 'b', 'c']);
     for (const id of ['a', 'b', 'c']) await done(db, id, { labelId: 'newsletter', digest: true });
-    const digest = await startDigest(db, { labelId: 'newsletter', accountId: ACCOUNT, since: NOW - DAY, until: NOW, count: 3, model: null, now: NOW });
+    const digest = await startDigest(db, {
+      labelId: 'newsletter',
+      accountId: ACCOUNT,
+      since: NOW - DAY,
+      until: NOW,
+      count: 3,
+      model: null,
+      doubts: [],
+      now: NOW,
+    });
     await digestInserted(db, digest.id, 'g1', NOW);
     expect((await summarize(db, await everything(db), 7, NOW)).saved).toMatchObject({ messages: 2, byLabel: [{ labelId: 'newsletter', messages: 2 }] });
     const { saved } = await usage(db, await everything(db), NOW);

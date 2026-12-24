@@ -1,9 +1,11 @@
-import { actions, and, asc, decisions, desc, digests, eq, gt, inArray, isNull, labels, lte, max, messages } from './query.ts';
+import { actions, and, asc, decisions, desc, digests, eq, feedback, gt, inArray, isNull, labels, lte, mailBodies, max, messages } from './query.ts';
 import { costOf } from './runs.ts';
 import type { Sql } from './sql.ts';
-import { digestName, openEnvelope, openJson, sealJson } from './content.ts';
+import { digestName, openEnvelope, openJson, openPart, sealJson } from './content.ts';
+import { previewOf } from './kept.ts';
+import { type Doubt, type Source, layout } from '../digest/layout.ts';
 import { type Usage } from '../triage/types.ts';
-import { plain } from '../plain.ts';
+import { held, plain } from '../plain.ts';
 import type { Confidential } from '../confidential.ts';
 import { isCurrent, ofMessage } from './decisions.ts';
 
@@ -11,10 +13,11 @@ import { isCurrent, ofMessage } from './decisions.ts';
 const DIGEST_ID = /^<digest\.[\w-]+@sift\.invalid>$/;
 const newDigestId = () => `<digest.${crypto.randomUUID()}@sift.invalid>`;
 
-/** A message the model thought worth a look, by its Gmail id, and why in a line. */
-export interface Highlight {
+/** A message that may not belong in its digest, by its Gmail id: what the record says of its sender (`because`), or the model's reason, in a line. */
+export interface Highlight extends Omit<Doubt, 'label'> {
   id: string;
-  why: string;
+  /** The label the person gave the sender's last, for `moved`. */
+  labelId?: string;
 }
 
 /** A label as its digest names it. */
@@ -46,6 +49,7 @@ export async function lastDigestEnd(db: Sql, labelId: string): Promise<number | 
 
 /** One message of a digest, from its record: who sent it, its subject, and when it arrived and was archived. */
 export interface DigestItem {
+  decisionId: number;
   accountId: string;
   messageId: string;
   from: { name?: string; address: string };
@@ -62,6 +66,7 @@ export interface DigestItem {
 const inWindow = (db: Sql, labelId: string, since: number, until: number) =>
   db
     .select({
+      decisionId: decisions.id,
       accountId: decisions.accountId,
       messageId: decisions.messageId,
       headers: messages.headers,
@@ -110,6 +115,7 @@ async function heldItems(db: Sql, labelId: string, since: number, until: number)
   return rows.map((r) => {
     const { fromAddress, fromName, subject } = openEnvelope(db, r.accountId, r.messageId, r);
     return {
+      decisionId: r.decisionId,
       accountId: r.accountId,
       messageId: r.messageId,
       from: { address: fromAddress, ...(fromName ? { name: fromName } : {}) },
@@ -128,8 +134,8 @@ export interface DigestRecord {
   since: number;
   until: number;
   messageId: string;
-  /** Null until the model's picks are recorded, and when it was not asked or failed. */
-  highlights: Highlight[] | null;
+  /** What may not belong: from the record as it is written down, and the model's added once it has answered. */
+  highlights: Highlight[];
 }
 
 const RECORD = {
@@ -144,22 +150,29 @@ const RECORD = {
 
 const fromRow = (db: Sql, { highlights, ...r }: Omit<DigestRecord, 'highlights'> & { highlights: string | null }): DigestRecord => ({
   ...r,
-  highlights: highlights === null ? null : plain(openJson<Highlight[]>(db, digestName(db, r.id), highlights)),
+  highlights: highlights === null ? [] : plain(openJson<Highlight[]>(db, digestName(db, r.id), highlights)),
 });
 
 /** Close a label's window by writing its digest down, before anything is asked or put in Gmail. */
 export async function startDigest(
   db: Sql,
-  digest: { labelId: string; accountId: string; since: number; until: number; count: number; model: string | null; now: number },
+  {
+    doubts,
+    ...digest
+  }: { labelId: string; accountId: string; since: number; until: number; count: number; model: string | null; doubts: Highlight[]; now: number },
 ): Promise<DigestRecord> {
-  const [row] = await db
-    .insert(digests)
-    .values({ ...digest, messageId: newDigestId(), createdAt: digest.now })
-    .returning(RECORD);
-  return fromRow(db, row!);
+  return await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(digests)
+      .values({ ...digest, messageId: newDigestId(), createdAt: digest.now })
+      .returning(RECORD);
+    // Sealed under the digest's id, which it has only now.
+    if (doubts.length > 0) await recordHighlights(tx, row!.id, { highlights: doubts });
+    return { ...fromRow(tx, row!), highlights: doubts };
+  });
 }
 
-/** What the model picked, or why it could not, and what that cost. */
+/** All that may not belong, the model's with the record's, or why the model could not say, and what that cost. */
 export async function recordHighlights(db: Sql, id: number, outcome: ({ highlights: Highlight[] } | { error: string }) & { usage?: Usage }): Promise<void> {
   await db
     .update(digests)
@@ -206,41 +219,128 @@ export async function labelOfDigest(db: Sql, labelId: string): Promise<DigestLab
   return { ...row!, gmailLabel: row!.gmailLabel! };
 }
 
+/** What may not belong, by the message, with the label it was said to be by its name now. */
+export async function doubtsOf(db: Sql, highlights: readonly Highlight[]): Promise<Map<string, Doubt>> {
+  const ids = [...new Set(highlights.flatMap((h) => h.labelId ?? []))];
+  const names = new Map(
+    ids.length === 0
+      ? []
+      : (await db.select({ id: labels.id, name: labels.name }).from(labels).where(inArray(labels.id, ids))).map((l) => [l.id, l.name] as const),
+  );
+  return new Map(
+    highlights.map(({ id, labelId, ...doubt }) => {
+      const label = labelId === undefined ? undefined : names.get(labelId);
+      return [id, { ...doubt, ...(label ? { label } : {}) }] as const;
+    }),
+  );
+}
+
 /** A digest that will not go: its window opens again, and is due once there is something in it. */
 export async function dropDigest(db: Sql, id: number): Promise<void> {
   await db.delete(digests).where(eq(digests.id, id));
 }
 
-/** A digest as the reader shows it: its label, its window, what the model picked and why, and what it lists now. */
+type HeldMessage = Omit<HeldItem, 'decisionId'>;
+
+/** Mail from one place, as `Source` (src/digest/layout.ts), with what came from mail held. */
+interface HeldSource {
+  title: Confidential;
+  count: number;
+  conversations: HeldMessage[][];
+}
+
+/** A digest as the reader shows it: its label, and its mail as its email lays it out, with the start of what the doubtful say. */
 export interface DigestShown {
   labelId: string;
   labelName: string;
-  since: number;
-  until: number;
-  picks: { messageId: string; why: Confidential }[];
-  mail: HeldItem[];
+  doubtful: { title: string; mail: (HeldItem & { why: Confidential; preview: Confidential | null })[] }[];
+  senders: HeldSource[];
+  repositories: HeldSource[];
 }
 
 /**
- * The digest Mild put into this mailbox as `gmailId`, or null for any other message. What it lists is read again from the
- * record, so mail answered for or put back since has left it, as the next digest would leave it out.
+ * The digest Mild put into this mailbox as `gmailId`, or null for any other message, with the mail of the mailboxes `sees`
+ * takes. What it lists is read again from the record, so mail answered for or put back since has left it, as the next
+ * digest would leave it out, and doubtful mail the person agreed about is with the rest.
  */
-export async function digestShown(db: Sql, accountId: string, gmailId: string): Promise<DigestShown | null> {
+export async function digestShown(db: Sql, accountId: string, gmailId: string, sees: (accountId: string) => boolean): Promise<DigestShown | null> {
   const [row] = await db
     .select(RECORD)
     .from(digests)
     .where(and(eq(digests.accountId, accountId), eq(digests.gmailId, gmailId)))
     .limit(1);
   if (!row) return null;
-  const { id, labelId, since, until, highlights } = row;
-  const label = await labelOfDigest(db, labelId);
-  const picks = highlights === null ? [] : openJson<Highlight[]>(db, digestName(db, id), highlights);
+  const { labelId, since, until, highlights } = fromRow(db, row);
+  const items = (await digestItems(db, labelId, since, until)).filter((i) => sees(i.accountId));
+  const agreed = await answered(db, items, highlights);
+  const doubts = await doubtsOf(
+    db,
+    highlights.filter((h) => !agreed.has(h.id)),
+  );
+  const { doubtful, senders, repositories } = layout(items, (i) => doubts.get(i.messageId));
+  const previews = await previewsOf(
+    db,
+    doubtful.flatMap((d) => d.mail.map((m) => m.message)),
+  );
+  const message = ({ decisionId: _, from, subject, ...m }: DigestItem): HeldMessage => ({ ...m, from: held(from), subject: held(subject) });
+  const source = ({ title, count, conversations }: Source<DigestItem>): HeldSource => ({
+    title: held(title),
+    count,
+    conversations: conversations.map((c) => c.map(message)),
+  });
   return {
     labelId,
-    labelName: label.name,
-    since,
-    until,
-    picks: picks.map((p) => ({ messageId: plain(p.id), why: p.why })),
-    mail: await heldItems(db, labelId, since, until),
+    labelName: (await labelOfDigest(db, labelId)).name,
+    doubtful: doubtful.map(({ title, mail }) => ({
+      title,
+      mail: mail.map(({ message: m, why }) => ({
+        ...message(m),
+        decisionId: m.decisionId,
+        why: held(why),
+        preview: held(previews.get(m.messageId) ?? null),
+      })),
+    })),
+    senders: senders.map(source),
+    repositories: repositories.map(source),
   };
+}
+
+/** Of the doubtful, those the person has answered for since: only an agreement leaves a message in its digest. */
+async function answered(db: Sql, items: readonly DigestItem[], doubts: readonly Highlight[]): Promise<Set<string>> {
+  const doubted = new Set(doubts.map((d) => d.id));
+  const ids = items.filter((i) => doubted.has(i.messageId)).map((i) => i.decisionId);
+  if (ids.length === 0) return new Set();
+  const rows = await db.select({ id: feedback.decisionId }).from(feedback).where(inArray(feedback.decisionId, ids));
+  const theirs = new Set(rows.map((r) => r.id));
+  return new Set(items.filter((i) => theirs.has(i.decisionId)).map((i) => i.messageId));
+}
+
+/** The start of each message's text, where Inbox keeps it. */
+async function previewsOf(db: Sql, items: readonly DigestItem[]): Promise<Map<string, string>> {
+  if (items.length === 0) return new Map();
+  const wanted = new Set(items.map((i) => `${i.accountId}/${i.messageId}`));
+  const rows = await db
+    .select({ accountId: mailBodies.accountId, messageId: mailBodies.messageId, preview: mailBodies.preview })
+    .from(mailBodies)
+    .where(
+      inArray(
+        mailBodies.messageId,
+        items.map((i) => i.messageId),
+      ),
+    );
+  return new Map(
+    rows
+      .filter((r) => r.preview !== null && wanted.has(`${r.accountId}/${r.messageId}`))
+      .map((r) => [r.messageId, previewOf(plain(openPart(db, r.accountId, r.messageId, 'preview', r.preview))!)] as const),
+  );
+}
+
+/** Where a digest is, for the link in its email, which was written before Gmail gave it an id: null until Mild holds it as mail. */
+export async function digestPlace(db: Sql, id: number): Promise<{ labelId: string; messageId: string | null } | null> {
+  const [row] = await db
+    .select({ labelId: digests.labelId, messageId: messages.id })
+    .from(digests)
+    .leftJoin(messages, and(eq(messages.accountId, digests.accountId), eq(messages.id, digests.gmailId)))
+    .where(eq(digests.id, id));
+  return row ?? null;
 }

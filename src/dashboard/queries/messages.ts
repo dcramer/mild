@@ -30,12 +30,6 @@ export async function mailboxOf(db: Sql, scope: Scope, messageId: string, accoun
   return found[0]?.accountId ?? null;
 }
 
-/** The digest this message is, with only the mail of mailboxes the request may see. */
-async function digestIn(db: Sql, scope: Scope, accountId: string, messageId: string) {
-  const digest = await digestShown(db, accountId, messageId);
-  return digest && { ...digest, mail: digest.mail.filter((m) => sees(scope, m.accountId)) };
-}
-
 /**
  * One message with its full history, in whichever of the scope's mailboxes holds it (`account`, where the caller knows),
  * or null if Mild has not seen it. What it says beside the message (a digest's list, the sender) reads the whole scope.
@@ -109,7 +103,7 @@ export async function messageDetail(db: Sql, scope: Scope, messageId: string, ac
     facts: { ...facts, listId: held(facts.listId) },
     unsubscribe: await canUnsubscribe(db, accountId, plain(m.fromAddress), plain(m.headers)),
     sender: (await senderProfile(db, scope, plain(m.fromAddress)))!,
-    digest: await digestIn(db, scope, accountId, messageId),
+    digest: await digestShown(db, accountId, messageId, (mailbox) => sees(scope, mailbox)),
     muted: await isMuted(db, accountId, stored.threadId),
     decisions: shown.map((r) => ({ ...toDecisionRow(db, r), ...costs.get(r.id)! })),
     actions: changes.map(({ payload: stored, ...a }) => {

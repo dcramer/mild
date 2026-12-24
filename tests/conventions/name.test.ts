@@ -28,19 +28,21 @@ describe('the name', () => {
     expect(lower).toEqual([]);
   });
 
-  it('is Mild in a digest, but in its wordmark', () => {
+  it('is Mild in a digest', () => {
     const mail = writeDigest({
+      id: 1,
       label: { id: 'notifications', name: 'Notifications', gmailLabel: 'mild/notifications' },
       mailbox: 'me@example.org',
       since: 0,
       until: 3_600_000,
-      entries: [{ mailbox: 'me@example.org', id: 'a1', from: { name: 'Builds', address: 'builds@example.org' }, subject: 'Run passed', receivedAt: 60_000 }],
-      highlights: [],
+      entries: [
+        { mailbox: 'me@example.org', id: 'a1', from: { name: 'Builds', address: 'builds@example.org' }, subject: 'Run passed', receivedAt: 60_000, sure: true },
+      ],
+      doubts: new Map([['a1', { why: '' }]]),
       timeZone: 'UTC',
       dashboard: 'https://mild.example.com',
     });
-    expect(mail.html).toContain('>mild</a>');
-    expect(mail.html.replace('>mild</a>', '').replace(/<[^>]*>/g, ' ')).not.toMatch(LOWERCASE_NAME);
+    expect(mail.html.replace(/<[^>]*>/g, ' ')).not.toMatch(LOWERCASE_NAME);
     expect(mail.text.replace(/https?:\/\/\S+/g, ' ')).not.toMatch(LOWERCASE_NAME);
   });
 

@@ -4,17 +4,20 @@ import { recordSync } from '../src/store/messages.ts';
 import { recordDecision, settleDecision } from '../src/store/decisions.ts';
 import { updateLabel } from '../src/store/labels.ts';
 import { setActive } from '../src/store/preferences.ts';
-import { addRule } from '../src/store/rules.ts';
+import { addRule, listRules } from '../src/store/rules.ts';
 import type { Sql } from '../src/store/sql.ts';
 import type { Store } from '../src/store/store.ts';
-import type { Highlighter } from '../src/prompts/digest.ts';
+import type { Doubter } from '../src/prompts/digest.ts';
 import { type Work, dueWork, runOnce, runWork } from '../src/work/run.ts';
 import { syncAccount, syncWants } from '../src/work/sync.ts';
 import { setMail } from '../src/store/preferences.ts';
-import { digestShown } from '../src/store/digests.ts';
+import { digestItems, digestShown } from '../src/store/digests.ts';
+import { placing } from '../src/store/doubts.ts';
+import { exampleKeysOf } from '../src/store/content.ts';
+import { examples, feedback } from '../src/store/query.ts';
 import { plain } from '../src/plain.ts';
 import { connectGmail, fakeGoogle, onePerson, raw } from './fixtures.ts';
-import { ACCOUNT, UNSURE, facts, HOUR, runOptions } from './helpers.ts';
+import { ACCOUNT, UNSURE, email, facts, HOUR, runOptions } from './helpers.ts';
 
 const WORK = 'work@example.com';
 /** 07:00 UTC, the default digest hour with no zone said. */
@@ -28,7 +31,7 @@ let db: Sql;
 let clock: number;
 let logs: string[];
 let asked: number;
-let highlight: Highlighter;
+let doubt: Doubter;
 
 const boxOf = (account = ACCOUNT) => fake.google.mailbox(account);
 
@@ -37,9 +40,9 @@ const options = () =>
     connect: (_db, account) => connectGmail(fake.google, account.id),
     model: async () => ({
       judge: async () => UNSURE,
-      highlight: async (input) => {
+      doubt: async (input) => {
         asked++;
-        return await highlight(input);
+        return await doubt(input);
       },
       model: 'test/model',
     }),
@@ -82,11 +85,59 @@ beforeEach(async () => {
   }
   logs = [];
   asked = 0;
-  highlight = async () => ({ picks: [] });
+  doubt = async () => ({ picks: [] });
   await setActive(db, true);
   await updateLabel(db, 'notification', { digest: true });
   await addRule(db, { match: { from: ['builds@ci.example.org'] }, labelId: 'notification' }, 'user');
 });
+
+const T = SEVEN - 2 * HOUR;
+const BUILDS = 'builds@ci.example.org';
+
+interface Archived {
+  digest?: boolean;
+  byUser?: boolean;
+  /** Placed by the model, not a rule. */
+  guessed?: boolean;
+  ruleId?: string;
+  from?: string;
+  subject?: string;
+  account?: string;
+}
+/** A message of the label's, decided as `was` says and archived at `at`. Gives its decision and its archive. */
+async function archived(id: string, was: Archived = {}, at = T): Promise<{ decided: number; action: number }> {
+  const account = was.account ?? ACCOUNT;
+  await recordSync(
+    db,
+    account,
+    [facts({ accountId: account, messageId: id, subject: was.subject ?? `Subject ${id}`, from: email(was.from ?? BUILDS) })],
+    '2',
+    at,
+  );
+  const decided = await recordDecision(
+    db,
+    account,
+    id,
+    {
+      disposition: 'archive',
+      subscription: 'preserve',
+      labelId: 'notification',
+      stage: was.guessed ? 'model' : 'rules',
+      reason: `Placed: ${id}`,
+      ...(was.ruleId ? { ruleId: was.ruleId } : {}),
+      ...(was.digest === false ? {} : { digest: true }),
+    },
+    { carryOut: true, byUser: was.byUser ?? false, now: at },
+  );
+  const action = await insertPendingAction(
+    db,
+    { accountId: account, messageId: id, type: 'archive', payload: { add: [], remove: ['INBOX'] }, originalLabels: ['INBOX'], decisionId: decided },
+    at,
+  );
+  await finishAction(db, action, 'done', [], null, at);
+  await settleDecision(db, decided, 'done');
+  return { decided, action };
+}
 
 describe('a daily digest', () => {
   it('archives the label’s mail as it arrives, and puts it in the inbox once a day, from every mailbox', async () => {
@@ -103,7 +154,7 @@ describe('a daily digest', () => {
     expect(digest?.subject).toBe('Notifications digest for Wed, Nov 18: 2 messages');
     expect(digest?.text).toContain('Run 2 failed');
     expect(digest?.text).toContain('https://mail.google.com/mail/u/work%40example.com/#all/w1');
-    expect(digest?.text).toContain('2 messages Mild archived since Tue, Nov 17, 7:00\u00a0AM');
+    expect(digest?.text).toContain('Wednesday, November 18 · 2 archived');
     expect(delivered(WORK)).toEqual([]);
     const [put] = digests();
     expect(put!.labelIds).toEqual(['INBOX', 'UNREAD', boxOf().labelId('mild/digest')]);
@@ -129,7 +180,7 @@ describe('a daily digest', () => {
     await arrive(ACCOUNT, ['b1', 'Run 1 passed']);
     clock = SEVEN + 6 * 60_000;
     await runWork(store, DIGEST, { ...options(), dashboard: 'https://sift.example.com' }, clock + 60_000);
-    expect(delivered()[0]!.text).toContain('See them in Mild: https://sift.example.com/activity?label=notification');
+    expect(delivered()[0]!.text).toContain('Open in Mild: https://sift.example.com/?digest=1');
   });
 
   it('is due at the hour of the person’s own day, five minutes on, and only with something in it', async () => {
@@ -171,37 +222,10 @@ describe('a daily digest', () => {
   });
 
   it('lists only what Mild archived for the label by itself and that is still archived', async () => {
-    const T = SEVEN - 2 * HOUR;
-    /** A message of the label's, decided as `decision` says and archived at `at`. */
-    const archived = async (id: string, decision: { digest?: boolean; byUser?: boolean } = {}, at = T) => {
-      await recordSync(db, ACCOUNT, [facts({ messageId: id, subject: `Subject ${id}` })], '2', at);
-      const decided = await recordDecision(
-        db,
-        ACCOUNT,
-        id,
-        {
-          disposition: 'archive',
-          subscription: 'preserve',
-          labelId: 'notification',
-          stage: 'rules',
-          reason: 'r',
-          ...(decision.digest === false ? {} : { digest: true }),
-        },
-        { carryOut: true, byUser: decision.byUser ?? false, now: at },
-      );
-      const action = await insertPendingAction(
-        db,
-        { accountId: ACCOUNT, messageId: id, type: 'archive', payload: { add: [], remove: ['INBOX'] }, originalLabels: ['INBOX'], decisionId: decided },
-        at,
-      );
-      await finishAction(db, action, 'done', [], null, at);
-      await settleDecision(db, decided, 'done');
-      return action;
-    };
     await archived('in');
     await archived('answered', { byUser: true });
     await archived('kept-as-archive', { digest: false });
-    await setActionStatus(db, await archived('undone'), 'undone');
+    await setActionStatus(db, (await archived('undone')).action, 'undone');
     await archived('later', {}, SEVEN + 60_000);
     await archived('then-answered');
     await recordDecision(
@@ -222,6 +246,7 @@ describe('a daily digest', () => {
 
   it('puts each digest in once, however often its step is run', async () => {
     await arrive(ACCOUNT, ['b1', 'Run 1 passed']);
+    await archived('g1', { guessed: true, from: 'new@example.com' }, clock);
     clock = SEVEN + 5 * 60_000;
 
     // Gmail took it, but its answer was lost: the next run finds it rather than putting it in again.
@@ -238,6 +263,7 @@ describe('a daily digest', () => {
 
     // Gmail never took it: the next run puts it in, as it was written.
     await arrive(ACCOUNT, ['b2', 'Run 2 passed']);
+    await archived('g2', { guessed: true, from: 'newer@example.com' }, clock);
     clock += 24 * HOUR;
     boxOf().fail('users.messages.insert', 'network');
     await runWork(store, DIGEST, options(), clock + 60_000);
@@ -271,56 +297,39 @@ describe('a daily digest', () => {
     expect(await digestsDue()).toEqual([]);
   });
 
-  it('heads the digest with what the model picks, and goes without when it fails', async () => {
-    await arrive(ACCOUNT, ['b1', 'Run 1 passed'], ['b2', 'Run 2 failed'], ['b3', 'Run 3 passed']);
-    let shown = '';
-    highlight = async (input) => {
-      shown = JSON.stringify(input);
-      return {
-        picks: [{ item: input.lines.findIndex((l) => l.subject === 'Run 2 failed') + 1, why: 'The only failure.' }],
-        usage: { model: 'test/model', inputTokens: 900, outputTokens: 20, costUsd: 0.002 },
-      };
+  it('heads the digest with what the model doubts, asked only about mail it placed itself, and goes without when it fails', async () => {
+    await arrive(ACCOUNT, ['b1', 'Run 1 passed']);
+    await archived('g1', { guessed: true, from: 'fund@example.com', subject: 'A payment is due' });
+    let lines: Parameters<Doubter>[0]['lines'] = [];
+    doubt = async (input) => {
+      lines = input.lines;
+      return { picks: [{ item: 1, why: 'Asks for a payment.' }], usage: { model: 'test/model', inputTokens: 900, outputTokens: 20, costUsd: 0.002 } };
     };
     clock = SEVEN + 5 * 60_000;
     await runWork(store, DIGEST, options(), clock + 60_000);
-    expect(shown).not.toContain('Body');
-    expect(delivered()[0]).toMatchObject({ subject: 'Notifications digest for Wed, Nov 18: 3 messages, 1 worth a look' });
-    expect(delivered()[0]!.text).toMatch(/WORTH A LOOK\n\nBuilds: Run 2 failed\n {2}The only failure\./);
+    expect(lines).toEqual([{ fromAddress: 'fund@example.com', subject: 'A payment is due', received: expect.any(String), placed: 'Placed: g1' }]);
+    expect(delivered()[0]!.subject).toBe('Notifications digest for Wed, Nov 18: 2 messages, 1 to check');
+    expect(delivered()[0]!.text).toMatch(/Not a clear fit\n\n {2}fund@example\.com: A payment is due\n {2}Asks for a payment\./);
     expect(await raw(db).get('SELECT model, error, input_tokens, cost_usd FROM digests')).toEqual({
       model: 'test/model',
       error: null,
       input_tokens: 900,
       cost_usd: 0.002,
     });
-    // As the reader shows it: the pick and why, and what it lists now.
-    const shownNow = plain(await digestShown(db, ACCOUNT, digests()[0]!.id));
-    expect(shownNow).toMatchObject({ labelName: 'Notifications', picks: [{ messageId: 'b2', why: 'The only failure.' }] });
-    expect(shownNow!.mail.map((m) => m.subject).toSorted()).toEqual(['Run 1 passed', 'Run 2 failed', 'Run 3 passed']);
-    expect(await digestShown(db, ACCOUNT, 'b1')).toBeNull();
 
-    await arrive(ACCOUNT, ['b4', 'Run 4 passed']);
-    highlight = async () => ({ failed: 'timeout' });
+    await archived('g2', { guessed: true, from: 'other@example.com' }, clock + HOUR);
+    doubt = async () => ({ failed: 'timeout' });
     clock += 24 * HOUR;
     await runWork(store, DIGEST, options(), clock + 60_000);
-    expect(delivered()[1]).toMatchObject({ subject: 'Notifications digest for Thu, Nov 19: 1 message' });
+    expect(delivered()[1]!.subject).toBe('Notifications digest for Thu, Nov 19: 1 message');
     expect(await raw(db).all('SELECT error FROM digests ORDER BY id')).toEqual([{ error: null }, { error: 'timeout' }]);
-    expect(asked).toBe(2);
-  });
 
-  it('shows the model the message a noisy day would push out', async () => {
-    boxOf().deliver({ id: 'due', from: 'Fund <notices@fund.example.org>', to: ACCOUNT, subject: 'A payment is due', at: clock - HOUR });
-    await addRule(db, { match: { from: ['notices@fund.example.org'] }, labelId: 'notification' }, 'user');
-    await arrive(ACCOUNT, ...Array.from({ length: 160 }, (_, i): [string, string] => [`b${i}`, `Run ${i} passed`]));
-    let subjects: string[] = [];
-    highlight = async (input) => {
-      subjects = input.lines.map((l) => l.subject);
-      return { picks: [{ item: subjects.indexOf('A payment is due') + 1, why: 'Money is owed.' }] };
-    };
-    clock = SEVEN + 5 * 60_000;
+    // Nothing the model placed: nothing to ask.
+    await arrive(ACCOUNT, ['b2', 'Run 2 passed']);
+    clock += 24 * HOUR;
     await runWork(store, DIGEST, options(), clock + 60_000);
-    expect(subjects).toHaveLength(150);
-    expect(delivered()[0]!.text).toMatch(/WORTH A LOOK\n\nFund: A payment is due\n {2}Money is owed\./);
-    expect(delivered()[0]!.text).toContain('Builds (160)');
+    expect(asked).toBe(2);
+    expect(await raw(db).get('SELECT model FROM digests ORDER BY id DESC LIMIT 1')).toEqual({ model: null });
   });
 
   it('is never taken for mail when it arrives', async () => {
@@ -370,5 +379,120 @@ describe('a daily digest', () => {
     await syncAccount(db, api, from(cursor), () => clock);
     expect(await raw(db).get('SELECT label_ids FROM messages WHERE id = ?', id)).toEqual({ label_ids: [boxOf().labelId('mild/digest')] });
     expect(boxOf().asked('users.messages.get', id)).toHaveLength(1);
+  });
+});
+
+describe('what may not belong in a digest', () => {
+  /** What the person said of a decision of Mild's: a label, and what is done with the mail. */
+  const say = async (decision: number, labelId: string, disposition: 'keep' | 'archive', { accountId = ACCOUNT, messageId = '', at = T } = {}) => {
+    await db.insert(feedback).values({ accountId, decisionId: decision, verdict: 'right', disposition, labelId, via: 'dashboard', createdAt: at });
+    if (messageId)
+      await db
+        .insert(examples)
+        .values({ accountId, messageId, labelId, markedAt: at, status: 'captured', bodyText: '', ...(await exampleKeysOf(db, accountId, messageId)) });
+  };
+  const DAY_BEFORE = SEVEN - 30 * HOUR;
+  /** A digest's worth, as `sendDigests` reads it. */
+  const now = async () => {
+    const items = await digestItems(db, 'notification', SEVEN - 24 * HOUR, SEVEN);
+    const { doubts, unsure, sure } = await placing(db, 'notification', items);
+    return {
+      doubts: doubts.map((d) => [d.id, d.because, ...(d.labelId ? [d.labelId] : [])]),
+      unsure: unsure.map((u) => u.item.messageId),
+      owner: unsure.map((u) => u.owner),
+      sure: [...sure],
+    };
+  };
+  /** A label whose senders come back: `KNOWN_AFTER` of its mail, from four of them. */
+  const known = async () => {
+    for (let i = 0; i < 20; i++) await archived(`old${i}`, { guessed: true, from: `s${i % 4}@example.com` }, DAY_BEFORE);
+  };
+
+  it('is never what a rule of the person’s placed, and may be what the model read or a rule Mild made did', async () => {
+    const learned = await addRule(db, { match: { from: ['learned@example.com'] }, labelId: 'notification' }, 'learned');
+    await archived('ruled');
+    await archived('learned', { from: 'learned@example.com', ruleId: learned });
+    await archived('worded', { from: 'worded@example.com', guessed: true, ruleId: (await listRules(db))[0]!.id });
+    expect(await now()).toMatchObject({ doubts: [], sure: ['ruled'], unsure: ['learned', 'worded'] });
+  });
+
+  it('is mail from a sender whose last they kept, in the inbox or from Gmail, or said was something else', async () => {
+    const from = (name: string) => ({ guessed: true, from: `${name}@example.com` });
+    await say((await archived('k0', from('kept'), DAY_BEFORE)).decided, 'everything_else', 'keep');
+    // Moved back in Gmail, the mail keeps its label.
+    await say((await archived('g0', from('gmail'), DAY_BEFORE)).decided, 'notification', 'keep');
+    await say((await archived('m0', { ...from('moved'), account: WORK }, DAY_BEFORE)).decided, 'transactional', 'archive', { accountId: WORK });
+    for (const id of ['kept', 'gmail', 'moved']) await archived(id, from(id));
+    expect((await now()).doubts).toEqual([
+      ['kept', 'kept'],
+      ['gmail', 'kept'],
+      ['moved', 'moved', 'transactional'],
+    ]);
+    // Their latest answer is the one that counts.
+    await say((await archived('k1', from('kept'), DAY_BEFORE)).decided, 'notification', 'archive', { at: T + 1 });
+    expect((await now()).doubts.map(([id]) => id)).toEqual(['gmail', 'moved']);
+    expect((await now()).unsure).toEqual(['kept']);
+  });
+
+  it('leaves a sender who sends a lot to the model, told what the person did', async () => {
+    await say((await archived('b0', { guessed: true }, DAY_BEFORE)).decided, 'everything_else', 'keep');
+    for (let i = 1; i <= 4; i++) await archived(`b${i}`, { guessed: true });
+    expect(await now()).toMatchObject({ doubts: [], unsure: ['b1', 'b2', 'b3', 'b4'], owner: Array(4).fill('kept their last one in the inbox') });
+  });
+
+  it('is a sender’s first mail under a label whose senders come back, and only the first', async () => {
+    await archived('n1', { guessed: true, from: 'new@example.com' });
+    await archived('n2', { guessed: true, from: 'new@example.com' });
+    await archived('s', { guessed: true, from: 's0@example.com' });
+    // The label's first digest: everyone is new.
+    expect(await now()).toMatchObject({ doubts: [], unsure: ['n1', 'n2', 's'] });
+  });
+
+  it('raises a new sender once the label is known, and not where nearly every sender is new', async () => {
+    await known();
+    await archived('n1', { guessed: true, from: 'new@example.com' });
+    await archived('n2', { guessed: true, from: 'new@example.com' });
+    await archived('s', { guessed: true, from: 's0@example.com' });
+    expect(await now()).toMatchObject({ doubts: [['n1', 'first']], unsure: ['n2', 's'] });
+
+    for (let i = 0; i < 40; i++) await archived(`once${i}`, { guessed: true, from: `once${i}@example.com` }, DAY_BEFORE);
+    // Recorded after the digest's own, so not before it: a digest is held to what came first.
+    expect((await now()).doubts).toEqual([['n1', 'first']]);
+  });
+
+  it('asks nothing about mail like one of the sender’s they agreed about, and still asks about any other', async () => {
+    const { decided } = await archived('d0', { guessed: true, from: 'deploys@example.com', subject: 'Deploy 41 finished for site' }, DAY_BEFORE);
+    await say(decided, 'notification', 'archive', { messageId: 'd0' });
+    await archived('d1', { guessed: true, from: 'deploys@example.com', subject: 'Deploy 42 finished for site' });
+    await archived('d2', { guessed: true, from: 'deploys@example.com', subject: 'Your card was declined' });
+    expect(await now()).toMatchObject({ doubts: [], sure: ['d1'], unsure: ['d2'] });
+  });
+
+  it('is shown in Mild as the email has it, until the person answers, and only of the mailboxes asked for', async () => {
+    await known();
+    clock = SEVEN - 24 * HOUR + 5 * 60_000;
+    await runWork(store, DIGEST, options(), clock + 60_000);
+    clock = T;
+    await arrive(ACCOUNT, ['b1', 'Run 1 passed']);
+    const { decided } = await archived('n1', { guessed: true, from: 'new@example.com', subject: 'Hello there' });
+    await archived('w1', { guessed: true, from: 'work@example.org', subject: 'At work', account: WORK });
+    clock = SEVEN + 5 * 60_000;
+    await runWork(store, DIGEST, options(), clock + 60_000);
+    expect(delivered()[1]!.text).toContain('First time Mild filed them here\n\n');
+    const shown = async (sees: (account: string) => boolean = () => true) => plain(await digestShown(db, ACCOUNT, digests()[1]!.id, sees))!;
+    expect(await shown()).toMatchObject({
+      labelName: 'Notifications',
+      doubtful: [{ title: 'First time Mild filed them here', mail: [{ messageId: 'w1' }, { messageId: 'n1', decisionId: decided, why: '', preview: null }] }],
+      senders: [{ count: 1, conversations: [[{ messageId: 'b1', subject: 'Run 1 passed' }]] }],
+      repositories: [],
+    });
+    expect((await shown((a) => a === ACCOUNT)).doubtful[0]!.mail.map((m) => m.messageId)).toEqual(['n1']);
+
+    // Agreed, it belongs with the rest.
+    await say(decided, 'notification', 'archive');
+    const after = await shown((a) => a === ACCOUNT);
+    expect(after.doubtful).toEqual([]);
+    expect(after.senders.map((s) => s.count)).toEqual([1, 1]);
+    expect(await digestShown(db, ACCOUNT, 'b1', () => true)).toBeNull();
   });
 });

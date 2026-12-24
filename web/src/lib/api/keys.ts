@@ -21,6 +21,7 @@ export const keys = {
   models: (signedIn: readonly string[]) => `${MODELS}${signedIn.join(' ')}`,
   inboxEstimate: (reach: string) => `inbox-${reach}`,
   message: (accountId: string, messageId: string) => `message/${accountId}/${messageId}`,
+  digest: (id: string) => `digest/${id}`,
   keepOpened: (accountId: string, messageId: string) => `keep/${accountId}/${messageId}`,
   thread: (accountId: string, threadId: string) => `thread/${accountId}/${threadId}`,
   suggestion: (sender: string) => `suggestion/${sender}`,

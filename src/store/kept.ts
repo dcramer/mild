@@ -33,17 +33,25 @@ const PREVIEW_CHARS = 400;
 /** How much text is searched for links to leave out: a newsletter's plain part can open with several lines of them. */
 const PREVIEW_SCANNED = 2000;
 
+/** Characters newsletters pad their opening with, so that a mail app's preview shows nothing after it. */
+const UNSEEN = /\u034f|[\u00ad\u200b-\u200f\u2060\ufeff]/g;
+
 /**
  * The start of a message's text on one line, as a list shows it under the subject, without its addresses: a plain part
- * writes a link as `[Shop](https://…)`, `Shop [https://…]` or `Shop ( https://… )`, which leaves only the words. Run
+ * writes a link as `[Shop](https://…)`, `Shop [https://…]` or `Shop ( https://… )`, which leaves only the words, and one
+ * made from HTML draws its pictures and tables in marks (`![Logo](`, `--- |`) and pads itself with unseen characters. Run
  * again over a preview kept before it left them out.
  */
 export const previewOf = (text: string): string =>
   text
     .slice(0, PREVIEW_SCANNED)
+    .replace(UNSEEN, '')
+    .replace(/!\[[^\]\n]*\](?:\([^)\s]*\)?)?/g, ' ')
     .replace(/\[([^\]\n]*)\]\(\s*https?:\/\/[^\s)]*\s*\)/gi, '$1')
     .replace(/[[(<]\s*https?:\/\/[^\s\])>]*\s*[\])>]/gi, ' ')
     .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\[([^[\]\n]*)\]\((?=\s|$)/g, '$1')
+    .replace(/(?<=^|\s)(?:[|[\](){}]+|[-=_*#]{2,})(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, PREVIEW_CHARS)

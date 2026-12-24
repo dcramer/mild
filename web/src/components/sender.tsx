@@ -1,5 +1,5 @@
 'use client';
-import { MegaphoneIcon, ReplyIcon, SparkleIcon } from 'lucide-react';
+import { ChevronDownIcon, ChevronRightIcon, MegaphoneIcon, ReplyIcon, SparkleIcon } from 'lucide-react';
 import { NamedLabel } from '@/components/bits.tsx';
 import { Fragment, type ReactNode } from 'react';
 import { type Contact, type RuleMatch, type SenderProfile } from '@/lib/api/endpoints.ts';
@@ -317,7 +317,8 @@ const SENDER_CELL = 'max-w-0 md:w-[24%] md:min-w-52';
  * The first cell of a row of mail: who sent it, by name and address, since a name alone could be anyone.
  * The same in every list of mail. The address drops on a phone; `aside` ends the name's line there, and
  * `children` go under it (an `OnPhone`). `term` marks a search match. `line`: the address after the name on one line,
- * for a list of one-line rows (For review), with `messages`, how many the row stands for, after it.
+ * for a list of one-line rows (For review), with `messages`, how many the row stands for, after it. `wide`: the row's
+ * main cell, with its subject under the sender on a desktop too (a digest).
  */
 export function SenderCell({
   address,
@@ -325,6 +326,7 @@ export function SenderCell({
   contact,
   term,
   line = false,
+  wide = false,
   messages,
   aside,
   children,
@@ -334,6 +336,7 @@ export function SenderCell({
   contact?: Contact;
   term?: string;
   line?: boolean;
+  wide?: boolean;
   messages?: number;
   aside?: ReactNode;
   children?: ReactNode;
@@ -341,7 +344,7 @@ export function SenderCell({
   const marked = (text: string) => <Marked text={text} {...(term ? { term } : {})} />;
   const at = name ? <SenderLink address={address}>{marked(address)}</SenderLink> : null;
   return (
-    <Td className={SENDER_CELL}>
+    <Td className={wide ? 'max-w-0 md:w-full' : SENDER_CELL}>
       <span className="flex items-baseline gap-3">
         <span className={cn('flex min-w-0 flex-1 gap-2', line ? 'items-baseline' : 'items-center')}>
           <span className="name min-w-0 shrink-0 truncate md:max-w-[60%]">
@@ -356,6 +359,78 @@ export function SenderCell({
         {aside}
       </span>
       {!line && at ? <Sub className="hidden md:block">{at}</Sub> : null}
+      {children}
+    </Td>
+  );
+}
+
+/** Where a digest's mail came from is long more often than a sender's name: a repository, or one person by way of a service. */
+const SOURCE_CELL = 'max-w-0 md:w-[36%] md:min-w-52';
+
+/**
+ * The first cell of a row that stands for all the mail from one place: a sender, or a repository (no `address`), with how
+ * many. `open`: whether the row's mail is shown under it, null where it is all one conversation and the row opens that.
+ */
+export function SourceCell({
+  title,
+  address,
+  messages,
+  open,
+  aside,
+  children,
+}: {
+  title: string;
+  address: string | null;
+  messages: number;
+  open: boolean | null;
+  aside: ReactNode;
+  children: ReactNode;
+}) {
+  const Icon = open ? ChevronDownIcon : ChevronRightIcon;
+  return (
+    <Td className={SOURCE_CELL}>
+      <span className="flex items-baseline gap-3">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          {open === null ? (
+            <span className="size-3.5 shrink-0" />
+          ) : (
+            <Icon aria-label={open ? 'Shown' : 'Folded'} className="size-3.5 shrink-0 text-muted-foreground" />
+          )}
+          <span className="name min-w-0 truncate">{address === null ? title : <SenderLink address={address}>{title}</SenderLink>}</span>
+          {messages > 1 ? <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{count(messages)}</span> : null}
+        </span>
+        {aside}
+      </span>
+      {children}
+    </Td>
+  );
+}
+
+/** Under a `SourceCell`: who wrote one of its conversations, the latest first. */
+export function PeopleCell({
+  people,
+  aside,
+  children,
+}: {
+  people: readonly { address: string; name: string | null }[];
+  aside: ReactNode;
+  children: ReactNode;
+}) {
+  const each = [...new Map(people.map((p) => [p.name ?? p.address, p])).values()];
+  return (
+    <Td className={SOURCE_CELL}>
+      <span className="flex items-baseline gap-3">
+        <span className="min-w-0 flex-1 truncate pl-5 text-muted-foreground">
+          {each.slice(0, 2).map((p, i) => (
+            <Fragment key={p.name ?? p.address}>
+              {i > 0 ? ', ' : null}
+              <SenderLink address={p.address} name={p.name} />
+            </Fragment>
+          ))}
+          {each.length > 2 ? ` and ${count(each.length - 2)} more` : null}
+        </span>
+        {aside}
+      </span>
       {children}
     </Td>
   );

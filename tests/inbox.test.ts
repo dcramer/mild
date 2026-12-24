@@ -94,6 +94,12 @@ describe('Inbox’s list', () => {
     expect((await list()).threads[1]?.preview).toBe('Shop Widgets are back');
   });
 
+  it('previews text made from HTML without its pictures, tables and padding', async () => {
+    const text = '[ ![Logo] ( --- | You have 2 receipts - both missing. --- | | | ![A]( | [Widgets](\u200e\u200f \u200e\u200f';
+    await db.insert(mailBodies).values({ accountId: ACCOUNT, messageId: 'news', bodyText: sealPart(db, ACCOUNT, 'news', 'text', text)!, fetchedAt: 250 });
+    expect((await list()).threads[1]?.preview).toBe('You have 2 receipts - both missing. Widgets');
+  });
+
   it('narrows by label and by unread', async () => {
     const ids = async (query: Parameters<typeof listThreads>[2]) => (await list(query)).threads.map((t) => t.threadId);
     expect(await ids({ label: 'newsletter' })).toEqual(['news']);

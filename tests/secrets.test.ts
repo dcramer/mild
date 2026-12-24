@@ -386,7 +386,16 @@ describe('mail', () => {
     await startRuleDraft(db, { accountId: 'alpha@example.org', goal: 'Archive news@example.com', model: 'test/model', now: 0 });
     const asked = await startAsk(db, { accountId: 'alpha@example.org', words: 'Example news this week', model: 'test/model', now: 0 });
     await finishAsk(db, 'alpha@example.org', asked, { answer: { filter: { from: ['news@example.com'] } }, lookups: 1, now: 0 });
-    const digest = await startDigest(db, { labelId: 'everything_else', accountId: 'alpha@example.org', since: 0, until: 1, count: 1, model: null, now: 0 });
+    const digest = await startDigest(db, {
+      labelId: 'everything_else',
+      accountId: 'alpha@example.org',
+      since: 0,
+      until: 1,
+      count: 1,
+      model: null,
+      doubts: [],
+      now: 0,
+    });
     await recordHighlights(db, digest.id, { highlights: [{ id: 'm1', why: 'Example news, late' }] });
     const stored = await raw(db).all(
       'SELECT r.match, r.except_matches, r.conditions, r.name, f.written, d.reason, a.payload, l.goal, l.labels, l.note, rd.goal, dg.highlights FROM rules r, rule_filters f, decisions d, actions a, label_proposals l, rule_drafts rd, digests dg',

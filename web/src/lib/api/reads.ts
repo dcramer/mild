@@ -50,6 +50,9 @@ export const useMessage = (accountId: string, messageId: string | null) =>
     '',
   );
 
+/** `''` reads nothing. */
+export const useDigestPlace = (id: string) => useLoaded(keys.digest(id), (signal) => (id === '' ? Promise.resolve(null) : api.digest(id, signal)), 300_000, '');
+
 /**
  * The text of a message opened that Inbox holds none of, read from Gmail once and kept (`/api/mail/keep`), then the message
  * read again. Its data is whether it was kept.

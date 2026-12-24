@@ -267,12 +267,19 @@ describe('reading mail', () => {
     const digest = box.all().find((m) => m.header('From') === `Mild <${ME}>`)!;
     await arrives();
     const subjects = (reply: { body: Record<string, unknown> }) =>
-      (reply.body['digest'] as { mail: { subject: string }[] }).mail.map((m) => m.subject).toSorted();
+      (reply.body['digest'] as { senders: { conversations: { subject: string }[][] }[] }).senders
+        .flatMap((s) => s.conversations.flat())
+        .map((m) => m.subject)
+        .toSorted();
     expect(subjects(await me.call('GET', `/api/message?id=${digest.id}&account=${ME}`))).toEqual(['Your other receipt', 'Your receipt']);
     expect((await me.call('GET', `/api/messages?ids=${digest.id}`)).body['messages']).toEqual([
       (await me.call('GET', `/api/message?id=${digest.id}&account=${ME}`)).body,
     ]);
     expect((await me.call('GET', `/api/message?id=${digest.id}&account=${WORK}`)).status).toBe(404);
+
+    // The link in its email names it by Mild's own id, given before Gmail gave it one: the first of theirs.
+    expect((await me.call('GET', '/api/digest?id=1')).body).toEqual({ labelId: 'receipts', messageId: digest.id });
+    expect((await me.call('GET', '/api/digest?id=999')).status).toBe(404);
   });
 
   it('shows someone else none of it', async () => {

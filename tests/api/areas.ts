@@ -26,6 +26,7 @@ export const AREAS = {
     'POST /api/mail/drafts/save',
     'POST /api/mail/drafts/remove',
     'POST /api/mail/ask',
+    'GET /api/digest',
     'GET /api/message',
     'GET /api/messages',
     'GET /api/message/html',
