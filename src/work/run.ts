@@ -3,7 +3,7 @@ import type { Mailbox } from '../actions/mailbox.ts';
 import type { GmailApi } from '../gmail/api.ts';
 import type { UnsubscribeOutcome } from '../actions/unsubscribe.ts';
 import type { Judge } from '../triage/stages/model.ts';
-import type { Highlighter } from '../prompts/digest.ts';
+import type { Doubter } from '../prompts/digest.ts';
 import type { Ephemeral } from '../ephemeral/ephemeral.ts';
 import { type Account, listAccounts, listUsers, mailboxesOf } from '../store/accounts.ts';
 import type { Store } from '../store/store.ts';
@@ -28,7 +28,7 @@ export interface RunOptions {
   /** Opens a provider connection for an account, with the sign-in kept in `db`, its person's database. */
   connect: (db: Sql, account: Account) => { api: GmailApi; mailbox: Mailbox } | Promise<{ api: GmailApi; mailbox: Mailbox }>;
   /** The inference tier of the person whose database `db` is: null when they have no model, or it cannot be reached. */
-  model?: (db: Sql) => Promise<{ judge: Judge; highlight?: Highlighter; model: string } | null>;
+  model?: (db: Sql) => Promise<{ judge: Judge; doubt?: Doubter; model: string } | null>;
   /** Leaves a mailing list, for decisions that say to. Without it Mild never unsubscribes. */
   unsubscribe?: (db: Sql, accountId: string, messageId: string) => Promise<UnsubscribeOutcome>;
   log: (line: string) => void;
@@ -195,7 +195,7 @@ export const runWork = (store: Store, work: Work, options: RunOptions, until: nu
     }
   });
 
-/** A person's digests due, each into their primary mailbox, with what their model picks as worth a look. */
+/** A person's digests due, each into their primary mailbox, with what may not belong in it on top. */
 async function digests(store: Store, db: Sql, person: number, options: RunOptions, until: number): Promise<void> {
   const accounts = await listAccounts(db);
   const primary = (await mailboxesOf(store.central, person)).find((m) => m.primary)?.id ?? accounts[0]?.id;
@@ -209,7 +209,7 @@ async function digests(store: Store, db: Sql, person: number, options: RunOption
       if (!account) throw new Error('The digest’s mailbox is no longer connected.');
       return (await options.connect(db, account)).mailbox;
     },
-    highlight: tier?.highlight ? { highlight: tier.highlight, model: tier.model } : null,
+    doubt: tier?.doubt ? { ask: tier.doubt, model: tier.model } : null,
     until,
     ...(options.dashboard ? { dashboard: options.dashboard } : {}),
     now: options.now ?? Date.now,

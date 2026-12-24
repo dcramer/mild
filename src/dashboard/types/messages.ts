@@ -39,16 +39,17 @@ type MessageFactSet = z.infer<typeof MessageFactSet>;
 export const MessageAttachment = z.object({ part: z.string(), name: held, type: held, size: z.int() });
 export type MessageAttachment = z.infer<typeof MessageAttachment>;
 
+const digested = z.object({ accountId: z.string(), messageId: z.string(), from: address, subject: held, receivedAt: z.number(), archivedAt: z.number() });
+const DigestSource = z.object({ title: held, count: z.number(), conversations: z.array(z.array(digested)) });
+
 /** One of Mild's digests, as the reader shows it in place of the message Mild wrote (`digestShown`, src/store/digests.ts). */
 const DigestShown = z.object({
   labelId: z.string(),
   labelName: z.string(),
-  since: z.number(),
-  until: z.number(),
-  /** What the model thought worth a look, and why in a line, by the message's id. */
-  picks: z.array(z.object({ messageId: z.string(), why: held })),
-  /** What it lists now, newest first: mail answered for or put back since has left it. */
-  mail: z.array(z.object({ accountId: z.string(), messageId: z.string(), from: address, subject: held, receivedAt: z.number(), archivedAt: z.number() })),
+  /** What may not belong, by why. A message's own `why` is the model's, and empty where the heading says it all. */
+  doubtful: z.array(z.object({ title: z.string(), mail: z.array(digested.extend({ decisionId: z.number(), why: held, preview: held.nullable() })) })),
+  senders: z.array(DigestSource),
+  repositories: z.array(DigestSource),
 });
 
 export const MessageDetail = z.object({

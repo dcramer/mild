@@ -976,7 +976,7 @@ export const digests = pgTable(
     messageId: text('message_id').notNull(), // the Message-ID it is given, `<digest.…@sift.invalid>`: how sync tells it is Mild's own
     gmailId: text('gmail_id'), // null until Gmail has it
     count: integer('count').notNull(),
-    // What the model picked as worth a look, `{ id, why }[]`, encrypted: the reasons come from mail (src/store/content.ts).
+    // What may not belong in it, `Highlight[]` (src/store/digests.ts), encrypted: the model's reasons come from mail (src/store/content.ts).
     highlights: text('highlights'),
     model: text('model'), // null: no model was asked
     error: text('error'), // why the model's call failed: its status and kind, never the provider's text

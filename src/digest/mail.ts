@@ -1,22 +1,19 @@
+import { type Doubt, LISTED, type Layout, type Listed, type Source, inTurns, layout, lineOf, oddFirst, subjectOf } from './layout.ts';
+
 /** One message in a digest, as its headers say. A digest never holds a message's body. */
-export interface DigestEntry {
+export interface DigestEntry extends Listed {
   /** The mailbox it is in: its Gmail link opens there. */
   mailbox: string;
   /** Gmail's id. */
   id: string;
-  from: { name?: string; address: string };
-  subject: string;
-  receivedAt: number;
-}
-
-/** A message the person's model thinks they should see, and why, in a line. */
-interface Highlight {
-  id: string;
-  why: string;
+  /** A rule of the person's, or their answer about mail like it, says it belongs: it can be counted under its source rather than listed. */
+  sure: boolean;
 }
 
 /** One label's mail that Mild took out of the inbox since the last digest. */
 export interface Digest {
+  /** Mild's own, for the link that opens it there. */
+  id: number;
   label: { id: string; name: string; gmailLabel: string };
   /** The mailbox the digest is put in. */
   mailbox: string;
@@ -24,7 +21,8 @@ export interface Digest {
   /** When the digest was due: the day it is for. */
   until: number;
   entries: DigestEntry[];
-  highlights: Highlight[];
+  /** What may not belong under the label, by Gmail's id. */
+  doubts: ReadonlyMap<string, Doubt>;
   /** The person's, so times read as their clock does. */
   timeZone: string;
   /** Mild's dashboard, for links back to it. */
@@ -39,50 +37,12 @@ export interface DigestMail {
   text: string;
 }
 
-/** Lines past this are one link to the label in Gmail: a digest is read on a phone. */
-export const LISTED = 150;
-
-type Listable = Pick<DigestEntry, 'subject' | 'receivedAt'> & { from: { address: string } };
-
-/** A sender's messages with the same subject share a line. */
-const lineOf = (entry: Listable) => `${entry.from.address.toLowerCase()}\n${subjectOf(entry)}`;
-
-/** A subject without its numbers, so a build's hundred runs are one kind of mail. */
-const kindOf = (subject: string) =>
-  subject
-    .trim()
-    .toLowerCase()
-    .replace(/\S*\d\S*/g, '#');
-
-/**
- * The newest message of each line a digest has room for, newest first. When there are more, senders take turns, each
- * giving its newest of every kind of subject before a second of any: the noisiest is cut, never the one message from
- * someone who seldom writes. Past `LISTED` senders the oldest go.
- */
-export function listed<T extends Listable>(entries: readonly T[]): T[] {
-  const newest = entries.toSorted((a, b) => b.receivedAt - a.receivedAt);
-  const lines = new Map<string, T>();
-  for (const entry of newest) if (!lines.has(lineOf(entry))) lines.set(lineOf(entry), entry);
-  if (lines.size <= LISTED) return [...lines.values()];
-  const senders = new Map<string, { first: T[]; more: T[]; kinds: Set<string> }>();
-  for (const entry of lines.values()) {
-    const key = entry.from.address.toLowerCase();
-    const sender = senders.get(key) ?? { first: [], more: [], kinds: new Set() };
-    senders.set(key, sender);
-    const kind = kindOf(entry.subject);
-    (sender.kinds.has(kind) ? sender.more : sender.first).push(entry);
-    sender.kinds.add(kind);
-  }
-  const turns = [...senders.values()].flatMap(({ first, more }) => [...first, ...more].map((entry, turn) => ({ entry, turn })));
-  return turns
-    .toSorted((a, b) => a.turn - b.turn || b.entry.receivedAt - a.entry.receivedAt)
-    .slice(0, LISTED)
-    .map(({ entry }) => entry)
-    .toSorted((a, b) => b.receivedAt - a.receivedAt);
-}
-
 /** A day across a clock change is 25 hours. */
 const ONE_DAY = 25 * 3_600_000;
+
+/** Lines a source gets when its mail surely belongs: nothing in Gmail unfolds, and the rest is one press away. */
+const SENDER_LINES = 3;
+const REPOSITORY_LINES = 1;
 
 const FONT = `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
 const INK = '#111110';
@@ -92,7 +52,8 @@ const MARK = '#ffe033';
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
-const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+const number = (n: number) => n.toLocaleString('en-US');
+const plural = (n: number, word: string) => `${number(n)} ${word}${n === 1 ? '' : 's'}`;
 
 const gmail = (mailbox: string, fragment: string) => `https://mail.google.com/mail/u/${encodeURIComponent(mailbox)}/#${fragment}`;
 
@@ -101,166 +62,220 @@ const messageLink = (entry: DigestEntry) => gmail(entry.mailbox, `all/${encodeUR
 
 const labelLink = (digest: Digest) => gmail(digest.mailbox, `label/${encodeURIComponent(digest.label.gmailLabel).replace(/%20/g, '+')}`);
 
+/** A source's mail in this digest, as a search in Gmail, which takes a time in seconds. */
+function sourceLink({ title, conversations }: Source<DigestEntry>, repository: boolean): string {
+  const mail = conversations.flat();
+  const times = mail.map((m) => Math.floor(m.receivedAt / 1000));
+  const words = [
+    `from:(${mail[0]!.from.address})`,
+    ...(repository ? [`subject:"${title}"`] : []),
+    `after:${Math.min(...times) - 1}`,
+    `before:${Math.max(...times) + 1}`,
+  ];
+  return gmail(mail[0]!.mailbox, `search/${encodeURIComponent(words.join(' '))}`);
+}
+
 const sender = (entry: DigestEntry) => entry.from.name?.trim() || entry.from.address;
-const subjectOf = (entry: Pick<DigestEntry, 'subject'>) => entry.subject.trim() || '(no subject)';
 
-/** One line of a sender's mail: messages with the same subject are one line, linked to the newest. */
-interface Line {
+/** A source as the email lists it: the conversations it has a line for, and how many it does not. */
+interface Shown {
+  title: string;
+  count: number;
   newest: DigestEntry;
-  count: number;
+  lines: DigestEntry[][];
+  more: number;
+  link: string;
 }
 
-/** A sender's mail in the digest, newest first. */
-interface Group {
-  from: DigestEntry;
-  count: number;
-  lines: Line[];
-}
-
-/** Each sender's mail, the senders with the most first, then the most recent. `entries` is newest first. */
-function bySender(entries: readonly DigestEntry[]): Group[] {
-  const groups = new Map<string, Group>();
-  for (const entry of entries) {
-    const key = entry.from.address.toLowerCase();
-    const group = groups.get(key) ?? { from: entry, count: 0, lines: [] };
-    groups.set(key, group);
-    group.count++;
-    const line = group.lines.find((l) => subjectOf(l.newest) === subjectOf(entry));
-    if (line) line.count++;
-    else group.lines.push({ newest: entry, count: 1 });
-  }
-  return [...groups.values()].toSorted((a, b) => b.count - a.count || b.from.receivedAt - a.from.receivedAt);
+/** Which conversations each source shows, at most `room` in all: every one not surely the label's, and a few of the rest. */
+function fit({ senders, repositories }: Layout<DigestEntry>, room: number): { senders: Shown[]; repositories: Shown[]; left: number } {
+  const wanted = (source: Source<DigestEntry>, few: number) => {
+    const unsure = source.conversations.filter((c) => c.some((m) => !m.sure));
+    const lines = [
+      ...oddFirst(unsure, (c) => c[0]!),
+      ...oddFirst(
+        source.conversations.filter((c) => !unsure.includes(c)),
+        (c) => c[0]!,
+      ),
+    ];
+    const most = Math.max(few, unsure.length);
+    // "1 more" takes the room the one would.
+    return lines.length === most + 1 ? lines : lines.slice(0, most);
+  };
+  const all = [
+    ...senders.map((source) => ({ source, repository: false, lines: wanted(source, SENDER_LINES) })),
+    ...repositories.map((source) => ({ source, repository: true, lines: wanted(source, REPOSITORY_LINES) })),
+  ];
+  const kept = inTurns(
+    all.map((s) => s.lines),
+    room,
+  );
+  const shown = all.flatMap(({ source, repository, lines }) => {
+    const fits = lines.filter((line) => kept.has(line));
+    if (fits.length === 0) return [];
+    return [
+      {
+        repository,
+        title: source.title,
+        count: source.count,
+        newest: source.conversations[0]![0]!,
+        lines: fits,
+        more: source.conversations.length - fits.length,
+        link: sourceLink(source, repository),
+      },
+    ];
+  });
+  return {
+    senders: shown.filter((s) => !s.repository),
+    repositories: shown.filter((s) => s.repository),
+    left: all.filter(({ lines }) => !lines.some((line) => kept.has(line))).reduce((n, { source }) => n + source.count, 0),
+  };
 }
 
 export function writeDigest(digest: Digest): DigestMail {
   const zone = { timeZone: digest.timeZone };
-  const moment = new Intl.DateTimeFormat('en-US', { ...zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const date = new Intl.DateTimeFormat('en-US', { ...zone, weekday: 'short', month: 'short', day: 'numeric' });
+  const day = new Intl.DateTimeFormat('en-US', { ...zone, weekday: 'long', month: 'long', day: 'numeric' });
   const dates = new Intl.DateTimeFormat('en-US', { ...zone, month: 'short', day: 'numeric' });
-  // A phone would otherwise break "7:00" from its "AM".
-  const keepTogether = (time: string) => time.replace(/ (AM|PM)$/, '\u00a0$1');
 
-  const entries = digest.entries.toSorted((a, b) => b.receivedAt - a.receivedAt);
-  const byId = new Map(entries.map((e) => [e.id, e]));
-  const highlights = digest.highlights.flatMap((h) => {
-    const entry = byId.get(h.id);
-    return entry ? [{ entry, why: h.why.trim() }] : [];
-  });
-  const picked = new Set(highlights.map((h) => h.entry.id));
-  const room = new Set(listed(entries).map(lineOf));
-  // A sender's count is all of their mail, also what there was no room to list.
-  const groups = bySender(entries.filter((e) => !picked.has(e.id))).flatMap((group) => {
-    const lines = group.lines.filter((line) => room.has(lineOf(line.newest)));
-    return lines.length > 0 ? [{ ...group, lines }] : [];
-  });
+  const laid = layout(digest.entries, (e) => digest.doubts.get(e.id));
+  const doubtful = laid.doubtful.flatMap((d) => d.mail.map((m) => m.message));
+  const rest = digest.entries.length - doubtful.length;
+  const { senders, repositories, left } = fit(laid, LISTED - doubtful.length);
 
   // A window longer than a day (the first digest, or days Mild was off) names every day it holds, and each message its day.
   const oneDay = digest.until - digest.since <= ONE_DAY;
-  const span = oneDay ? date.format(digest.until) : dates.formatRange(digest.since, digest.until);
+  const range = dates.formatRange(digest.since, digest.until);
   const when = oneDay ? new Intl.DateTimeFormat('en-US', { ...zone, hour: 'numeric', minute: '2-digit' }) : dates;
-  const timeOf = (entry: DigestEntry) => keepTogether(when.format(entry.receivedAt));
-  const subject = `${digest.label.name} digest for ${span}: ${plural(entries.length, 'message')}${highlights.length > 0 ? `, ${highlights.length} worth a look` : ''}`;
-  const summary = `${plural(entries.length, 'message')} Mild archived since ${keepTogether(moment.format(digest.since))}`;
-  const senders = bySender(entries).map((g) => sender(g.from));
+  // A phone would otherwise break "7:00" from its "AM".
+  const timeOf = (entry: DigestEntry) => when.format(entry.receivedAt).replace(/ (AM|PM)$/, '\u00a0$1');
+  const subject = `${digest.label.name} digest for ${oneDay ? date.format(digest.until) : range}: ${plural(digest.entries.length, 'message')}${
+    doubtful.length > 0 ? `, ${number(doubtful.length)} to check` : ''
+  }`;
+  const summary = `${oneDay ? day.format(digest.until) : range} · ${number(digest.entries.length)} archived`;
+  const names = [...laid.senders, ...laid.repositories].map((s) => s.title);
   const preheader =
-    highlights.length > 0
-      ? `Worth a look: ${highlights.map((h) => subjectOf(h.entry)).join(' · ')}`
-      : senders.length <= 3
-        ? senders.join(', ')
-        : `${senders.slice(0, 3).join(', ')} and ${plural(senders.length - 3, 'other')}`;
-  const more = entries.filter((e) => !picked.has(e.id) && !room.has(lineOf(e))).length;
-  const stayedOut = entries.length === 1 ? 'This one stayed out of your inbox.' : `These ${entries.length.toLocaleString('en-US')} stayed out of your inbox.`;
-  const inMild = digest.dashboard && `${digest.dashboard}/activity?${new URLSearchParams({ label: digest.label.id }).toString()}`;
+    doubtful.length > 0
+      ? `To check: ${doubtful.map(subjectOf).join(' · ')}`
+      : names.length <= 3
+        ? names.join(', ')
+        : `${names.slice(0, 3).join(', ')} and ${plural(names.length - 3, 'other')}`;
+  const doubtHeading = `${number(doubtful.length)} that may not belong here`;
+  const restHeading = `The other ${number(rest)}`;
+  const learns = `${digest.dashboard ? 'Or move' : 'Move'} one to your inbox here, and Mild learns from it.`;
+  const inMild = digest.dashboard && `${digest.dashboard}/?digest=${digest.id}`;
   // Held to the subject's last word, so a phone never leaves the count on a line alone.
-  const times = (count: number) => (count > 1 ? `\u00a0×${count}` : '');
+  const times = (count: number) => (count > 1 ? `\u00a0×${number(count)}` : '');
+
+  const link = (href: string, words: string, color: string) => `<a href="${escape(href)}" style="color:${color};text-decoration:none;">${escape(words)}</a>`;
+  const headed = (words: string, above: number) =>
+    row(`<td style="font:700 20px/1.25 ${FONT};color:${INK};letter-spacing:-0.02em;padding:${above}px 0 0;">${escape(words)}</td>`);
+  const over = (words: string, above: number) =>
+    row(`<td style="font:400 14px/1.4 ${FONT};color:${MUTED};padding:${above}px 0 8px;border-bottom:1px solid ${RULE};">${escape(words)}</td>`);
+  const timed = (cell: string, entry: DigestEntry, above: number, font: string) =>
+    row(
+      `<td style="padding:${above}px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>` +
+        `<td valign="top" style="font:400 ${font} ${FONT};color:${MUTED};">${cell}</td>` +
+        `<td valign="top" align="right" style="font:400 13px/20px ${FONT};color:${MUTED};padding:0 0 0 16px;white-space:nowrap;">${escape(timeOf(entry))}</td>` +
+        `</tr></table></td>`,
+    );
+  const named = (title: string) => `<strong style="font-weight:700;color:${INK};">${escape(title)}</strong>`;
+  const source = (s: Shown) =>
+    timed(
+      `${named(s.title)}${s.count > 1 ? `\u00a0${number(s.count)}` : ''}` +
+        s.lines.map((c) => `<br>${link(messageLink(c[0]!), lineOf(c[0]!), MUTED)}${s.count > c.length ? times(c.length) : ''}`).join('') +
+        (s.more > 0 ? ` <a href="${escape(s.link)}" style="color:${MUTED};white-space:nowrap;">+${number(s.more)}\u00a0more</a>` : ''),
+      s.newest,
+      9,
+      '14px/1.45',
+    );
 
   const html = page(subject, preheader, [
-    row(
-      `<td style="padding:0 0 20px;">${
-        digest.dashboard
-          ? `<a href="${escape(digest.dashboard)}" style="font:700 13px/1 ${FONT};color:${MUTED};letter-spacing:-0.01em;text-decoration:none;">mild</a>`
-          : `<span style="font:700 13px/1 ${FONT};color:${MUTED};letter-spacing:-0.01em;">mild</span>`
-      }</td>`,
-    ),
     row(`<td style="font:700 28px/1.15 ${FONT};color:${INK};letter-spacing:-0.03em;">${escape(digest.label.name)}</td>`),
-    row(`<td style="font:400 15px/1.5 ${FONT};color:${MUTED};padding:6px 0 28px;">${escape(summary)}</td>`),
-    ...(highlights.length > 0
+    row(`<td style="font:400 15px/1.5 ${FONT};color:${MUTED};padding:4px 0 0;">${escape(summary)}</td>`),
+    ...(doubtful.length > 0
       ? [
-          row(
-            `<td style="padding:0 0 4px;"><span style="background:${MARK};color:${INK};font:700 12px/1 ${FONT};letter-spacing:0.06em;text-transform:uppercase;padding:4px 6px 3px;">Worth a look</span></td>`,
-          ),
-          ...highlights.map(({ entry, why }) =>
-            row(
-              `<td style="padding:12px 0;border-bottom:1px solid ${RULE};">${item(messageLink(entry), entry)}${
-                why ? `<div style="font:400 14px/1.45 ${FONT};color:${MUTED};padding:3px 0 0;">${escape(why)}</div>` : ''
-              }</td>`,
+          headed(doubtHeading, 36),
+          ...laid.doubtful.flatMap(({ title, mail }, i) => [
+            over(title, i === 0 ? 10 : 24),
+            ...mail.map(({ message, why }) =>
+              timed(
+                `${named(sender(message))}<br>${link(messageLink(message), subjectOf(message), INK)}${why ? `<br>${escape(why)}` : ''}`,
+                message,
+                12,
+                '15px/1.45',
+              ),
             ),
-          ),
-          ...(groups.length > 0
-            ? [row(`<td style="font:700 12px/1 ${FONT};color:${MUTED};letter-spacing:0.06em;text-transform:uppercase;padding:36px 0 0;">Everything else</td>`)]
+          ]),
+          ...(inMild
+            ? [
+                row(
+                  `<td style="padding:22px 0 0;"><a href="${escape(inMild)}" style="display:inline-block;background-color:${MARK};color:${INK};font:700 15px/1 ${FONT};text-decoration:none;padding:12px 16px;">Check them in Mild</a></td>`,
+                ),
+              ]
             : []),
+          row(`<td style="font:400 14px/1.45 ${FONT};color:${MUTED};padding:10px 0 0;">${learns}</td>`),
+          ...(rest > 0 ? [headed(restHeading, 48)] : []),
         ]
-      : []),
-    ...groups.flatMap((group, i) => [
-      row(
-        `<td style="padding:${i === 0 ? 12 : 28}px 0 6px;border-bottom:1px solid ${RULE};"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>` +
-          `<td style="font:700 15px/1.3 ${FONT};color:${INK};">${escape(sender(group.from))}</td>` +
-          `<td align="right" style="font:400 13px/1.3 ${FONT};color:${MUTED};font-variant-numeric:tabular-nums;">${group.count.toLocaleString('en-US')}</td>` +
-          `</tr></table></td>`,
-      ),
-      ...group.lines.map(({ newest, count }) =>
-        row(
-          `<td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>` +
-            `<td valign="top" style="font:400 15px/1.4 ${FONT};padding:8px 12px 0 0;"><a href="${escape(messageLink(newest))}" style="color:${INK};text-decoration:none;">${escape(subjectOf(newest))}</a>${
-              count > 1 ? `<span style="color:${MUTED};font-variant-numeric:tabular-nums;">${times(count)}</span>` : ''
-            }</td>` +
-            `<td valign="top" align="right" width="72" style="font:400 13px/1.6 ${FONT};color:${MUTED};padding:8px 0 0;white-space:nowrap;font-variant-numeric:tabular-nums;">${escape(timeOf(newest))}</td>` +
-            `</tr></table></td>`,
-        ),
-      ),
-    ]),
-    ...(more > 0
+      : [row(`<td style="padding:16px 0 0;"></td>`)]),
+    ...senders.map(source),
+    ...(repositories.length > 0 ? [over('Repositories', 28), ...repositories.map(source)] : []),
+    ...(left > 0
       ? [
           row(
-            `<td style="font:400 15px/1.5 ${FONT};padding:20px 0 0;"><a href="${escape(labelLink(digest))}" style="color:${INK};">${escape(`${more.toLocaleString('en-US')} more in Gmail`)}</a></td>`,
+            `<td style="font:400 14px/1.45 ${FONT};padding:16px 0 0;"><a href="${escape(labelLink(digest))}" style="color:${MUTED};">${number(left)} more in Gmail</a></td>`,
           ),
         ]
       : []),
-    row(`<td style="font:400 15px/1.5 ${FONT};color:${INK};padding:36px 0 0;">${escape(stayedOut)}</td>`),
     row(
-      `<td style="font:400 13px/1.6 ${FONT};color:${MUTED};padding:16px 0 0;">` +
+      `<td style="font:400 13px/1.6 ${FONT};color:${MUTED};padding:40px 0 0;">` +
         [
-          ...(inMild ? [`<a href="${escape(inMild)}" style="color:${MUTED};white-space:nowrap;">See them in Mild</a>`] : []),
-          `<a href="${escape(labelLink(digest))}" style="color:${MUTED};white-space:nowrap;">Open ${escape(digest.label.name)} in Gmail</a>`,
-          ...(digest.dashboard
-            ? [`<a href="${escape(`${digest.dashboard}/labels`)}" style="color:${MUTED};white-space:nowrap;">Change or stop this digest</a>`]
-            : []),
-        ].join(' &nbsp;·&nbsp; ') +
+          ...(inMild && doubtful.length === 0 ? [{ href: inMild, words: 'Open in Mild' }] : []),
+          { href: labelLink(digest), words: `Open ${digest.label.name} in Gmail` },
+          ...(digest.dashboard ? [{ href: `${digest.dashboard}/labels`, words: 'Change or stop this digest' }] : []),
+        ]
+          .map(({ href, words }) => `<a href="${escape(href)}" style="color:${MUTED};white-space:nowrap;">${escape(words)}</a>`)
+          .join(' &nbsp;·&nbsp; ') +
         `</td>`,
     ),
   ]);
 
+  const sourceText = (s: Shown) => [
+    '',
+    `${s.title}${s.count > 1 ? ` (${number(s.count)})` : ''}`,
+    ...s.lines.flatMap((c) => [`  ${timeOf(c[0]!)}  ${lineOf(c[0]!)}${s.count > c.length ? times(c.length) : ''}`, `  ${messageLink(c[0]!)}`]),
+    ...(s.more > 0 ? [`  ${number(s.more)} more: ${s.link}`] : []),
+  ];
   const text = [
     digest.label.name,
     summary,
-    ...(highlights.length > 0
+    ...(doubtful.length > 0
       ? [
           '',
-          'WORTH A LOOK',
-          ...highlights.flatMap(({ entry, why }) => ['', `${sender(entry)}: ${subjectOf(entry)}`, ...(why ? [`  ${why}`] : []), `  ${messageLink(entry)}`]),
-          ...(groups.length > 0 ? ['', '', 'EVERYTHING ELSE'] : []),
+          '',
+          doubtHeading.toUpperCase(),
+          ...laid.doubtful.flatMap(({ title, mail }) => [
+            '',
+            title,
+            ...mail.flatMap(({ message, why }) => [
+              '',
+              `  ${sender(message)}: ${subjectOf(message)}`,
+              ...(why ? [`  ${why}`] : []),
+              `  ${messageLink(message)}`,
+            ]),
+          ]),
+          '',
+          ...(inMild ? [`Check them in Mild: ${inMild}`] : []),
+          learns,
+          ...(rest > 0 ? ['', '', restHeading.toUpperCase()] : []),
         ]
       : []),
-    ...groups.flatMap((group) => [
-      '',
-      `${sender(group.from)} (${group.count.toLocaleString('en-US')})`,
-      ...group.lines.flatMap(({ newest, count }) => [`  ${when.format(newest.receivedAt)}  ${subjectOf(newest)}${times(count)}`, `  ${messageLink(newest)}`]),
-    ]),
-    ...(more > 0 ? ['', `${more.toLocaleString('en-US')} more in Gmail: ${labelLink(digest)}`] : []),
+    ...senders.flatMap(sourceText),
+    ...(repositories.length > 0 ? ['', '', 'REPOSITORIES', ...repositories.flatMap(sourceText)] : []),
+    ...(left > 0 ? ['', `${number(left)} more in Gmail: ${labelLink(digest)}`] : []),
     '',
-    stayedOut,
     '',
-    ...(inMild ? [`See them in Mild: ${inMild}`] : []),
+    ...(inMild && doubtful.length === 0 ? [`Open in Mild: ${inMild}`] : []),
     `Open in Gmail: ${labelLink(digest)}`,
     ...(digest.dashboard ? [`Change or stop this digest: ${digest.dashboard}/labels`] : []),
     '',
@@ -268,11 +283,6 @@ export function writeDigest(digest: Digest): DigestMail {
 
   return { subject, preheader, html, text };
 }
-
-const item = (href: string, entry: DigestEntry) =>
-  `<a href="${escape(href)}" style="color:${INK};text-decoration:none;display:block;">` +
-  `<span style="font:700 15px/1.4 ${FONT};color:${INK};">${escape(sender(entry))}</span><br>` +
-  `<span style="font:400 15px/1.45 ${FONT};color:${INK};">${escape(subjectOf(entry))}</span></a>`;
 
 const row = (cell: string) => `<tr>${cell}</tr>`;
 

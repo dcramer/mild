@@ -35,7 +35,7 @@ let calls: string[];
 /** Mailboxes Google cannot be reached to revoke. */
 let unreachable: string[];
 const cookies: Record<string, string> = {};
-const ids: Record<string, { rule: string; action: number; proposal: number; run: number }> = {};
+const ids: Record<string, { rule: string; action: number; proposal: number; run: number; digest: number }> = {};
 /** Every `/api/` path some test here has called as a signed-in person. */
 const called = new Set<string>();
 
@@ -91,10 +91,17 @@ async function seed(account: string): Promise<void> {
     searchVersion: SEARCH_VERSION,
     fetchedAt: 1000,
   });
+  // As if Gmail's id for the digest were this message's, so its link names something of theirs.
+  const { id: digest } = (await raw(db).get<{ id: number }>(
+    `INSERT INTO digests (label_id, account_id, since, until, message_id, gmail_id, count, created_at) VALUES ('newsletter', ?, 0, 1, ?, ?, 1, 1000) RETURNING id`,
+    account,
+    `<digest.${mark}@sift.invalid>`,
+    `m-${mark}`,
+  ))!;
   const run = await startEval({ db, model: `model/${mark}` }, { accountId: account, fewShot: false });
   // Finished, so the next mailbox in the same database can start one.
   await raw(db).run(`UPDATE eval_runs SET status = 'done', finished_at = 1000 WHERE id = ?`, run);
-  ids[account] = { rule, action, proposal, run };
+  ids[account] = { rule, action, proposal, run, digest };
 }
 
 /** Mail written from one mailbox, as the page sends it. */
@@ -226,6 +233,7 @@ const READS = (account: string, mark: string) => [
   `/api/eval?id=${ids[account]!.run}`,
   '/api/models',
   '/api/labels/proposal',
+  `/api/digest?id=${ids[account]!.digest}`,
   `/api/message?id=m-${mark}`,
   `/api/message?id=m-${mark}&account=${encodeURIComponent(account)}`,
   `/api/messages?ids=m-${mark}`,

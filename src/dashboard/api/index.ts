@@ -8,6 +8,7 @@ import agentsRemoveWrite from './routes/agents/remove/post.ts';
 import checkWrite from './routes/check/post.ts';
 import contactsRead from './routes/contacts/get.ts';
 import decisionsRead from './routes/decisions/get.ts';
+import digestRead from './routes/digest/get.ts';
 import digestWrite from './routes/digest/post.ts';
 import domainRead from './routes/domain/get.ts';
 import domainSubdomainsRead from './routes/domain/subdomains/get.ts';
@@ -112,6 +113,7 @@ export const READS: readonly Read[] = [
   mailThreadsRead,
   syncRead,
   manageRead,
+  digestRead,
   messageRead,
   messagesAhead,
   modelsRead,

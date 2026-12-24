@@ -59,7 +59,7 @@ An agent the person connects ([mcp.md](mcp.md)) reads their mail as they would, 
 
 - **A leak with the key.** The database plus `MILD_KEY` opens everything, Gmail tokens included.
 - **A server under someone else's control.**
-- **Mail while it's classified.** The model provider is sent what it needs: the message to judge it; sender and subject for a digest.
+- **Mail while it's classified.** The model provider is sent what it needs: the message to judge it; sender, subject and why Mild placed it for a digest.
 - **A digest in Gmail**, which lists senders and subjects like any mail.
 - **A browser's files while signed in.** The key sits beside the copy ([sync.md](sync.md#on-the-device)).
 - **Mail being read.** HTML passes through the server to a sandboxed frame that runs only Mild's one script (allowed by hash) and loads nothing, so opening mail tells no sender. The frame has no origin and no network.

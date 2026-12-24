@@ -1,6 +1,7 @@
+import type { Page } from '@playwright/test';
 import { expect, test, PHONE } from './fixture.ts';
 import { boxOf, param, path, pointAt, tooltip } from './wait.ts';
-import { choose, senderCard, section } from './parts.ts';
+import { choose, row, senderCard, section } from './parts.ts';
 import { back, reader, readerHeading } from './reader.ts';
 import { forReviewLink, inboxLink, senderPage } from './navigation.ts';
 import { dismiss, putAway, failureToast, toast } from './toast.ts';
@@ -731,51 +732,108 @@ test.describe('Inbox', () => {
     await other.close();
   });
 
-  test('a digest Mild put in the inbox opens as what it lists, the picks first with why, each opening in the reader', async ({ page }) => {
-    // Nothing read ahead, which would open the message without the digest put in it below.
-    await page.route('**/api/messages?*', (route) => route.fulfill({ json: { messages: [] } }));
-    await page.goto('/inbox');
-    const idOf = async (subject: string) => (await inboxRow(page, subject).getAttribute('data-holds'))!.split('/')[1]!;
-    const [digest, order, lunch] = [await idOf('This week in widgets'), await idOf('Your order has shipped'), await idOf('Lunch on Thursday?')];
-    const listed = (messageId: string, subject: string, from: { address: string; name: string }) => ({
-      accountId: ME,
-      messageId,
-      from,
-      subject,
-      receivedAt: Date.now() - 3_600_000,
-      archivedAt: Date.now() - 3_000_000,
-    });
-    await patchJson(page, '**/api/message?*', (message: { messageId: string }) =>
-      message.messageId === digest
-        ? {
-            ...message,
-            digest: {
-              labelId: 'notification',
-              labelName: 'Notifications',
-              since: 0,
-              until: 1,
-              picks: [{ messageId: order, why: 'It says when the parcel comes.' }],
-              mail: [
-                listed(order, 'Your order has shipped', { address: 'orders@shop.example.com', name: 'Shop' }),
-                listed(lunch, 'Lunch on Thursday?', { address: 'ada@example.org', name: 'Ada Lovelace' }),
-              ],
-            },
-          }
-        : message,
-    );
-    await inboxRow(page, 'This week in widgets').getByRole('cell').nth(2).click();
-    const worth = section(page, 'Worth a look');
-    await expect(worth.getByRole('row').filter({ hasText: 'Your order has shipped' })).toContainText('It says when the parcel comes.');
-    const archived = section(page, 'Archived as Notifications');
-    await expect(archived.getByRole('row').filter({ hasText: 'Lunch on Thursday?' })).toBeVisible();
-    await expect(page.getByText('Five stories about widgets.').filter({ visible: true })).toHaveCount(0);
-    await expect(page.getByRole('combobox', { name: 'What this message is' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(0);
+  test.describe('a digest Mild put in the inbox', () => {
+    /** Makes "This week in widgets" a digest of the seed's own mail, each message with its own decision, so an answer on it is a real one. */
+    async function digested(page: Page) {
+      // Nothing read ahead, which would open the message without the digest put in it below.
+      await page.route('**/api/messages?*', (route) => route.fulfill({ json: { messages: [] } }));
+      await page.goto('/inbox');
+      const idOf = async (subject: string) => (await inboxRow(page, subject).getAttribute('data-holds'))!.split('/')[1]!;
+      const listed = async (subject: string) => {
+        const messageId = await idOf(subject);
+        const message = await (await page.request.get(`/api/message?id=${messageId}&account=${encodeURIComponent(ME)}`)).json();
+        return {
+          accountId: ME,
+          messageId,
+          from: { address: message.fromAddress, name: message.fromName },
+          subject,
+          receivedAt: message.receivedAt,
+          decisionId: message.decisions.at(-1).id,
+        };
+      };
+      const [digest, order, lunch, disk, replica, build] = [
+        await idOf('This week in widgets'),
+        await listed('Your order has shipped'),
+        await listed('Lunch on Thursday?'),
+        await listed('Disk 91% full on db-2'),
+        await listed('Replica lag on db-3'),
+        await listed('Build failed on main'),
+      ];
+      await patchJson(page, '**/api/message?*', (message: { messageId: string }) =>
+        message.messageId === digest
+          ? {
+              ...message,
+              digest: {
+                labelId: 'notification',
+                labelName: 'Notifications',
+                doubtful: [
+                  { title: 'You kept their last one in your inbox', mail: [{ ...order, why: '', preview: 'Order 1042 is on its way.' }] },
+                  { title: 'Not a clear fit', mail: [{ ...lunch, why: 'A person asks you to lunch.', preview: null }] },
+                ],
+                senders: [{ title: 'Ops', count: 2, conversations: [[disk], [replica]] }],
+                repositories: [{ title: 'example/widgets', count: 1, conversations: [[{ ...build, subject: '[example/widgets] Build failed on main' }]] }],
+              },
+            }
+          : message,
+      );
+      return digest;
+    }
+    const doubted = (page: Page, count: number) => section(page, `${count} that may not belong here`);
 
-    await archived.getByRole('row').filter({ hasText: 'Lunch on Thursday?' }).getByRole('cell').nth(1).click();
-    await expect(readerHeading(page, 'Lunch on Thursday?')).toBeVisible();
-    await back(page).click();
-    await expect(section(page, 'Worth a look')).toBeVisible();
+    test('opens as what may not belong, by why, then the rest by who sent it, each opening in the reader', async ({ page }) => {
+      await digested(page);
+      await inboxRow(page, 'This week in widgets').getByRole('cell').nth(2).click();
+      const top = doubted(page, 2);
+      await expect(top.getByRole('row', { name: 'You kept their last one in your inbox' })).toBeVisible();
+      await expect(row(top, 'Your order has shipped')).toContainText('Order 1042 is on its way.');
+      await expect(row(top, 'Lunch on Thursday?')).toContainText('A person asks you to lunch.');
+      await expect(page.getByText('Five stories about widgets.').filter({ visible: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(0);
+
+      const rest = section(page, 'The other 3');
+      await expect(rest.getByText('Replica lag on db-3')).toHaveCount(0);
+      await rest.getByRole('row').filter({ hasText: 'Ops' }).getByRole('cell').first().click();
+      await expect(row(rest, 'Replica lag on db-3')).toBeVisible();
+      // Under its repository, a subject does not say it again.
+      await expect(rest.getByRole('row').filter({ hasText: 'example/widgets' }).getByRole('cell', { name: 'Build failed on main', exact: true })).toBeVisible();
+
+      await row(rest, 'Replica lag on db-3').getByRole('cell').nth(1).click();
+      await expect(readerHeading(page, 'Replica lag on db-3')).toBeVisible();
+      await back(page).click();
+      await expect(doubted(page, 2)).toBeVisible();
+    });
+
+    test('is corrected where it lists the mail: an answer takes the row off, and Undo puts it back', async ({ page }) => {
+      await digested(page);
+      await inboxRow(page, 'This week in widgets').getByRole('cell').nth(2).click();
+      const order = row(doubted(page, 2), 'Your order has shipped');
+      const sent = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/feedback');
+      await choose(order, 'Receipts');
+      await expect(row(doubted(page, 1), 'Your order has shipped')).toHaveCount(0);
+      await toast(page, 'Your order has shipped').getByRole('button', { name: 'Undo' }).click();
+      await expect(order).toBeVisible();
+
+      // Mild was right: the check, and nothing moves in Gmail.
+      await order.getByRole('button', { name: 'Agree: Notifications' }).click();
+      await expect(row(doubted(page, 1), 'Lunch on Thursday?')).toBeVisible();
+      await dismiss(page, 'Your order has shipped');
+      expect((await sent).postDataJSON()).toMatchObject({ label: 'notification' });
+    });
+
+    test('opens from the link in its email', async ({ page }) => {
+      const digest = await digested(page);
+      await page.route('**/api/digest?*', (route) => route.fulfill({ json: { labelId: 'notification', messageId: digest } }));
+      await page.goto('/?digest=1');
+      await expect(doubted(page, 2)).toBeVisible();
+      await param(page, 'digest').toBeNull();
+    });
+
+    test('that Mild holds no copy of opens from its link as its label’s mail', async ({ page }) => {
+      await page.route('**/api/digest?*', (route) => route.fulfill({ json: { labelId: 'notification', messageId: null } }));
+      await page.goto('/?digest=1');
+      await path(page).toBe('/activity');
+      await param(page, 'label').toBe('notification');
+    });
   });
 
   test('an archive still held when the page is left is sent', async ({ page, sift }) => {

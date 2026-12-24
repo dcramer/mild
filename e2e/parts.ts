@@ -1,7 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 
 /** A row of a list, found by the text of one of its cells (rows have no name of their own). */
-export const row = (page: Page, text: string) => page.getByRole('row').filter({ has: page.getByRole('cell', { name: text }) });
+export const row = (within: Page | Locator, text: string) => {
+  const page = 'page' in within ? within.page() : within;
+  return within.getByRole('row').filter({ has: page.getByRole('cell', { name: text }) });
+};
 
 /** Picks `option` from a row's or the panel's "What this message is" dropdown. */
 export async function choose(within: Locator, option: string) {
