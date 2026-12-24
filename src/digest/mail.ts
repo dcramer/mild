@@ -45,7 +45,7 @@ export const LISTED = 150;
 type Listable = Pick<DigestEntry, 'subject' | 'receivedAt'> & { from: { address: string } };
 
 /** A sender's messages with the same subject share a line. */
-const lineOf = (entry: Listable) => `${entry.from.address.toLowerCase()}\n${entry.subject.trim()}`;
+const lineOf = (entry: Listable) => `${entry.from.address.toLowerCase()}\n${subjectOf(entry)}`;
 
 /** A subject without its numbers, so a build's hundred runs are one kind of mail. */
 const kindOf = (subject: string) =>
@@ -102,7 +102,7 @@ const messageLink = (entry: DigestEntry) => gmail(entry.mailbox, `all/${encodeUR
 const labelLink = (digest: Digest) => gmail(digest.mailbox, `label/${encodeURIComponent(digest.label.gmailLabel).replace(/%20/g, '+')}`);
 
 const sender = (entry: DigestEntry) => entry.from.name?.trim() || entry.from.address;
-const subjectOf = (entry: DigestEntry) => entry.subject.trim() || '(no subject)';
+const subjectOf = (entry: Pick<DigestEntry, 'subject'>) => entry.subject.trim() || '(no subject)';
 
 /** One line of a sender's mail: messages with the same subject are one line, linked to the newest. */
 interface Line {

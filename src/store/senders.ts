@@ -11,6 +11,7 @@ import {
   feedback,
   inArray,
   isNotNull,
+  isNull,
   max,
   messages,
   min,
@@ -210,6 +211,7 @@ async function facts(db: Sql, accounts: readonly string[], who: { address: strin
         eq(decisions.labelId, LEAVE_IN_INBOX),
         eq(decisions.stage, 'model'),
         eq(decisions.disposition, 'keep'),
+        isNull(decisions.ruleId),
         sql`coalesce(${decisions.confidence}, 0) < ${SURE}`,
         isCurrent(db),
         notExists(

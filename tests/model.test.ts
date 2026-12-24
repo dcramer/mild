@@ -667,7 +667,14 @@ describe('standing', () => {
     };
     await left('unsure', 0.8);
     await left('sure', 0.95);
-    expect((await senderFacts(d, [ACCOUNT], 'deals@example.com')).moved).toEqual({ answers: 1, kept: 1, labels: [] });
+    const moved = async () => (await senderFacts(d, [ACCOUNT], 'deals@example.com')).moved;
+    expect(await moved()).toEqual({ answers: 1, kept: 1, labels: [] });
+    // Once answered, it is what they said, and counts once.
+    await raw(d).run(
+      `INSERT INTO feedback (account_id, decision_id, verdict, disposition, label_id, via, created_at)
+      SELECT account_id, id, 'wrong', 'archive', 'marketing', 'gmail', 1 FROM decisions WHERE message_id = 'unsure'`,
+    );
+    expect(await moved()).toEqual({ answers: 1, kept: 0, labels: [{ id: 'marketing', messages: 1 }] });
   });
 
   it('takes trust only from a rule of the owner: having written to someone makes them known, not trusted', async () => {

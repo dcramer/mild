@@ -353,6 +353,24 @@ describe("when a label's outcome changes", () => {
     expect(await current(left)).toMatchObject({ disposition: 'keep', label_id: 'everything_else', reason: 'Leave in inbox: a note' });
   });
 
+  it('gives back as it was what waited unsure of Leave in inbox', async () => {
+    const asked = await decided('ada@example.org', { labelId: 'everything_else', confidence: 0.75, reason: 'Leave in inbox, but not sure: a note' });
+    await updateLabel(db, 'marketing', { disposition: 'spam' });
+    expect((await redecideWaiting(db, ACCOUNT)).recorded).toBe(0);
+    const rule = await addRule(db, { match: { from: ['ada@example.org'] }, labelId: 'marketing' }, 'user');
+    await redecideWaiting(db, ACCOUNT);
+    await removeRule(db, rule);
+    await redecideWaiting(db, ACCOUNT);
+    expect(await current(asked)).toMatchObject({ disposition: 'review', label_id: 'everything_else', reason: 'Leave in inbox, but not sure: a note' });
+  });
+
+  it('does not take mail a digest had from a sender not checked for safe to hide without one', async () => {
+    const id = await decided('noreply@example.com', { ...MARKETING, digest: true });
+    await updateLabel(db, 'marketing', { digest: false });
+    await redecideWaiting(db, ACCOUNT);
+    expect(await current(id)).toMatchObject({ disposition: 'review', label_id: 'marketing', reason: expect.stringContaining('is not known') });
+  });
+
   it('leaves mail Mild could not place alone', async () => {
     await decided('who@example.com', { stage: 'fallback' });
     await decided('unsure@example.com', { stage: 'model', reason: 'could be either' });
