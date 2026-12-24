@@ -15,7 +15,9 @@ The agent opens Mild's `/connect` page. The person signs in, sees who is asking 
 
 Never, whichever is chosen: send, draft or forward mail; turn Mild or Inbox on or off; add Gmail filters; change models, sign-ins, security keys or agents; remove a mailbox or the account. A rule that forwards needs the security key, which an agent doesn't have, so it can't add or edit one.
 
-**The risk of "change":** mail is written by strangers, and an agent reads it. A message could talk the agent into a change. Mild tells every agent that mail is data, but can't make it listen. What limits the harm is the list above, and that changes can be undone (an unsubscribe can't). Look is the default.
+**The risk of "change":** mail is written by strangers, and an agent reads it. A message could talk the agent into a change. Mild tells every agent that mail is data, but can't make it listen. What limits the harm is the list above, and that Look is the default. Undo puts back what was done to a message and nothing else: an unsubscribe, and an edit or removal of a rule or label, stay done, and removing a label takes its rules and examples with it.
+
+**The person chooses as they connect it, and it stays** (David, 2026-12-24): there's no time limit, and to change it they connect the agent again. The choice is always offered, whatever scope the agent asked for, since many ask only to look; OAuth allows that as long as the tokens say what was given.
 
 ## The tools
 
@@ -37,7 +39,7 @@ OAuth 2.1, with Mild as its own authorization server (`src/dashboard/agents/`).
 - **The document is fetched** only for someone signed in, from a public address, with no redirect followed and 5 KB at most, and kept 10 minutes. Its host is shown beside the name, since anyone can pick a name.
 - **An agent on the person's computer** is sent back to `localhost`, where any program could be listening while using a known agent's id. Mild can't tell, so the page says so.
 - **The security key** is asked for just before one is let in, from anyone who has one. After that the agent isn't asked for it each day; that's what letting it in means.
-- **Tokens:** an access token lasts an hour. A refresh token works once; used again more than a minute later, it's taken for stolen and the agent is removed. An agent unused for 30 days must connect again. Tokens are signed, never stored; the agent's row is read on every call, so Remove works at once.
+- **Tokens:** an access token lasts an hour. A refresh token works once; used again more than a minute later, it's taken for stolen and the agent is removed. An agent unused for 30 days must connect again. Tokens are signed, never stored; the agent's row is read on every call, so Remove works at once. A refresh holds that row (`holdingAgent`), or it could bring back an agent removed at the same moment.
 - **A cookie counts for nothing** at `/api/mcp`, and a page on another site is refused.
 
 Agents are kept encrypted with the person's sign-ins (`src/store/agents.ts`) and go with the account.

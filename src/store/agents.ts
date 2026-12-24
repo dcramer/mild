@@ -35,13 +35,18 @@ export const AGENT_DAYS = 30;
 
 const kept = (db: Sql) => credentials(db, 'agent');
 
-/** The agent, unless it was removed or has gone unused too long. */
-export async function agent(db: Sql, id: string, now: number): Promise<Agent | null> {
-  const text = await (await kept(db)).read(id);
+function opened(id: string, text: string | null, now: number): Agent | null {
   if (!text) return null;
   const found = { ...(JSON.parse(text) as Omit<Agent, 'id'>), id };
   return now - found.used < AGENT_DAYS * DAY_MS ? found : null;
 }
+
+/** The agent, unless it was removed or has gone unused too long. */
+export const agent = async (db: Sql, id: string, now: number): Promise<Agent | null> => opened(id, await (await kept(db)).read(id), now);
+
+/** Work on an agent with its row held: a refresh writes the whole row, and could otherwise bring back one removed at the same moment. */
+export const holdingAgent = <T>(db: Sql, id: string, now: number, work: (tx: Sql, known: Agent | null) => Promise<T>): Promise<T> =>
+  db.transaction(async (tx) => work(tx, opened(id, await (await kept(tx)).hold(id), now)));
 
 /** Those still let in, newest first. */
 export async function agents(db: Sql, now: number): Promise<Agent[]> {

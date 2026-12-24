@@ -79,11 +79,7 @@ function Asking({ query }: { query: string }) {
         {agent.local ? ', and says it is running on this computer. Mild can’t check that, so connect it only if you just started this yourself.' : '.'}
         {agent.local || agent.redirect === agent.host ? null : ` You go back to ${agent.redirect} next.`}
       </p>
-      {agent.scopes.includes('change') ? (
-        <ChoiceGroup label="What it can do" value={access} options={AGENT_DOES} notes={NOTES} disabled={busy} onChange={(next) => next && setAccess(next)} />
-      ) : (
-        <p>It can look at your mail, rules, labels and what Mild did, and change nothing.</p>
-      )}
+      <ChoiceGroup label="What it can do" value={access} options={AGENT_DOES} notes={NOTES} disabled={busy} onChange={(next) => next && setAccess(next)} />
       <p className="text-muted-foreground">It can never send, forward or delete mail. What it reads leaves Mild.</p>
       <Failure>{failed}</Failure>
       <div className="flex flex-wrap gap-3">

@@ -61,10 +61,10 @@ export async function askedBy(ephemeral: Ephemeral, origin: string, ask: AgentAs
   return { client, host, local };
 }
 
-/** The scopes an ask is for: all there are when it names none, and always to look, since nothing can be changed unseen. */
-export const askedFor = ({ scope }: AgentAsk): Scope[] => SCOPES.filter((s) => s === 'read' || scope === undefined || scope.split(' ').includes(s));
-
-/** Where the browser goes next, back to the agent: with a code for what was allowed, or with the refusal. */
+/**
+ * Where the browser goes next, back to the agent: with a code for what was allowed, or with the refusal. What it may do is
+ * the person's to say, whatever scope it asked for: many ask only to look. Its tokens say what it was given.
+ */
 export async function answered(
   ephemeral: Ephemeral,
   origin: string,
@@ -73,7 +73,6 @@ export async function answered(
   scopes: Scope[] | null,
 ): Promise<string> {
   const { client } = await askedBy(ephemeral, origin, ask);
-  if (scopes?.some((s) => !askedFor(ask).includes(s))) throw new Refusal(`${client.name} did not ask for that.`);
   const to = new URL(ask.redirect_uri);
   if (scopes === null) to.searchParams.set('error', 'access_denied');
   else {

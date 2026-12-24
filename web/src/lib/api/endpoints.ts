@@ -320,7 +320,7 @@ export const api = {
   /** Who is asking to be let in, from what its request says (`/connect`'s query). */
   agentAsking: (ask: Record<string, string>, signal: AbortSignal) => get<AskingAgent>('/api/agents/ask', ask, signal),
   /** Let it in, or with no `scopes` turn it away: where the browser goes next, back to it. */
-  answerAgent: (ask: Record<string, string>, scopes: AskingAgent['scopes'] | null) => post<{ to: string }>('/api/agents/answer', { ask, scopes }),
+  answerAgent: (ask: Record<string, string>, scopes: Agents['agents'][number]['scopes'] | null) => post<{ to: string }>('/api/agents/answer', { ask, scopes }),
   removeAgent: (id: string) => post('/api/agents/remove', { id }),
 };
 
