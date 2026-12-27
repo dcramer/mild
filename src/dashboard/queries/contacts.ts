@@ -114,7 +114,7 @@ async function kindsOf(
 }
 
 interface ContactFilter {
-  /** Case-insensitive part of their name or address. Reads the newest message of everyone the rest of the filter leaves. */
+  /** The starts of words of their name or address, as `startsEach` holds them. Reads the newest message of everyone the rest of the filter leaves. */
   search?: string;
   standing?: Given;
   know?: 'new' | 'mutual' | 'one-way';
@@ -176,6 +176,9 @@ export async function subdomainsOf(db: Sql, scope: Scope, domains: readonly stri
   return { domains: under.slice(0, MOST_SUBDOMAINS), more: Math.max(0, under.length - MOST_SUBDOMAINS) };
 }
 
+/** Whether every word typed starts a word of the sender's name or address. */
+const isWho = (typed: readonly string[], who: Opened) => startsEach(typed, wordsOf(`${plain(who.fromName) ?? ''} ${plain(who.fromAddress)}`));
+
 /** Senders are opened this many at a time, newest first, until enough match. */
 const OPENED_AT_ONCE = 200;
 
@@ -200,8 +203,7 @@ export async function suggestSenders(db: Sql, scope: Scope, typed: string, most:
     const opened = await envelopesOf(db, scope, some);
     for (const { hash } of some) {
       const who = opened.get(hash);
-      if (who && startsEach(words, wordsOf(`${plain(who.fromName) ?? ''} ${plain(who.fromAddress)}`)))
-        found.push({ address: who.fromAddress, name: who.fromName });
+      if (who && isWho(words, who)) found.push({ address: who.fromAddress, name: who.fromName });
     }
   }
   return found.slice(0, most);
@@ -262,15 +264,15 @@ export async function listContacts(db: Sql, scope: Scope, filter: ContactFilter,
     })
     .filter((p) => (filter.standing === undefined || p.given === filter.standing) && (filter.know === undefined || p.contact === filter.know));
 
-  const term = filter.search?.trim().toLowerCase();
+  const words = wordsOf(filter.search ?? '');
   let total = people.length;
   let shown = people.slice(filter.offset, filter.offset + filter.limit);
   let read: Map<string, Opened>;
-  if (term) {
+  if (filter.search?.trim()) {
     read = await envelopesOf(db, scope, people);
     const found = people.filter((p) => {
       const envelope = read.get(p.hash);
-      return envelope !== undefined && [envelope.fromAddress, envelope.fromName].some((s) => plain(s)?.toLowerCase().includes(term));
+      return envelope !== undefined && words.length > 0 && isWho(words, envelope);
     });
     total = found.length;
     shown = found.slice(filter.offset, filter.offset + filter.limit);

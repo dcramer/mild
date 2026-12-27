@@ -124,6 +124,10 @@ describe('GET /api/contacts', () => {
     const { list } = await seeded();
     expect((await list('?q=LOVELACE')).rows.map((r) => plain(r.address))).toEqual(['ada@example.org']);
     expect((await list('?q=example.net')).rows.map((r) => plain(r.address))).toEqual(['cold@example.net', 'billing@utility.example.net']);
+    // Words in any order, across the name and address, accents aside; the middle of a word is not a match.
+    for (const q of ['lovelace ada', 'ada example.org', 'Adá', 'lov'])
+      expect((await list(`?q=${encodeURIComponent(q)}`)).rows.map((r) => plain(r.address))).toEqual(['ada@example.org']);
+    expect((await list('?q=ovelace')).total).toBe(0);
     expect((await list('?q=nobody')).total).toBe(0);
     expect((await list('?standing=blocked')).rows.map((r) => plain(r.address))).toEqual(['cold@example.net']);
     expect((await list('?know=mutual')).rows.map((r) => plain(r.address))).toEqual(['ada@example.org']);

@@ -1,10 +1,10 @@
 'use client';
 import { useSyncExternalStore } from 'react';
-import { usePeople } from '@/lib/api/reads.ts';
+import { type Party, isWho } from '@/lib/addresses.ts';
+import { suggestInSearch } from '@/lib/api/people.ts';
 import { keepRead, readReads } from '@/lib/device.ts';
 import { keptReads, readName } from '@/lib/kept.ts';
-import { reveal } from '@/lib/reveal.ts';
-import type { Suggestion } from '@/system';
+import { type Suggestion, usePeopleFound } from '@/system';
 
 /** How many searches this device keeps to offer again. */
 const RECENT = 5;
@@ -48,25 +48,33 @@ const OPERATORS = [
   'newer_than:',
   'older_than:',
 ];
-/** An operator whose value is an address, and the start of that value: `from:ad`. */
-const ADDRESSED = /^(from|to|cc|bcc):([^\s"{}()]*)$/i;
+/**
+ * The name a search may end in: its last words, three at most, with no quote, group or operator among them but one for an
+ * address before the first (`invoice john sm`, `from:ada lov`).
+ */
+const NAME = /(?:^|\s)-?(?:(from|to|cc|bcc):)?([^\s"{}():-][^\s"{}():]*(?:\s+[^\s"{}():-][^\s"{}():]*){0,2})$/i;
+
+/** Where in `name` the words that `who` is found by start: the most of its last words that are all theirs; -1 for none. */
+function nameAt(who: Party, name: string): number {
+  for (const word of name.matchAll(/\S+/g)) if (isWho(who, name.slice(word.index))) return word.index;
+  return -1;
+}
+const isAtEnd = (who: Party, name: string) => nameAt(who, name) !== -1;
 
 /**
  * What Inbox's search offers for what is typed, as Gmail's does: with nothing typed, the searches this device made
- * before; for the word being typed, the operators it starts and the people whose name or address it starts, each
- * picked as `from:` (or the operator it follows) and their address.
+ * before; for the word being typed, the operators it starts, and the people whom the last words typed name, each
+ * picked as `from:` (or the operator before them) and their address in place of those words.
  */
 export function useSearchSuggestions(typed: string): Suggestion[] {
   const searches = useSyncExternalStore(subscribe, recent, () => NONE);
-  // The word being typed: the box ends in it, with no space after.
-  const word = /(?:^|\s)(-?)([^\s"{}()-][^\s"{}()]*)$/.exec(typed);
-  const last = word?.[2] ?? '';
-  const addressed = ADDRESSED.exec(last);
-  const operator = addressed ? addressed[1].toLowerCase() : last.includes(':') ? null : 'from';
-  const person = operator === null ? '' : (addressed?.[2] ?? last);
-  const people = usePeople(person.length >= 2 ? person : '');
+  const named = NAME.exec(typed);
+  // One letter starts too many names.
+  const name = named && /\S{2}$/.test(named[2]) ? named[2] : '';
+  const { people } = usePeopleFound(name, suggestInSearch, isAtEnd);
   if (typed.trim() === '') return searches.map((search) => ({ key: `search ${search}`, label: search, value: search }));
-  if (!word) return [];
+  // The word being typed: the box ends in it, with no space after.
+  const last = /(?:^|[\s-])([^\s"{}()-][^\s"{}()]*)$/.exec(typed)?.[1] ?? '';
   const before = typed.slice(0, typed.length - last.length);
   const operators =
     last.length >= 2 && !last.includes(':')
@@ -76,18 +84,16 @@ export function useSearchSuggestions(typed: string): Suggestion[] {
           value: `${before}${o}${o.endsWith(':') ? '' : ' '}`,
         }))
       : [];
-  const found =
-    operator === null || person.length < 2 || people.previous
-      ? []
-      : (people.data?.addresses ?? []).map((a) => {
-          const address = reveal(a.address);
-          const name = a.name ? reveal(a.name) : null;
-          return {
-            key: `person ${address}`,
-            label: name ?? address,
-            ...(name ? { detail: address } : {}),
-            value: `${before}${operator}:${address} `,
-          };
-        });
+  const operator = named?.[1];
+  const found = people.map((who) => {
+    const at = nameAt(who, name);
+    // An operator is only for the words right after it: `from:ada grace` with Grace picked keeps `from:ada`.
+    const replaced = name.length - at + (at === 0 && operator ? operator.length + 1 : 0);
+    return {
+      key: `person ${who.address}`,
+      label: who,
+      value: `${typed.slice(0, typed.length - replaced)}${(at === 0 && operator?.toLowerCase()) || 'from'}:${who.address} `,
+    };
+  });
   return [...operators, ...found];
 }

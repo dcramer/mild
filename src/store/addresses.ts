@@ -10,12 +10,12 @@ import { plain } from '../plain.ts';
 /** The index holds each word's starts up to this long; a longer one typed is looked up by these letters, and the words checked. */
 export const ADDRESS_PREFIX = 6;
 
-/** An address as a message shows it: someone the owner wrote to, or who wrote to them. */
+/** An address as a message shows it: someone the owner wrote to (`wrote`), who wrote to them (`heard`), or who sends them mail in bulk. */
 interface Seen {
   address: string;
   name: string | null;
   at: number;
-  wrote: boolean;
+  how: 'wrote' | 'heard' | 'bulk';
 }
 
 /** The starts of each word of a name and address, from one letter: what the composer is typed with. */
@@ -27,17 +27,17 @@ function addressTerms(who: { address: string; name: string | null }): Set<string
 }
 
 /**
- * Who a message says the owner knows: those they sent it to (Bcc too, which only their own copy carries), or its sender
- * when it was not sent in bulk or marked spam. Never the owner's own addresses.
+ * Who a message shows: those the owner sent it to (Bcc too, which only their own copy carries), or its sender, unless
+ * it was marked spam. Never the owner's own addresses.
  */
 function seenIn(m: Pick<MessageFacts, 'from' | 'to' | 'cc' | 'headers' | 'labelIds' | 'receivedAt'>, facts: Facts, own: ReadonlySet<string>): Seen[] {
   const theirs = (a: Address) => !own.has(a.address);
   if (facts.origin === 'owner')
     return [...m.to, ...m.cc, ...parseAddressList(m.headers['bcc'])]
       .filter(theirs)
-      .map((a) => ({ address: a.address, name: a.name ?? null, at: m.receivedAt, wrote: true }));
-  if (m.labelIds.includes('SPAM') || sentInBulk(facts) || !theirs(m.from)) return [];
-  return [{ address: m.from.address, name: m.from.name ?? null, at: m.receivedAt, wrote: false }];
+      .map((a) => ({ address: a.address, name: a.name ?? null, at: m.receivedAt, how: 'wrote' }));
+  if (m.labelIds.includes('SPAM') || !theirs(m.from)) return [];
+  return [{ address: m.from.address, name: m.from.name ?? null, at: m.receivedAt, how: sentInBulk(facts) ? 'bulk' : 'heard' }];
 }
 
 /** Of two sightings of an address, the one whose name to keep: one with a name over one without, else the newer. */
@@ -51,8 +51,8 @@ async function rememberAddresses(db: Sql, accountId: string, seen: readonly Seen
     const latest = (was: number | null, now: boolean) => (now ? Math.max(was ?? 0, s.at) : was);
     each.set(s.address, {
       kept: last ? better(last.kept, s) : s,
-      wroteAt: latest(last?.wroteAt ?? null, s.wrote),
-      heardAt: latest(last?.heardAt ?? null, !s.wrote),
+      wroteAt: latest(last?.wroteAt ?? null, s.how === 'wrote'),
+      heardAt: latest(last?.heardAt ?? null, s.how === 'heard'),
     });
   }
   if (each.size === 0) return;

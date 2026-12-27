@@ -6,7 +6,7 @@ import { type Contact, type RuleMatch, type SenderProfile } from '@/lib/api/endp
 import { CONTACT_SAYS, INBOX, MATCH_WORDS, type Said, describeMatch, doesName, factAnswers, factWords, inMailbox, outcomeName, saidOf } from '@/lib/words.ts';
 import { count, duration, plural, shortDate } from '@/lib/format.ts';
 import { rulePath } from '@/lib/params.ts';
-import { Ago, Blank, CopiesAddress, Fact, Facts, Failure, Hint, HoverCard, Marked, Sub, Td, TextLink, LabelName } from '@/system';
+import { Ago, Blank, CopiesAddress, Fact, Facts, Failure, Hint, HoverCard, Marked, type Found, Sub, Td, TextLink, LabelName } from '@/system';
 import { reveal } from '@/lib/reveal.ts';
 import { cn } from '@/lib/utils.ts';
 import { useWhoCard } from '@/lib/api/reads.ts';
@@ -316,7 +316,7 @@ const SENDER_CELL = 'max-w-0 md:w-[24%] md:min-w-52';
 /**
  * The first cell of a row of mail: who sent it, by name and address, since a name alone could be anyone.
  * The same in every list of mail. The address drops on a phone; `aside` ends the name's line there, and
- * `children` go under it (an `OnPhone`). `term` marks a search match. `line`: the address after the name on one line,
+ * `children` go under it (an `OnPhone`). `term` marks a search match, `words` the words of one. `line`: the address after the name on one line,
  * for a list of one-line rows (For review), with `messages`, how many the row stands for, after it. `wide`: the row's
  * main cell, with its subject under the sender on a desktop too (a digest).
  */
@@ -325,6 +325,7 @@ export function SenderCell({
   name,
   contact,
   term,
+  words,
   line = false,
   wide = false,
   messages,
@@ -335,13 +336,14 @@ export function SenderCell({
   name: string | null;
   contact?: Contact;
   term?: string;
+  words?: readonly Found[];
   line?: boolean;
   wide?: boolean;
   messages?: number;
   aside?: ReactNode;
   children?: ReactNode;
 }) {
-  const marked = (text: string) => <Marked text={text} {...(term ? { term } : {})} />;
+  const marked = (text: string) => <Marked text={text} {...(term ? { term } : {})} {...(words ? { words } : {})} />;
   const at = name ? <SenderLink address={address}>{marked(address)}</SenderLink> : null;
   return (
     <Td className={wide ? 'max-w-0 md:w-full' : SENDER_CELL}>

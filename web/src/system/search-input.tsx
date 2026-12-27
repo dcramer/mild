@@ -1,13 +1,13 @@
 'use client';
 import { Autocomplete } from '@base-ui/react/autocomplete';
-import { type ComponentProps, type ReactNode, type RefObject, useRef, useState } from 'react';
+import { type ComponentProps, type RefObject, useRef, useState } from 'react';
+import type { Party } from '@/lib/addresses.ts';
+import { Person } from './people-list.tsx';
 
-/** Something to search for, offered under the search as the reader types: a sender, a search made before. */
+/** Something to search for, offered under the search as the reader types: a person, or a search made before or an operator, as text. */
 export interface Suggestion {
   key: string;
-  label: ReactNode;
-  /** Quieter, after it: an address after a name. */
-  detail?: ReactNode;
+  label: string | Party;
   /** What the box holds once it is picked. */
   value: string;
 }
@@ -80,16 +80,15 @@ export function SearchInput({
       />
       <Autocomplete.Portal>
         <Autocomplete.Positioner anchor={under} sideOffset={5} align="start" alignOffset={-1} className="z-50">
-          <Autocomplete.Popup className="sheet max-h-[min(16rem,var(--available-height))] w-[min(32rem,var(--anchor-width),var(--available-width))] overflow-y-auto overscroll-contain bg-popover p-1 outline-none">
+          <Autocomplete.Popup className="sheet max-h-[min(24rem,var(--available-height))] w-[min(32rem,var(--anchor-width),var(--available-width))] overflow-y-auto overscroll-contain bg-popover p-1 outline-none">
             <Autocomplete.List aria-label="Suggestions">
               {(suggestion: Suggestion) => (
                 <Autocomplete.Item
                   key={suggestion.key}
                   value={suggestion}
-                  className="flex min-w-0 cursor-pointer items-baseline gap-2 px-2 py-1.5 outline-none select-none data-highlighted:bg-(--fill-strong) pointer-coarse:min-h-11 pointer-coarse:items-center"
+                  className="flex min-w-0 cursor-pointer px-2 py-1.5 outline-none select-none data-highlighted:bg-(--fill-strong) pointer-coarse:min-h-11 pointer-coarse:items-center"
                 >
-                  <span className="min-w-0 shrink truncate">{suggestion.label}</span>
-                  {suggestion.detail ? <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{suggestion.detail}</span> : null}
+                  {typeof suggestion.label === 'string' ? <span className="min-w-0 truncate">{suggestion.label}</span> : <Person who={suggestion.label} />}
                 </Autocomplete.Item>
               )}
             </Autocomplete.List>

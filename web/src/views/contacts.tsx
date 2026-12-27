@@ -4,6 +4,7 @@ import { ErrorNote, Verdict } from '@/components/bits.tsx';
 import { SenderCell, senderHref, SenderCellLoading } from '@/components/sender.tsx';
 import { type ContactPage } from '@/lib/api/endpoints.ts';
 import { CONTACT_FILTER, STANDINGS } from '@/lib/words.ts';
+import { wordsIn } from '@/lib/addresses.ts';
 import { count, dateTime, plural } from '@/lib/format.ts';
 import { setParams, useGo, useParam, useSearch } from '@/lib/params.ts';
 import { reveal } from '@/lib/reveal.ts';
@@ -47,6 +48,7 @@ export function ContactsView({ loading: loadingRows }: { loading: ReactNode }) {
 
   const query = { q: search, standing, know, limit: PAGE, offset };
   const { data, error, loading } = useContacts(query);
+  const searched = wordsIn(search).map((word) => ({ word, start: true }));
   const narrowed = search !== '' || standing !== '' || know !== '';
 
   return (
@@ -89,7 +91,7 @@ export function ContactsView({ loading: loadingRows }: { loading: ReactNode }) {
               const name = reveal(contact.name);
               return (
                 <Tr key={address} onOpen={() => go(senderHref(address))}>
-                  <SenderCell address={address} name={name} contact={contact.contact} term={search}>
+                  <SenderCell address={address} name={name} contact={contact.contact} words={searched}>
                     <OnPhone>
                       {name ? <span className="w-full truncate">{address}</span> : null}
                       <Next contact={contact} />

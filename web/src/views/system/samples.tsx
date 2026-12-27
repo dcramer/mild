@@ -1,5 +1,6 @@
 import { ActivityIcon, ListChecksIcon, TagIcon, WorkflowIcon } from 'lucide-react';
 import { type ReactNode } from 'react';
+import { isWho } from '@/lib/addresses.ts';
 import { INBOX, INBOX_NAME, TIERS } from '@/lib/words.ts';
 
 /** The made-up mail, people and figures the specimens show, and the row each specimen is set in. */
@@ -127,14 +128,4 @@ const PEOPLE = [
 ];
 
 /** An address box's suggestions, from a few people: whose name or address has a word starting as typed. */
-export const suggestPeople = async (typed: string) => {
-  const words = typed.toLowerCase().split(/\W+/).filter(Boolean);
-  return PEOPLE.filter((p) =>
-    words.every((w) =>
-      `${p.name ?? ''} ${p.address}`
-        .toLowerCase()
-        .split(/\W+/)
-        .some((v) => v.startsWith(w)),
-    ),
-  );
-};
+export const suggestPeople = async (typed: string) => PEOPLE.filter((p) => isWho(p, typed));

@@ -318,6 +318,19 @@ test.describe('Search', () => {
       await expect(page.getByRole('option', { name: 'from:billing@utility.example.net' })).toBeVisible();
     });
 
+    test('suggests whom the last words name, in place of those words, and who only sends in bulk', async ({ page }) => {
+      await page.goto('/inbox');
+      const search = inboxSearch(page);
+      await search.fill('lunch ada lov');
+      await page.getByRole('option', { name: /Ada Lovelace/ }).click();
+      await expect(search).toHaveValue('lunch from:ada@example.org ');
+      await search.fill('to:grace hop');
+      await page.getByRole('option', { name: /Grace Hopper/ }).click();
+      await expect(search).toHaveValue('to:grace@example.net ');
+      await search.fill('store');
+      await expect(page.getByRole('option', { name: /sale@store\.example\.com/ })).toBeVisible();
+    });
+
     test('slow suggestions cannot offer a sender from the last word', async ({ page }) => {
       await page.goto('/inbox');
       const search = inboxSearch(page);

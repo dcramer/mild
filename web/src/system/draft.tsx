@@ -5,7 +5,7 @@ import type { Party } from '@/lib/addresses.ts';
 import { caretRect } from '@/lib/caret.ts';
 import { mentionAt, named } from '@/lib/mentions.ts';
 import { MentionList } from './mention-list.tsx';
-import type { Suggest } from './people-list.tsx';
+import { type Suggest, usePeopleFound } from './people-list.tsx';
 import { Button } from './button.tsx';
 import { Select } from './select.tsx';
 import { TextArea } from './field.tsx';
@@ -142,8 +142,7 @@ export function DraftFrom({ value, addresses, onChange }: { value: string; addre
   );
 }
 
-/** A pause in typing before people are asked for, as `Recipients` pauses. */
-const PAUSE_MS = 120;
+const NOBODY: Suggest = async () => [];
 
 /**
  * What is being written, under its lines: at reading size with no outline of its own, since the draft's frame or panel is
@@ -169,8 +168,8 @@ export function DraftText({
   const own = useRef<HTMLTextAreaElement | null>(null);
   const list = useId();
   const [cursor, setCursor] = useState<number | null>(null);
-  const [found, setFound] = useState<{ words: string; parties: Party[] }>({ words: '', parties: [] });
-  const [highlighted, setHighlighted] = useState(0);
+  // Who the arrows or the pointer moved to, for what was typed then: typed on, the first is again.
+  const [moved, setMoved] = useState({ words: '', index: 0 });
   // The mention Escape or a press elsewhere closed, by where its sign is, so it stays closed while it is typed on.
   const [closed, setClosed] = useState<number | null>(null);
   // Where the cursor goes once a pick is in the text.
@@ -178,24 +177,7 @@ export function DraftText({
 
   const mention = mentions && cursor !== null ? mentionAt(props.value, cursor) : null;
   const words = mention?.words ?? '';
-  const suggest = mentions?.suggest;
-  useEffect(() => {
-    if (!suggest || words === '') return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      suggest(words, controller.signal).then(
-        (parties) => {
-          setFound({ words, parties });
-          setHighlighted(0);
-        },
-        () => {},
-      );
-    }, PAUSE_MS);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [words, suggest]);
+  const { people, forget } = usePeopleFound(words, mentions?.suggest ?? NOBODY);
 
   useLayoutEffect(() => {
     if (placed.current === null || !own.current) return;
@@ -203,15 +185,16 @@ export function DraftText({
     placed.current = null;
   });
 
-  // What was found for an earlier word stays up while the next is asked for, as `Recipients` keeps its list.
-  const parties = mention && closed !== mention.at ? found.parties : [];
+  const parties = mention && closed !== mention.at ? people : [];
+  const highlighted = moved.words === words && moved.index < parties.length ? moved.index : 0;
+  const setHighlighted = (index: number) => setMoved({ words, index });
   const open = parties.length > 0;
   const pick = (who: Party) => {
     if (!mention || !mentions) return;
     const next = named(props.value, mention, who);
     placed.current = next.cursor;
     setCursor(next.cursor);
-    setFound({ words: '', parties: [] });
+    forget();
     mentions.onName(next.text, who);
   };
   const read = (area: HTMLTextAreaElement) => setCursor(area.selectionStart === area.selectionEnd ? area.selectionStart : null);
@@ -247,7 +230,7 @@ export function DraftText({
             const moves: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
             if (event.key in moves) {
               event.preventDefault();
-              setHighlighted((was) => (was + (moves[event.key] ?? 0) + parties.length) % parties.length);
+              setHighlighted((highlighted + (moves[event.key] ?? 0) + parties.length) % parties.length);
               return;
             }
             if ((event.key === 'Enter' && !(event.metaKey || event.ctrlKey)) || event.key === 'Tab') {

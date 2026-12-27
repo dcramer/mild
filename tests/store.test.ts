@@ -446,6 +446,20 @@ describe('the rename to Mild', () => {
   });
 });
 
+describe('the address book before it held bulk senders', () => {
+  it("is filled again from every mailbox's record, by a migration, as a Postgres server runs it", async () => {
+    const { db, run } = await migratedBefore('0094_address_book_has_bulk_senders');
+    await db.exec(`
+      INSERT INTO users (id, owner, created_at) VALUES (1, true, 0), (2, false, 0);
+      INSERT INTO accounts (id, user_id, created_at, "primary") VALUES ('a@example.org', 1, 0, true), ('b@example.net', 2, 0, true);
+      INSERT INTO mailboxes (user_id, id, addresses_from) VALUES (1, 'a@example.org', NULL), (2, 'b@example.net', '5:m5');
+    `);
+    await run('0094_address_book_has_bulk_senders');
+    expect((await db.query('SELECT addresses_from FROM mailboxes')).rows).toEqual([{ addresses_from: '' }, { addresses_from: '' }]);
+    expect((await db.query(`SELECT relforcerowsecurity AS forced FROM pg_class WHERE relname = 'mailboxes'`)).rows).toEqual([{ forced: true }]);
+  });
+});
+
 describe('the Leave in inbox answers nobody gave', () => {
   it('are deleted by a migration, as a Postgres server runs it, and every answer someone gave stays', async () => {
     const { db, run } = await migratedBefore('0091_false_leave_in_inbox_answers');
