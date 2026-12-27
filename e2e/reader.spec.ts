@@ -104,7 +104,7 @@ test.describe('The reader, from Inbox', () => {
 
   // Short enough to scroll; under 480 tall is the phone's layout.
   for (const [where, viewport, at] of [
-    ['under the search', { width: 1440, height: 520 }, 54],
+    ['under the search', { width: 1440, height: 520 }, 58],
     ['on a phone', { width: PHONE.width, height: 400 }, 4],
   ] as const)
     test(`opened from down the list it starts at its top, and its bar stays there as the conversation scrolls, ${where}`, async ({ page }) => {

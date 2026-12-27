@@ -10,7 +10,7 @@ A proof sheet on a dark desk: ink on charcoal, one highlighter, hard edges. Calm
 
 - **Dark only.**
 - **Two colours mean something.** Yellow (`highlight`) means "look here": the name, the headline figure, what waits on the reader, a search match. Red (`destructive`) means a failure, or deleting something for good (`DeleteButton`). Everything else is ink at some strength. The one exception is a mailbox's icon (`MailboxIcon`), in its domain's colours.
-- **Little chrome.** Nothing on the page has a fill but a list's search (`--field`), so it's found at a glance. Only what floats (panel, dialog, menu, toast) and the sections on `--rail` have a surface. A sheet is a group of settings set apart by a thin frame; inside it, space separates things before lines do. Controls are filled, not outlined.
+- **Little chrome.** Only what floats (panel, dialog, menu, toast) and the frame have a surface. On a desktop the frame (`--rail`) is the sections down the left and, across the top, what stays put as the page scrolls: a list's search or its page's action, and over an open message the search with the reader's bar under it. It stays lit while a search dims the page, all but the reader's bar, which is out of reach then. The search is filled (`--field`), so it's found at a glance. A sheet is a group of settings set apart by a thin frame; inside it, space separates things before lines do. Controls are filled, not outlined.
 - **Ink at three strengths:** `--foreground` for what a thing says, `--supporting` for what supports it, `--faint` for what only places it (a time, an address, a count).
 - **Lines are ink, thinned:** `--frame` for a sheet's edge, `--rule` between rows. Conversations use a fainter solid line (`--mail-rule`) so consecutive unread rows stay distinct.
 - **What floats is lighter than the page**, and what it covers is dimmed (`--scrim`).
@@ -19,7 +19,7 @@ A proof sheet on a dark desk: ink on charcoal, one highlighter, hard edges. Calm
 - **Say what the reader can use.** Model names, tokens, cost per message and confidence belong in a message's history, not a row.
 - **Small, even corners** (`--corner`, 3px) on anything pressed or typed in. Surfaces are square.
 - **Type by role.** Karla for reading. Hanken Grotesk bold for what's named or counted, tracked tight. IBM Plex Mono for what's typed or pasted. Bricolage Grotesque for the wordmark alone. Sizes: 16px text, 14px supporting, 17px an opened message, 12px keycaps, 11px column heads (the only thing under 12px). A size typed by eye (`text-[13px]`) fails the test.
-- **One control height,** `--control` (32px), so buttons, selects and inputs line up. Somewhere to type is outlined; anything pressed is filled. A disabled button is an outline.
+- **One control height,** `--control` (32px), so buttons, selects and inputs line up. Somewhere to type is outlined (a desktop's search only while typed in, its fill being enough on the frame); anything pressed is filled. A disabled button is an outline.
 - **As wide as the window.** Only a page with one thing on it centres a column.
 - No app bar, gradients, pills or decorative icons. The one decoration is a doodle where a screen has nothing else to show ([brand.md](brand.md)).
 
@@ -46,7 +46,7 @@ Tokens and role classes are in `web/src/index.css`.
 | `Masthead`, `BarSlot`, `TabBar` | On a phone: the top bar (with the list's search) and the sections along the bottom. |
 | `MailboxSwitch` | Which mailbox every list shows; kept in the browser. On a desktop, the first group of the account menu. |
 | `Checked` | When Mild last looked at Gmail; pressed to look now. Yellow once later than it ever is when well (`LATE_MS`). |
-| `Notice` | A state of Mild true on every screen: unreachable, or a sign-in expiring. |
+| `Notice`, `Notices` | A state of Mild true on every screen: unreachable, or a sign-in expiring. |
 | `PageHeader` | The top of a page about one thing (a sender, a domain). No count beside the title, no sentence explaining the page. |
 | `Section` | A part of a page under its heading, with at most one action. |
 | `LoadingBar`, `Reserve` | A line along the top while waiting (after 200ms). `Reserve` holds room for late content so nothing below moves. |

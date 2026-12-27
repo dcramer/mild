@@ -19,19 +19,19 @@ export interface FieldSearch {
   suggestions?: readonly Suggestion[];
 }
 
-/** The outline a desktop's search shares with what ends its bar. */
+/** The box a desktop's search shares with what ends its bar, outlined only while it is typed in: its fill is enough on the frame. */
 export const SEARCH_BAR =
-  'flex min-w-0 flex-1 items-stretch rounded-(--corner) border border-(--frame) transition-colors duration-(--motion-color) has-[[type=search]:focus]:border-foreground has-[[type=search]:focus]:ring-1 has-[[type=search]:focus]:ring-foreground';
+  'flex min-w-0 flex-1 items-stretch rounded-(--corner) border border-transparent bg-(--field) transition-colors duration-(--motion-color) has-[[type=search]:focus]:border-foreground has-[[type=search]:focus]:ring-1 has-[[type=search]:focus]:ring-foreground';
 
 /**
- * The strip a desktop's search is pinned to the top of the screen on: it covers what scrolls under it, as dark as the
- * page while that is dimmed. Its padding is taken back by its margins, so it rests where it would without them.
+ * The strip a desktop's search is pinned to the top of the screen on: the rail's fill carried across the top, so the two
+ * frame the page, and like the rail it stays lit while the page is dimmed, over a sheet of results too. It starts at the
+ * screen's edge, over the page's own top padding.
  */
 export const SEARCH_STRIP =
-  'md:sticky md:top-0 md:z-20 md:-mx-(--page-bleed) md:-mt-[calc(0.75rem+var(--safe-top))] md:bg-background md:px-(--page-bleed) md:pt-[calc(0.75rem+var(--safe-top))] md:transition-colors md:duration-(--motion-layer)';
+  'md:sticky md:top-0 md:z-41 md:-mx-(--page-bleed) md:-mt-[calc(0.75rem+var(--safe-top))] md:bg-rail md:px-(--page-bleed) md:pt-[calc(0.75rem+var(--safe-top))]';
 /** Over a dimmed page a press beside the search is on the page: it closes the search as one anywhere else on the page does. */
-export const SEARCH_STRIP_LIT = 'md:z-40 md:bg-(--background-dimmed) md:pointer-events-none md:*:pointer-events-auto';
-export const SEARCH_STRIP_TYPING = 'md:group-has-[[type=search]:focus]/list:z-40 md:group-has-[[type=search]:focus]/list:bg-(--background-dimmed)';
+export const SEARCH_STRIP_THROUGH = 'md:pointer-events-none md:*:pointer-events-auto';
 
 /** A search's own line: `lead` in place of its icon (Back), the box, a press to clear it, and `hint`, its key, while it is empty. */
 export function SearchField({
@@ -133,7 +133,7 @@ export function ReaderSearch({ search, onLeave }: { search: FieldSearch; onLeave
       <SearchScrim open={false} blocks onPress={back} />
       <div
         role="search"
-        className={cn(SEARCH_STRIP, SEARCH_STRIP_TYPING, 'md:mb-1 md:group-has-[[type=search]:focus]/list:pointer-events-none md:*:pointer-events-auto')}
+        className={cn(SEARCH_STRIP, 'md:pb-1 md:group-has-[[type=search]:focus]/list:pointer-events-none md:*:pointer-events-auto')}
         onFocus={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) from.current = event.relatedTarget;
         }}
@@ -143,7 +143,7 @@ export function ReaderSearch({ search, onLeave }: { search: FieldSearch; onLeave
         }}
       >
         <div className="flex items-center gap-3">
-          <div className={cn(SEARCH_BAR, 'bg-(--field)')}>
+          <div className={SEARCH_BAR}>
             <SearchField search={search} input={input} hint={slash} onChange={search.onChange} onEscape={back} />
           </div>
           <Narrowed />

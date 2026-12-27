@@ -28,7 +28,7 @@ export { Meter } from './meter.tsx';
 export { BarSlot, Masthead, TabBar } from './nav.tsx';
 export { Failure, Note } from './note.tsx';
 export { Callout, CalloutKey } from './callout.tsx';
-export { Notice } from './notice.tsx';
+export { Notice, Notices } from './notice.tsx';
 export { ListPage, PageHeader, Section } from './page.tsx';
 export { Panel } from './panel.tsx';
 export { Popover } from './popover.tsx';

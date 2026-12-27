@@ -16,9 +16,8 @@ import { Mailbox } from '@/lib/narrowed.ts';
 import { Narrowed } from './mailbox.tsx';
 import { BarSlot, ToBar } from './nav.tsx';
 import { Failure } from './note.tsx';
-import { usePinned } from './pinned.ts';
 import { SearchScrim, SearchSheet } from './search-sheet.tsx';
-import { type FieldSearch, SEARCH_BAR, SEARCH_STRIP, SEARCH_STRIP_LIT, SEARCH_STRIP_TYPING, SearchField } from './search-field.tsx';
+import { type FieldSearch, SEARCH_BAR, SEARCH_STRIP, SEARCH_STRIP_THROUGH, SearchField } from './search-field.tsx';
 import { type Thumb, ThumbBar } from './thumbs.tsx';
 
 /** Where a list's views go on a phone; and the page's own action, which a desktop draws beside the list's search. */
@@ -139,14 +138,14 @@ function resultsSaid({ place, waiting, total, more, error }: ListFound): string 
 }
 
 /**
- * The standard way to show many of one thing, inside a `ListPage`: one outlined bar holding the search and the filter
+ * The standard way to show many of one thing, inside a `ListPage`: one bar holding the search and the filter
  * button, at the top of the page as on a phone, then `intro` (anything the page shows before its list), then the rows. With `search.ask`, words in the
  * search can be put to the model, which answers with filters that then show as any others do. While rows are selected
  * (`RowCheck`), the bar holds what to do with them in place of the search (`selected`): a check that selects every row
  * listed (`all`) or none, how many, the presses, and a way to select none, so the rows do not move. A press seldom wanted
  * (`tucked`) waits in a menu at the end of the others, its key still working.
  *
- * On a desktop the bar stays at the top of the screen as the list scrolls under it.
+ * On a desktop the bar stays at the top of the screen, on the rail's fill, as the list scrolls under it.
  *
  * The filter button opens a panel on the right that pushes the list left; closing it puts the list
  * back. While closed, the button shows how many filters are on and each is listed under the search
@@ -193,7 +192,6 @@ export function ListView({
   const desktopInput = useRef<HTMLInputElement>(null);
   const phoneInput = useRef<HTMLInputElement>(null);
   const whole = useRef<HTMLDivElement>(null);
-  const [pinned, mark] = usePinned();
   const on = filters?.active.length ?? 0;
   const bar = useContext(BarSlot);
   const { actions } = useContext(Views);
@@ -366,7 +364,6 @@ export function ListView({
       ) : null}
 
       <div ref={whole} className="group/list relative flex flex-col gap-3">
-        <span ref={mark} aria-hidden className="absolute top-[calc(1px-0.75rem-var(--safe-top))] h-px w-px" />
         {over ? <SearchScrim open={!!found} onPress={exit} /> : null}
         {search || filters || view ? (
           // On a phone the search is the top bar: nothing is left here but the filters that are on.
@@ -375,17 +372,14 @@ export function ListView({
             className={cn(
               'flex flex-col gap-2',
               SEARCH_STRIP,
-              'md:-mb-3 md:pb-3',
-              // Not while the page is dimmed, which it would stand out from.
-              pinned && !found && 'md:rule-below',
-              over && 'md:group-has-[[type=search]:focus]/list:bg-none',
-              over && (found ? SEARCH_STRIP_LIT : SEARCH_STRIP_TYPING),
+              'md:pb-3',
+              found && SEARCH_STRIP_THROUGH,
               search && bar !== undefined && !(on > 0 && !panel) && 'phone:hidden',
             )}
           >
             <div className="flex items-center gap-3">
               {/* One bar: the search and the filters share an outline. On a phone they are the top bar. */}
-              <div className={cn(SEARCH_BAR, 'phone:flex-wrap', search && 'bg-(--field)', search && bar !== undefined && 'phone:hidden')}>
+              <div className={cn(SEARCH_BAR, 'phone:flex-wrap', search && bar !== undefined && 'phone:hidden')}>
                 {selected && selected.count > 0 ? (
                   <div role="toolbar" aria-label="Selected rows" className="flex h-9 min-w-0 flex-1 items-center gap-1 pr-1 pl-3">
                     {selected.all ? <SelectAll count={selected.count} total={selected.all.total} select={selected.all.select} clear={selected.clear} /> : null}
@@ -408,7 +402,7 @@ export function ListView({
                   <span className="h-9 flex-1" />
                 )}
                 {view ? (
-                  <div role="radiogroup" aria-label={view.label} className="hidden h-9 shrink-0 border-l border-(--frame) md:flex">
+                  <div role="radiogroup" aria-label={view.label} className="hidden h-9 shrink-0 border-l border-(--rule) md:flex">
                     {view.options.map(([key, text]) => (
                       <button
                         key={key}
@@ -429,7 +423,7 @@ export function ListView({
                     aria-label={on > 0 ? `Filters, ${on} on` : 'Filters'}
                     aria-expanded={open}
                     className={cn(
-                      'flex h-9 shrink-0 cursor-pointer items-center gap-2 border-l border-(--frame) px-3 text-sm font-semibold',
+                      'flex h-9 shrink-0 cursor-pointer items-center gap-2 border-l border-(--rule) px-3 text-sm font-semibold',
                       open ? 'bg-(--fill-strong)' : 'text-muted-foreground hover:bg-(--fill) hover:text-foreground',
                     )}
                     onClick={() => setOpen(!open)}
@@ -460,13 +454,15 @@ export function ListView({
               </ul>
             ) : null}
           </div>
-        ) : (
-          aside
-        )}
+        ) : aside ? (
+          <div data-list-bar="whole" className={cn(SEARCH_STRIP, 'phone:hidden md:mb-2 md:pb-3')}>
+            <div className="flex h-9.5 items-center justify-end">{aside}</div>
+          </div>
+        ) : null}
         {searching ? null : intro}
 
         {/* As tall as the screen, so the list shows around a short sheet; the list is cut to it, so a long one adds no page under the results. */}
-        <div className={cn(found && 'md:relative md:min-h-[calc(100svh-4.5rem)]')}>
+        <div className={cn(found && 'md:relative md:min-h-[calc(100svh-4.625rem)]')}>
           {found ? (
             <SearchSheet>
               {laidOut(
