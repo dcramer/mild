@@ -36,7 +36,7 @@ import { ahead, plural } from '@/lib/format.ts';
 import { onOutboxFailed, useOutbox } from '@/lib/waiting.ts';
 import { useUnread } from '@/lib/unread.ts';
 import { panelOpened } from '@/lib/telemetry.ts';
-import { BarSlot, Loading, LoadingBar, Masthead, Notice, PageFoot, Rail, TabBar, rowHolding, useGoing, useNow, useToast } from '@/system';
+import { BarSlot, Loading, LoadingBar, Masthead, Notice, Notices, PageFoot, Rail, TabBar, rowHolding, useGoing, useNow, useToast } from '@/system';
 import type * as ReaderModule from '@/views/reader/index.tsx';
 import { Gate } from '@/views/gate.tsx';
 import { failure } from '@/lib/api/client.ts';
@@ -471,7 +471,7 @@ function Frame({ signedInAs, children }: { signedInAs: string | null; children: 
                   checking={checking}
                 />
               )}
-              {notice ? <div className="flex flex-wrap gap-x-4 gap-y-1 pb-5">{notice}</div> : null}
+              {notice ? <Notices>{notice}</Notices> : null}
               <BarSlot value={slot}>
                 <main className="pb-16">
                   {open || proposal ? <SearchFromReader section={page ?? ''} inbox={inbox} onLeave={search} onBack={open ? close : closeProposal} /> : null}

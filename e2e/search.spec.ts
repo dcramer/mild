@@ -220,6 +220,12 @@ test.describe('Search', () => {
       // Where the list had it.
       const over = await boxOf(search);
       expect([over.x, over.y, over.height]).toEqual([box.x, box.y, box.height]);
+      // One frame with the rail: the search's strip from the top of the screen, and the reader's bar with no gap under it.
+      const strip = page.getByRole('search').filter({ visible: true });
+      const bar = page.locator('[data-reader-bar]');
+      const [top, under, rail] = [await boxOf(strip), await boxOf(bar), await boxOf(page.getByRole('banner').filter({ visible: true }))];
+      expect([top.x, top.y]).toEqual([rail.x + rail.width, 0]);
+      expect([under.x, under.y, under.width]).toEqual([top.x, top.y + top.height, top.width]);
 
       await page.keyboard.press('/');
       await search.fill('widgets');

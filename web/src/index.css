@@ -83,7 +83,7 @@
   /* The dashboard is dark only: charcoal paper, off-white ink. Not black, which reads as a hole in the screen. */
   --background: #141413;
   --foreground: #f3f1eb;
-  /* The rail's own fill, between the page and what floats: it frames the page without a line. */
+  /* The frame's own fill (the rail, and on a desktop the search and the reader's bar), between the page and what floats: it frames the page without a line. */
   --rail: #1c1c1a;
   /* What floats is a step lighter than the page and the rail, so it stands off what it covers. */
   --card: #252522;
@@ -128,8 +128,6 @@
   --row-strong: color-mix(in oklab, var(--foreground) 14%, transparent);
   /* Behind what floats: darker than the page, so the layer is the lightest thing on the screen. */
   --scrim: rgb(0 0 0 / 0.62);
-  /* The page as it looks through the scrim, for a strip above it that must not stand out from it. */
-  --background-dimmed: color-mix(in srgb, var(--background) 38%, black);
 
   /* The reader's side column, about the message, at the right edge of a wide screen. */
   --reader-side: 22rem;
@@ -530,8 +528,11 @@ thead .row {
   [data-scroller] {
     --page-bleed: 1.5rem;
   }
+  :is(html, [data-scroller]):has([data-reader-bar]) {
+    --over-bar: 0.75rem;
+  }
   :is(html, [data-scroller]):has([data-reader-search]) {
-    --over-bar: 3.125rem;
+    --over-bar: 3.375rem;
   }
   :is(html, [data-scroller]):has([data-list-bar]) {
     --pinned: 4rem;

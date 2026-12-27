@@ -113,7 +113,7 @@ describe('one type scale', () => {
 });
 
 describe('as little chrome as it takes', () => {
-  // What floats over the page is filled so it can cover what is under it, and the sections are on the rail's fill. Nothing else is.
+  // What floats over the page is filled so it can cover what is under it, and the frame (the sections, the search, the reader's bar, notices over them) is on the rail's fill. Nothing else is.
   const FLOATING = new Set([
     'rail.tsx',
     'dialog.tsx',
@@ -137,6 +137,7 @@ describe('as little chrome as it takes', () => {
     'table.tsx',
     'thumbs.tsx',
     'reader.tsx',
+    'notice.tsx',
     'label-sheet.tsx',
   ]);
 
@@ -145,7 +146,7 @@ describe('as little chrome as it takes', () => {
     const failures = check(grounded, [
       [
         /^bg-(card|popover|background|rail)\b/,
-        'only what floats (a panel, a dialog, a menu, a toast) and the sections are filled; a sheet, a table or a list sits on the page.',
+        'only what floats (a panel, a dialog, a menu, a toast) and the frame are filled; a sheet, a table or a list sits on the page.',
       ],
     ]);
     expect(failures, failures.join('\n')).toEqual([]);

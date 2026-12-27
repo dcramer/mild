@@ -25,3 +25,12 @@ export function Notice({ tone = 'plain', href, action, children }: { tone?: 'pla
     </p>
   );
 }
+
+/** Every `Notice` there is, over the page. On a desktop they are in the frame the rail and the search make, which goes on under them. */
+export function Notices({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 pb-5 md:-mx-(--page-bleed) md:-mt-[calc(0.75rem+var(--safe-top))] md:mb-3 md:bg-rail md:px-(--page-bleed) md:pt-[calc(0.75rem+var(--safe-top))] md:pb-0">
+      {children}
+    </div>
+  );
+}

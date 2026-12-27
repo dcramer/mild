@@ -134,7 +134,8 @@ function Bound({ label, keys, onPress }: { label: string; keys: string; onPress:
  * the presses on what it shows, then after a rule what the message is (`label`: Mild's part of the reader, as the
  * reader's own toolbar holds it), and at the end where it is in the list, and previous and next (K and J, or ← and →).
  * On a phone the presses are the `Reader`'s `thumbs`, at the bottom of the screen, and `label` stays.
- * It stays at the top of the screen, under the search (`ReaderSearch`), as the conversation scrolls under it, with a rule along its foot only then.
+ * It stays at the top of the screen, under the search (`ReaderSearch`), as the conversation scrolls under it, part of the same
+ * frame (the rail's fill), which it is alone at the top of where there is no search. On a phone it has a rule along its foot while something is under it.
  */
 export function ReaderBar({
   back,
@@ -164,16 +165,18 @@ export function ReaderBar({
       <div
         data-reader-bar
         className={cn(
-          // Its padding is taken back by its margins, so it rests where it would without them. Under a phone's status bar, what scrolls past is covered too.
+          // On a phone its padding is taken back by its margins, so it rests where it would without them. Under a phone's status bar, what scrolls past is covered too.
           'sticky top-[calc(var(--safe-top)+var(--over-bar))] z-10 -mx-(--page-bleed) -my-1 flex items-center gap-x-1 bg-background px-(--page-bleed) py-1',
-          pinned && 'rule-below before:absolute before:inset-x-0 before:bottom-full before:h-(--safe-top) before:bg-background',
+          // The frame up to the top of the screen, which the search covers where there is one.
+          'before:absolute before:inset-x-0 before:bottom-full md:mt-0 md:mb-1 md:bg-rail md:pt-1 md:pb-2 md:before:h-[calc(0.75rem+var(--safe-top))] md:before:bg-rail',
+          pinned && 'phone:rule-below phone:before:h-(--safe-top) phone:before:bg-background',
         )}
       >
         <Named label={`Back to ${back}`} keys="Escape">
           <Button
             variant="quiet"
             size="icon"
-            className="-ml-2.5"
+            className="-ml-2.5 md:ml-0.75"
             aria-label={`Back to ${back}`}
             shortcut={{ key: 'Escape', label: 'Back to the list' }}
             onClick={onBack}
@@ -218,8 +221,8 @@ export function ReaderBar({
           {stepping ? (
             <>
               <Step label="Previous" keys={['k', 'ArrowLeft']} onPress={onPrevious} icon={<ChevronUpIcon aria-hidden />} />
-              {/* Its arrow on the edge the side column ends at, as Back's is on the conversation's. */}
-              <Step label="Next" keys={['j', 'ArrowRight']} onPress={onNext} icon={<ChevronDownIcon aria-hidden />} className="-mr-2.5" />
+              {/* On a phone its arrow is on the page's edge, as Back's is; on a desktop Back's is under the search's icon, and this as far in. */}
+              <Step label="Next" keys={['j', 'ArrowRight']} onPress={onNext} icon={<ChevronDownIcon aria-hidden />} className="-mr-2.5 md:mr-0.75" />
             </>
           ) : null}
         </div>

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { ContactHint } from '@/components/sender.tsx';
-import { Avatar, Button, Fact, Facts, HoverCard, Menu, Notice, Popover, Section, TextLink, Tooltip, useToast } from '@/system';
+import { Avatar, Button, Fact, Facts, HoverCard, Menu, Notice, Notices, Popover, Section, TextLink, Tooltip, useToast } from '@/system';
 
 /** What a press did, and what opens from one: toasts, menus, popovers, notices and hover cards. */
 export function Feedback() {
@@ -104,6 +104,14 @@ export function Feedback() {
           </div>
         </Section>
         <Section title="Menu, popover, notice and hover card">
+          <div className="md:pt-3">
+            <Notices>
+              <Notice>Mild cannot be reached</Notice>
+              <Notice tone="look" href="/system" action="Reconnect">
+                Google sign-in expired
+              </Notice>
+            </Notices>
+          </div>
           <div className="flex flex-wrap items-center gap-6">
             <Popover label="Why">
               <p>Your answer. Mild said: a bill from a utility you pay.</p>
@@ -131,10 +139,6 @@ export function Feedback() {
                 ['changed', 'Changed'],
               ].map(([key, text]) => ({ label: text, on: key === view, onSelect: () => setView(key) }))}
             />
-            <Notice>Mild cannot be reached</Notice>
-            <Notice tone="look" href="/system" action="Reconnect">
-              Google sign-in expired
-            </Notice>
             <p>
               Mail from{' '}
               <HoverCard
