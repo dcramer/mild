@@ -69,7 +69,11 @@ test.describe('What the page sends Sentry', () => {
     // Work that holds the page for most of a second, as drawing a long list in one go can.
     await page.evaluate('void requestAnimationFrame(() => { const end = performance.now() + 700; while (performance.now() < end); })');
     // A long frame is reported once the page is idle again, and sent after.
-    await expect.poll(() => sent.find((envelope) => envelope.includes('The page froze for')), { timeout: 15_000 }).toContain('"screen":"/"');
+    const freeze = () => sent.find((envelope) => envelope.includes('The page froze for'));
+    await expect.poll(freeze, { timeout: 15_000 }).toContain('"screen":"/"');
+    // What held it, and the issue named by its words rather than by the observer that sent it.
+    expect(freeze()).toContain('"invoker":"FrameRequestCallback"');
+    expect(freeze()).not.toContain('"stacktrace"');
   });
 });
 
