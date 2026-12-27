@@ -115,7 +115,7 @@ Inbox is off by default. Settings, and the Inbox screen while off, offer it, fir
 Three things fill it, each under a lock on the person's preferences, so turning Inbox off waits for a write under way and nothing lands after it (`src/store/kept.ts`):
 
 - **The copy** (`src/work/copy.ts`): lists the mailbox newest first and reads each unrecorded message whole once (60 units), recorded as decided. Safe to repeat. One run per mailbox, each under its own quota. Mail after Inbox was turned on is sync's.
-- **Sync, wider:** while Inbox is on, new mail outside the inbox and mail the person sent are read whole and recorded too. New inbox mail is read whole once instead of headers then text.
+- **Sync, wider:** while Inbox is on, new mail outside the inbox and mail the person sent are read whole and recorded too, but not mail from before the window, which history names when it's changed in bulk. New inbox mail is read whole once instead of headers then text.
 - **The pass** fills in text for recorded inbox mail that has none, from `read_bodies` before Gmail.
 
 Text is kept up to 200,000 characters (`MAX_MAIL_CHARS`); the model reads it from here. No list or conversation reads Gmail.

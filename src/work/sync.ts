@@ -1,6 +1,6 @@
 import { and, eq, inArray, messages } from '../store/query.ts';
 import type { Sql } from '../store/sql.ts';
-import type { GmailApi } from '../gmail/api.ts';
+import type { GmailApi, RawMessage } from '../gmail/api.ts';
 import { NOT_MAIL, type PullResult, pullChanges, toFacts } from '../gmail/sync.ts';
 import { type Text, keepText, recordKept } from '../store/kept.ts';
 import { textOf } from './bodies.ts';
@@ -10,6 +10,7 @@ import { type Account, lastSyncedAt, setSendAs } from '../store/accounts.ts';
 import { isOwnDigest, knownDigests } from '../store/digests.ts';
 import { followLabels, recordGone, recordSync, recordSynced, requeueArrived } from '../store/messages.ts';
 import type { MessageFacts } from '../triage/types.ts';
+import { windowStart } from '../mail-window.ts';
 import { DAY_MS } from '../time.ts';
 import { reportError } from '../telemetry.ts';
 import { type Ephemeral, memoryEphemeral } from '../ephemeral/ephemeral.ts';
@@ -60,7 +61,7 @@ export interface SyncReport {
 /**
  * Pull one account's new inbox mail into the store. The cursor moves only once every message has been
  * fetched, so a failure part-way leaves it where it was and the next run reads the same history again. A message read and
- * not recorded (gone from Gmail, not mail) is remembered in `ephemeral` until then, so each run gets further than the last.
+ * not recorded (gone from Gmail, not mail, older than Inbox's window) is remembered in `ephemeral` until then, so each run gets further than the last.
  */
 export async function syncAccount(
   db: Sql,
@@ -81,7 +82,11 @@ export async function syncAccount(
       // The last list stands until tomorrow's.
     }
   }
-  const keeping = (await preferences(db)).mail;
+  const { mail: keeping, mailWindow } = await preferences(db);
+  // Changing thousands of old messages in Gmail names them all here. Upkeep would forget them the same night (`pruneOld`), so they are never recorded.
+  const from = windowStart(mailWindow, startedAt);
+  const keeps = ({ labelIds, internalDate }: RawMessage) =>
+    !labelIds.some((label) => NOT_MAIL.includes(label)) && (from === null || internalDate >= from || labelIds.includes('INBOX'));
   const pull = await mailOnly(db, account, await pullChanges(api, account.historyId), keeping);
   const byUser = await userChanges(db, account.id, pull.labelChanges, syncedAt ?? 0);
   const known = await recorded(db, account.id, [...pull.messageIds, ...pull.strays, ...(keeping ? pull.elsewhere : [])]);
@@ -132,7 +137,7 @@ export async function syncAccount(
     // Mild's own digest is never triaged.
     if (!facts || (await isOwnDigest(db, facts.headers))) {
       // Read whole already, with Inbox on: mail that is not new to the inbox, and a digest, are still the person's mail, kept as the copy would.
-      const mine = whole && !whole.raw.labelIds.some((label) => NOT_MAIL.includes(label)) ? (facts ?? toFacts(account.id, whole.raw)) : null;
+      const mine = whole && keeps(whole.raw) ? (facts ?? toFacts(account.id, whole.raw)) : null;
       if (mine) {
         if (await recordKept(db, account.id, { facts: mine, text: textOf(whole!.content) }, startedAt)) kept++;
       } else pass(id);
@@ -156,7 +161,7 @@ export async function syncAccount(
       }
       spare--;
       const whole = await api.getMessage(id);
-      const facts = whole && !whole.raw.labelIds.some((label) => NOT_MAIL.includes(label)) ? toFacts(account.id, whole.raw) : null;
+      const facts = whole && keeps(whole.raw) ? toFacts(account.id, whole.raw) : null;
       if (!facts) pass(id);
       else if (await recordKept(db, account.id, { facts, text: textOf(whole!.content) }, startedAt)) kept++;
     }

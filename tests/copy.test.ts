@@ -298,6 +298,19 @@ describe('sync while Inbox is on', () => {
     expect(reads().filter((r) => r.endsWith(':late'))).toEqual(['full:late']);
   });
 
+  it('leaves mail from before the window unrecorded, unless it is in the inbox', async () => {
+    await setMail(db, true, { now: NOW, window: 'year' });
+    await recordSync(db, ACCOUNT, [], gmail.gmail.cursor(), NOW - DAY);
+    gmail.gmail.deliver(archived('older', NOW - 2 * YEAR));
+    gmail.gmail.deliver(archived('within', NOW - DAY));
+    deliver([archived('put-back', NOW - 2 * YEAR)]);
+    gmail.gmail.change('put-back', { add: ['INBOX'] });
+
+    expect((await syncAccount(db, gmail.api, await firstAccount(db), () => NOW)).kept).toBe(2);
+    expect(await ids('messages', 'id')).toEqual(['put-back', 'within']);
+    expect(await syncWants(db, gmail.api, await firstAccount(db))).toBe(false);
+  });
+
   it('records only the inbox’s while it is off', async () => {
     await arrive();
     await syncAccount(db, gmail.api, await firstAccount(db), () => NOW);
