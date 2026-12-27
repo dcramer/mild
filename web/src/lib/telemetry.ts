@@ -56,6 +56,10 @@ export function startTelemetry(where: Session['telemetry']): void {
         ],
         // One person's dashboard: every load is worth having.
         tracesSampleRate: 1,
+        // One deeper than the SDK's own, which sends each script of a freeze as `[Object]`.
+        normalizeDepth: 4,
+        // A message's stack is only where it was sent from, and Sentry would name the issue by that instead of its words.
+        attachStacktrace: false,
         // What was clicked and logged can quote the mail on screen.
         beforeBreadcrumb: () => null,
         beforeSend: (event) => scrub(event),
