@@ -265,6 +265,15 @@ const COUNT_MOVES = `window.moved = 0;
 const start = document.startViewTransition.bind(document);
 document.startViewTransition = (update) => (window.moved++, start(update));`;
 
+/** Makes each change and then fails its movement, as Safari does when the change took too long. */
+const GIVE_UP_MOVES = `document.startViewTransition = (update) => {
+  const finished = Promise.resolve(update()).then(() => {
+    window.gaveUp = true;
+    throw new DOMException('View transition update callback timed out.', 'TimeoutError');
+  });
+  return { ready: finished.then(() => {}), finished };
+};`;
+
 test.describe('The reader’s slide', () => {
   test.use({ variant: 'inbox' });
 
@@ -285,6 +294,15 @@ test.describe('The reader’s slide', () => {
       await expect(conversations(page).filter({ hasText: 'Lunch on Thursday?' })).toBeVisible();
       expect(await page.evaluate('window.moved')).toBe(moves);
     });
+
+  test('one the browser gives up still opens the message, and is no error', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.addInitScript(GIVE_UP_MOVES);
+    await page.goto('/inbox');
+    await conversations(page).filter({ hasText: 'Lunch on Thursday?' }).click();
+    await expect(reader(page).getByText('Are you free for lunch on Thursday?')).toBeVisible();
+    await expect.poll(() => page.evaluate('window.gaveUp && !document.documentElement.dataset.motion')).toBe(true);
+  });
 });
 
 test.describe('On a phone, with Inbox off', () => {

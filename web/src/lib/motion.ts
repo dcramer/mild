@@ -38,5 +38,7 @@ export function moveReader(way: 'open' | 'back', update: () => void | Promise<vo
     // What the change set React drawing, drawn before the new page is taken.
     await new Promise((drawn) => setTimeout(drawn));
   });
-  void transition.finished.finally(() => delete root.dataset['motion']);
+  // The browser may give the movement up (the page hidden, `update` slower than it waits); the change is made all the same.
+  transition.ready.catch(() => {});
+  void transition.finished.catch(() => {}).finally(() => delete root.dataset['motion']);
 }
