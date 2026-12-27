@@ -827,6 +827,14 @@ describe('sending mail', () => {
     expect(await suggested('example.net')).toEqual([]);
     expect(await suggested('')).toEqual([]);
 
+    // A search may be about anyone, lists last, named by the last words typed that are someone's.
+    const searched = (q: string) => suggested(q, '&who=anyone');
+    expect(await searched('ad')).toEqual(['adam@example.org', 'ada@example.com', 'ads@example.net']);
+    expect(await searched('invoice ada lov')).toEqual(['ada@example.com']);
+    expect(await searched('ada adam')).toEqual(['adam@example.org']);
+    expect(await searched('nobody here')).toEqual([]);
+    expect(await searched('')).toEqual([]);
+
     // A rule's sender is anyone who has written, a list too, and nobody who has not.
     const senders = (q: string) => suggested(q, '&who=senders');
     expect((await senders('ad')).toSorted()).toEqual(['ada@example.com', 'ads@example.net']);

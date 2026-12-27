@@ -205,8 +205,8 @@ export const api = {
   /** Keep what the composer holds; sent as the page closes too, while it is small enough for a closing page to send. */
   saveDraft: (draft: DraftSave) => post('/api/mail/drafts/save', draft, JSON.stringify(draft).length < 60_000),
   removeDraft: (id: string) => post('/api/mail/drafts/remove', { id }),
-  /** Whom to suggest as an address is typed: whom the person may write to, or (`senders`) whom they have mail from. */
-  addresses: (q: string, signal: AbortSignal, who?: 'senders') =>
+  /** Whom to suggest as an address is typed: whom the person may write to, (`senders`) whom they have mail from, or (`anyone`) both. */
+  addresses: (q: string, signal: AbortSignal, who?: 'senders' | 'anyone') =>
     get<{ addresses: AddressSuggestion[] }>('/api/mail/addresses', { q, ...(who ? { who } : {}) }, signal),
   /** A message's files, read from Gmail once where Mild has not kept them. */
   attachments: (accountId: string, messageId: string) => post<{ attachments: MessageAttachment[] }>('/api/mail/attachments', { accountId, messageId }),

@@ -1,6 +1,7 @@
 'use client';
 import { Popover as Base } from '@base-ui/react/popover';
 import type { Party } from '@/lib/addresses.ts';
+import { Person } from './people-list.tsx';
 
 /**
  * Whom a name being typed in `DraftText` may be, floating at `anchor` (where its sign is) as `Recipients`' list floats
@@ -48,7 +49,7 @@ export function MentionList({
                   aria-selected={i === highlighted}
                   tabIndex={-1}
                   data-highlighted={i === highlighted ? '' : undefined}
-                  className="flex cursor-pointer flex-col px-2 py-1.5 outline-none select-none data-highlighted:bg-(--fill-strong) pointer-coarse:min-h-11"
+                  className="flex cursor-pointer px-2 py-1.5 outline-none select-none data-highlighted:bg-(--fill-strong) pointer-coarse:min-h-11"
                   // Picked as it is pressed, so the text keeps the focus and the cursor its place. A tap sends this too.
                   onMouseDown={(event) => {
                     event.preventDefault();
@@ -56,8 +57,7 @@ export function MentionList({
                   }}
                   onMouseEnter={() => onHighlight(i)}
                 >
-                  <span className="truncate">{p.name ?? p.address}</span>
-                  {p.name ? <span className="truncate text-muted-foreground">{p.address}</span> : null}
+                  <Person who={p} />
                 </div>
               ))}
             </div>

@@ -176,16 +176,66 @@ test.describe('with Inbox on', () => {
     await to.input.fill('lovel');
     const ada = page.getByRole('option', { name: /Ada Lovelace/ });
     await expect(ada).toContainText('ada@example.org');
-    await page.keyboard.press('ArrowDown');
+    // The first is highlighted: Enter picks them.
+    await expect(ada).toHaveAttribute('data-highlighted');
     await page.keyboard.press('Enter');
     await expect(to.chip('Ada Lovelace <ada@example.org>')).toBeVisible();
     await expect(to.input).toHaveValue('');
     await to.input.fill('grace hop');
     await page.getByRole('option', { name: /Grace Hopper/ }).click();
     await expect(to.chip('Grace Hopper <grace@example.net>')).toBeVisible();
+    // Tab picks too, and stays for the next.
+    await page.keyboard.press('Backspace');
+    await expect(to.chips).toHaveCount(1);
+    await page.keyboard.type('hop');
+    await expect(page.getByRole('option', { name: /Grace Hopper/ })).toHaveAttribute('data-highlighted');
+    await page.keyboard.press('Tab');
+    await expect(to.chip('Grace Hopper <grace@example.net>')).toBeVisible();
+    await expect(to.input).toBeFocused();
     // Mail sent in bulk is nobody to suggest.
     await to.input.fill('store');
     await expect(page.getByRole('option')).toHaveCount(0);
+  });
+
+  test('Enter before the suggestions have come waits for them, nobody from the last word is offered meanwhile, and a whole address stays as typed', async ({
+    page,
+  }) => {
+    await page.goto('/inbox');
+    await compose(page).click();
+    const to = recipients(composer(page, 'New message'), 'To');
+    await to.input.fill('grace');
+    await expect(page.getByRole('option', { name: /Grace Hopper/ })).toBeVisible();
+    const held = Promise.withResolvers<void>();
+    await page.route('**/api/mail/addresses**', async (route) => {
+      await held.promise;
+      await route.continue();
+    });
+    const asked = page.waitForRequest('**/api/mail/addresses**');
+    await to.input.fill('lovel');
+    await asked;
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(to.input).toHaveValue('lovel');
+    held.resolve();
+    await expect(to.chip('Ada Lovelace <ada@example.org>')).toBeVisible();
+    await expect(to.chips).toHaveCount(1);
+
+    // Typed past anyone it could be, it is still being typed.
+    await to.input.pressSequentially('grac');
+    await expect(page.getByRole('option', { name: /Grace Hopper/ })).toBeVisible();
+    await to.input.pressSequentially('x');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await expect(to.input).toHaveValue('gracx');
+    await expect(to.chips).toHaveCount(1);
+    await to.input.fill('');
+
+    // The start of Grace's address, and an address already.
+    await to.input.pressSequentially('grace@example.ne');
+    const grace = page.getByRole('option', { name: /Grace Hopper/ });
+    await expect(grace).toBeVisible();
+    await expect(grace).not.toHaveAttribute('data-highlighted');
+    await page.keyboard.press('Enter');
+    await expect(to.chip('grace@example.ne')).toBeVisible();
   });
 
   test('@ or + and a name in the text suggests whom to name, as Gmail does: a pick is their name there, and on To unless they are on it or Cc', async ({

@@ -541,7 +541,7 @@ export const addresses = pgTable(
     search: bytes('search').notNull(),
     seenAt: time('seen_at').notNull(), // the newest message `who` was read from
     wroteAt: time('wrote_at'), // the newest mail the person sent to it; null if they never have
-    heardAt: time('heard_at'), // the newest mail from it that was not bulk; null if none was
+    heardAt: time('heard_at'), // the newest mail from it that was not bulk; null, and `wrote_at` too, for one that only sends in bulk
   },
   (t) => [primaryKey({ columns: [t.userId, t.accountId, t.addressHash] }), mailbox(t), own()],
 ).enableRLS();

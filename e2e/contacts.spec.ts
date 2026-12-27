@@ -76,6 +76,10 @@ test.describe('Contacts', () => {
     await expect(contact(page, 'Ada Lovelace')).toBeVisible();
     await param(page, 'q').toBe('lovelace');
 
+    await search.fill('ada example.org');
+    await expect(contacts(page)).toHaveCount(1);
+    await expect(contacts(page).locator('mark')).toHaveText(['Ada', 'ada', 'example', 'org']);
+
     await search.fill('example.net');
     await expect(contacts(page)).toHaveCount(2);
     await expect(contact(page, 'Grace Hopper')).toBeVisible();

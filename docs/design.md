@@ -34,7 +34,7 @@ Tokens and role classes are in `web/src/index.css`.
 | `Button` | `mark`: what the screen waits on, one per screen, never down a list. `ink`: finishes a dialog or form. `plain`: a page's own action. `quiet`: repeated down a list, and ways out. `bare`: an icon press in `RowPresses`. `Finish`: the `ink` press ⌘↵ presses. |
 | `DeleteButton` | Every press that deletes for good. Opens a dialog that says what else goes; deleting a mailbox or the account asks for the address typed. |
 | `ConfirmButton`, `Ask` | A press that's hard to take back but deletes nothing (turning Mild on). Asks in place. |
-| `Select`, `Input`, `AddressInput`, `TextArea`, `Check` | Controls. `Select` is for a short list. `AddressInput` is for one address, suggested as it is typed like the composer's. |
+| `Select`, `Input`, `AddressInput`, `TextArea`, `Check` | Controls. `Select` is for a short list. `AddressInput` is for one address, suggested as it is typed like the composer's. Wherever people are suggested (these, `Recipients`, names in `DraftText`, the search) uses `usePeopleFound` and `Person` (`people-list.tsx`), and every address box `usePick` for its keys. |
 | `ChoiceGroup` | A few choices seen at once; with `notes`, rows with a line each (a model and its cost). |
 | `Field`, `Form`, `FieldGroup` | A form is fields then what finishes it. `FieldGroup` splits a long form into named parts. |
 

@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { suggestAddresses } from '../src/dashboard/queries/addresses.ts';
+import { startsEach, suggestAddresses } from '../src/dashboard/queries/addresses.ts';
 import { recordSync } from '../src/store/messages.ts';
 import { addressesDue, fillAddresses } from '../src/store/addresses.ts';
+import { wordsOf } from '../src/store/search.ts';
 import type { Sql } from '../src/store/sql.ts';
+import { isWho } from '../web/src/lib/addresses.ts';
 import { openUserDb, raw } from './fixtures.ts';
 import { ACCOUNT, everything, facts, email } from './helpers.ts';
 
@@ -50,5 +52,13 @@ describe('the address book', () => {
     expect(await fillAddresses(db, ACCOUNT, 2, () => false)).toBe(1);
     expect(await addressesDue(db, ACCOUNT)).toBe(false);
     expect((await suggested('c'))[0]).toEqual(['cy@example.com', 'Cy']);
+  });
+});
+
+describe('the page', () => {
+  it('narrows who it was given as the server would find them', () => {
+    const who = { address: 'jean-luc.o@mail.example.com', name: 'Jéan Luc Ørsted 李' };
+    for (const typed of ['jean', 'LUC jé', 'example mail', 'jean-luc.o@mail.ex', 'ean', 'ørs', 'ors', '李', 'jean bob', '--'])
+      expect(isWho(who, typed), typed).toBe(startsEach(wordsOf(typed), wordsOf(`${who.name} ${who.address}`)));
   });
 });

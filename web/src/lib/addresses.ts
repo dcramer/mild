@@ -12,6 +12,23 @@ export interface Recipient extends Party {
 /** What `buildMessage` (src/actions/send.ts) will send to: plain ASCII, a dot-atom and a domain of labels. The server checks again. */
 const ADDRESS = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
+/** Whether it is an address as it stands, with nothing left to type. */
+export const isAddress = (typed: string) => party(typed.trim()) !== null;
+
+/** The words of `text` as Mild's own matching reads them (`wordsOf`, src/store/search.ts): lowercased, accents taken off. */
+export const wordsIn = (text: string): string[] =>
+  text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Whether each word typed starts a word of their name or address, as the server finds them (`startsEach`). */
+export function isWho(who: Party, typed: string): boolean {
+  const theirs = wordsIn(`${who.name ?? ''} ${who.address}`);
+  return wordsIn(typed).every((word) => theirs.some((their) => their.startsWith(word)));
+}
+
 /** Split on commas outside quotes and angle brackets, as a To header is. */
 function entries(typed: string): string[] {
   const parts: string[] = [];

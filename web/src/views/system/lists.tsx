@@ -85,7 +85,7 @@ export function Lists({
                 placeholder: 'Search',
                 suggestions: [
                   { key: 'from', label: 'from:', value: 'from:' },
-                  { key: 'ada', label: 'Ada Lovelace', detail: 'ada@example.org', value: 'from:ada@example.org ' },
+                  { key: 'ada', label: { name: 'Ada Lovelace', address: 'ada@example.org' }, value: 'from:ada@example.org ' },
                 ],
               }}
               filters={{

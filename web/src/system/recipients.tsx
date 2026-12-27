@@ -1,10 +1,10 @@
 'use client';
 import { Combobox } from '@base-ui/react/combobox';
 import { XIcon } from 'lucide-react';
-import { useCallback, useId, useRef, useState } from 'react';
-import { type Party, type Recipient, readRecipients, sameAddress, typed } from '@/lib/addresses.ts';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { type Party, type Recipient, isAddress, readRecipients, sameAddress, typed } from '@/lib/addresses.ts';
 import { cn } from '@/lib/utils.ts';
-import { PeopleList, type Suggest, useFound } from './people-list.tsx';
+import { PeopleList, type Suggest, usePeopleFound, usePick } from './people-list.tsx';
 import { Tooltip } from './tooltip.tsx';
 
 /** `list` and what was typed after it, each address once. */
@@ -21,7 +21,7 @@ let dragging: { from: string; recipient: Recipient } | null = null;
  * none, which a `Tooltip` shows), then what is being typed. A comma, semicolon, Enter, Tab or leaving the field makes
  * what was typed chips; Backspace at the start takes the last one off. A chip that is not an address is underlined in
  * red until it is pressed, which puts it back to type. As an address is typed, `suggest` is asked who it may be: a
- * pick from them, by the keys or the pointer, is a chip. What is typed is the draft's (`text`), so a press of Send can
+ * pick from them is a chip, by the pointer or as `usePick` has the keys; Enter or Tab before it has answered waits for it. What is typed is the draft's (`text`), so a press of Send can
  * take what has not become a chip yet.
  */
 export function Recipients({
@@ -59,9 +59,8 @@ export function Recipients({
     setText(r.wrong ? r.address : typed(r));
     own.current?.focus();
   };
-  const [found, forget] = useFound(text, suggest);
+  const { people, waiting, forget } = usePeopleFound(text, suggest);
   const [open, setOpen] = useState(false);
-  const highlighted = useRef<Party | undefined>(undefined);
   const chosen = (p: Party) => value.some((v) => sameAddress(v, p));
 
   /** What was typed, as chips, the ones already there kept once. */
@@ -70,7 +69,27 @@ export function Recipients({
     setText(rest);
     if (rest === '') forget();
   };
-  const items = text.trim() === '' ? [] : found.filter((p) => !chosen(p));
+  const items = people.filter((p) => !chosen(p));
+  const finished = isAddress(text);
+  const pick = (who: Party) => {
+    onChange([...value, who]);
+    setText('');
+    forget();
+  };
+  const { root, take } = usePick({ offered: open ? items : [], finished, onPick: pick });
+  // What Enter or Tab was pressed on before anyone was found for it: a name typed fast goes to who it is, once that is known.
+  const pressed = useRef<string | null>(null);
+  const settle = useEffectEvent(() => {
+    const was = pressed.current;
+    pressed.current = null;
+    if (was === null || was !== text) return;
+    const [first] = items;
+    if (first) pick(first);
+    else commit(text);
+  });
+  useEffect(() => {
+    if (!waiting) settle();
+  }, [waiting]);
 
   return (
     <Combobox.Root<Party, true>
@@ -83,9 +102,7 @@ export function Recipients({
       onOpenChange={setOpen}
       itemToStringLabel={typed}
       isItemEqualToValue={sameAddress}
-      onItemHighlighted={(item) => {
-        highlighted.current = item;
-      }}
+      {...root}
       onValueChange={(next) => {
         onChange(next);
         setText('');
@@ -93,11 +110,8 @@ export function Recipients({
       }}
       onInputValueChange={(next, { reason, isItemPress }) => {
         if (reason === 'item-press' || isItemPress) return;
-        // The list closing as the box is left, with an address typed: the combobox clears it, and it goes in as a chip.
-        if (next === '' && reason !== 'input-change' && text.trim() !== '') {
-          commit(text);
-          return;
-        }
+        // The combobox empties the box as its list closes. What is typed stays: leaving the box makes it a chip (`onBlur`).
+        if (next === '' && reason !== 'input-change') return;
         // Pasted or typed: everything up to the last separator is chips at once.
         const cut = Math.max(next.lastIndexOf(','), next.lastIndexOf(';'));
         if (cut >= 0 && !/"[^"]*$/.test(next.slice(0, cut))) commit(next.slice(0, cut).replaceAll(';', ','), next.slice(cut + 1).trimStart());
@@ -168,12 +182,19 @@ export function Recipients({
           spellCheck={false}
           className="h-6 min-w-24 flex-1 bg-transparent text-sm outline-none pointer-coarse:text-base"
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !(event.metaKey || event.ctrlKey) && highlighted.current === undefined && text.trim() !== '') {
+            if (take(event) || text.trim() === '') return;
+            const enter = event.key === 'Enter' && !(event.metaKey || event.ctrlKey);
+            const tab = event.key === 'Tab' && !event.shiftKey;
+            if ((enter || tab) && !finished && waiting) {
+              event.preventDefault();
+              pressed.current = text;
+            } else if (enter) {
               event.preventDefault();
               commit(text);
-            } else if (event.key === 'Tab' && text.trim() !== '') commit(text);
+            } else if (event.key === 'Tab') commit(text);
           }}
           onBlur={() => {
+            pressed.current = null;
             if (text.trim() !== '') commit(text);
           }}
         />

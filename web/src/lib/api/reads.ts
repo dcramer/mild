@@ -165,10 +165,6 @@ export const useSubdomains = (domains: readonly string[]) =>
     '',
   );
 
-/** Whom the address book has for `typed`, as the search offers them; nothing under two letters. */
-export const usePeople = (typed: string) =>
-  useLoaded(keys.people(typed), (signal) => (typed.length < 2 ? Promise.resolve({ addresses: [] }) : api.addresses(typed, signal)), 300_000);
-
 /** Inbox's conversations from Mild, a page at a time; `on` false reads none. `asked`: what Ask made of the search. */
 export const useMailThreads = (on: boolean, query: MailThreadsQuery, asked: object) =>
   usePages(keys.mailThreads([on, query.folder ?? 'inbox', query.label, query.unread, query.q, JSON.stringify(asked)]), (before, signal) =>

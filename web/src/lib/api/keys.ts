@@ -39,7 +39,6 @@ export const keys = {
   mailThreads: (parts: readonly unknown[]) => [MAIL_THREADS, ...parts].join('-'),
   subdomains: (domains: readonly string[]) => `subdomains-${domains.join(' ')}`,
   /** Whom the search offers for a word typed. */
-  people: (typed: string) => `people-${typed}`,
 };
 
 const MODELS = 'models ';
